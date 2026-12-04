@@ -75,4 +75,4 @@ O app `clutch-replay` é só uma casca sobre `clutch-core`. Outro aplicativo dep
 - `clutch_core::library`: listar partidas e clips, ler a timeline, apagar um clip.
 - `engine.shutdown()` e `engine.wait()`.
 
-Captura e áudio só existem no Windows; em outros sistemas o motor compila e a lógica roda, mas não grava vídeo. Limite atual: os leitores de eventos (LoL, CS2, PUBG, tecla) terminam junto com o processo; `shutdown()` para a gravação e o supervisor.
+`shutdown()` para tudo (leitores de eventos, tecla, voz, captura, áudio e gravador), grava o clip que estiver pendente e espera as threads terminarem; depois disso crie outro `Engine` para religar. O motor é só para Windows: em outros sistemas a lógica de eventos compila e roda, mas não há captura de vídeo.

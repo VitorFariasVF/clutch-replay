@@ -48,7 +48,7 @@ pub struct Engine {
     tx: mpsc::Sender<TriggerEvent>,
     game: SharedGame,
     shutdown: Arc<AtomicBool>,
-    supervisor: Mutex<Option<JoinHandle<()>>>,
+    threads: Mutex<Vec<JoinHandle<()>>>,
 }
 
 impl Engine {
@@ -73,20 +73,26 @@ impl Engine {
         let ring: ring::SharedRing = Arc::new(Mutex::new(ring::Ring::new(keep)));
         let shutdown = Arc::new(AtomicBool::new(false));
 
-        { let (cfg, ring, obs) = (cfg.clone(), ring.clone(), obs.clone()); thread::spawn(move || saver::run(cfg, ring, rx, obs)); }
-        { let (cfg, game, tx, fr) = (cfg.clone(), game.clone(), tx.clone(), freeze.clone()); thread::spawn(move || hotkey::run(cfg, game, tx, fr)); }
-        { let (cfg, game, tx, fr) = (cfg.clone(), game.clone(), tx.clone(), freeze.clone()); thread::spawn(move || pubg::run(cfg, game, fr, small_rx, tx)); }
-        { let tx = tx.clone(); thread::spawn(move || triggers::cs2::run(cs2_port, tx)); }
+        let sd = || shutdown.clone();
+        let mut threads: Vec<JoinHandle<()>> = Vec::new();
+        { let (cfg, ring, obs, sd) = (cfg.clone(), ring.clone(), obs.clone(), sd()); threads.push(thread::spawn(move || saver::run(cfg, ring, rx, obs, sd))); }
+        { let (cfg, game, tx, fr, sd) = (cfg.clone(), game.clone(), tx.clone(), freeze.clone(), sd()); threads.push(thread::spawn(move || hotkey::run(cfg, game, tx, fr, sd))); }
+        { let (cfg, game, tx, fr, sd) = (cfg.clone(), game.clone(), tx.clone(), freeze.clone(), sd()); threads.push(thread::spawn(move || pubg::run(cfg, game, fr, small_rx, tx, sd))); }
+        { let (tx, sd) = (tx.clone(), sd()); threads.push(thread::spawn(move || triggers::cs2::run(cs2_port, tx, sd))); }
         { // LoL: a API só existe durante a partida; relança quando ela cai.
-            let tx = tx.clone();
-            thread::spawn(move || loop { triggers::lol::run(tx.clone()); thread::sleep(Duration::from_secs(5)); });
+            let (tx, sd) = (tx.clone(), sd());
+            threads.push(thread::spawn(move || {
+                while !sd.load(Relaxed) {
+                    triggers::lol::run(tx.clone(), sd.clone());
+                    triggers::lol::nap(&sd, Duration::from_secs(5));
+                }
+            }));
         }
-
-        let sup = {
-            let (cfg, game, tx, ring, sd) = (cfg.clone(), game.clone(), tx.clone(), ring.clone(), shutdown.clone());
-            thread::spawn(move || supervise(cfg, game, tx, ring, sink, pubg_active, sd, obs))
-        };
-        Engine { cfg, path, ring, tx, game, shutdown, supervisor: Mutex::new(Some(sup)) }
+        {
+            let (cfg, game, tx, ring, sd) = (cfg.clone(), game.clone(), tx.clone(), ring.clone(), sd());
+            threads.push(thread::spawn(move || supervise(cfg, game, tx, ring, sink, pubg_active, sd, obs)));
+        }
+        Engine { cfg, path, ring, tx, game, shutdown, threads: Mutex::new(threads) }
     }
 
     /// Cópia da configuração atual.
@@ -137,16 +143,27 @@ impl Engine {
         health::snapshot()
     }
 
-    /// Para a gravação e o supervisor. Os leitores de eventos terminam junto com o processo.
+    /// Para tudo (leitores de eventos, tecla, voz, captura, áudio e gravador de clips) e espera
+    /// cada thread terminar, o que leva no máximo alguns segundos. Um clip pendente é gravado antes.
+    /// Depois disso o motor não faz mais nada; para religar, crie outro com [`Engine::start`].
+    /// Pode ser chamado mais de uma vez.
     pub fn shutdown(&self) {
         self.shutdown.store(true, Relaxed);
+        self.wait();
     }
 
-    /// Bloqueia até `shutdown()`.
+    /// Bloqueia até todas as threads terminarem (ou seja, até alguém chamar `shutdown()`).
     pub fn wait(&self) {
-        if let Some(h) = self.supervisor.lock().unwrap().take() {
+        let hs: Vec<_> = self.threads.lock().unwrap().drain(..).collect();
+        for h in hs {
             let _ = h.join();
         }
+    }
+}
+
+impl Drop for Engine {
+    fn drop(&mut self) {
+        self.shutdown();
     }
 }
 
@@ -154,6 +171,7 @@ impl Engine {
 fn supervise(cfg: SharedCfg, game: SharedGame, tx: mpsc::Sender<TriggerEvent>, ring: ring::SharedRing, sink: pubg::SmallSink, pubg_active: Arc<AtomicBool>, shutdown: Arc<AtomicBool>, obs: Observer) {
     let mut detector = detect::Detector::new();
     let mut stop = Arc::new(AtomicBool::new(true));
+    let mut recorders: Vec<JoinHandle<()>> = Vec::new();
     let mut recording_pid: Option<u32> = None;
     let mut last: Option<Game> = None;
     while !shutdown.load(Relaxed) {
@@ -178,7 +196,8 @@ fn supervise(cfg: SharedCfg, game: SharedGame, tx: mpsc::Sender<TriggerEvent>, r
             (Some((_, pid)), None) => {
                 stop = Arc::new(AtomicBool::new(false));
                 recording_pid = Some(pid);
-                start_recorder(&cfg, ring.clone(), stop.clone(), pid, game.clone(), tx.clone(), sink.clone());
+                recorders.retain(|h| !h.is_finished());
+                recorders.extend(start_recorder(&cfg, ring.clone(), stop.clone(), pid, game.clone(), tx.clone(), sink.clone()));
             }
             (Some((g, pid)), Some(rec)) if pid != rec => {
                 // Processo novo do mesmo jogo = o anterior fechou: fim de partida.
@@ -195,35 +214,81 @@ fn supervise(cfg: SharedCfg, game: SharedGame, tx: mpsc::Sender<TriggerEvent>, r
         thread::sleep(Duration::from_secs(2));
     }
     stop.store(true, Relaxed);
+    for h in recorders {
+        let _ = h.join();
+    }
 }
 
 #[cfg(windows)]
-fn start_recorder(cfg: &SharedCfg, ring: ring::SharedRing, stop: Arc<AtomicBool>, pid: u32, game: SharedGame, tx: mpsc::Sender<TriggerEvent>, sink: pubg::SmallSink) {
+fn start_recorder(cfg: &SharedCfg, ring: ring::SharedRing, stop: Arc<AtomicBool>, pid: u32, game: SharedGame, tx: mpsc::Sender<TriggerEvent>, sink: pubg::SmallSink) -> Vec<JoinHandle<()>> {
     use crate::{audio::win as win_audio, capture::{gpu, win}};
-    { let (cfg, stop) = (cfg.clone(), stop.clone()); thread::spawn(move || win_audio::run_voice(cfg, game, tx, stop)); }
-    { let (cfg, ring, stop) = (cfg.clone(), ring.clone(), stop.clone()); thread::spawn(move || win_audio::run(cfg, pid, ring, stop)); }
+    let mut hs = Vec::new();
+    { let (cfg, stop) = (cfg.clone(), stop.clone()); hs.push(thread::spawn(move || win_audio::run_voice(cfg, game, tx, stop))); }
+    { let (cfg, ring, stop) = (cfg.clone(), ring.clone(), stop.clone()); hs.push(thread::spawn(move || win_audio::run(cfg, pid, ring, stop))); }
     let cfg = cfg.clone();
-    thread::spawn(move || {
+    hs.push(thread::spawn(move || {
         while !stop.load(Relaxed) {
             // Lê a config e a GPU a cada tentativa: mudanças valem na próxima abertura do jogo.
             let c = cfg.read().unwrap().clone();
             let report = gpu::detect();
             let Some(idx) = gpu::pick(&report, &c.gpu) else {
                 eprintln!("[rec] sem GPU compatível ({}). Veja a tela de configuração.", report.summary);
-                thread::sleep(Duration::from_secs(10));
+                triggers::lol::nap(&stop, Duration::from_secs(10));
                 continue;
             };
             let vendor = report.adapters.iter().find(|v| v.adapter.index == idx).map(|v| v.adapter.vendor).unwrap_or(gpu::Vendor::Other);
             let s = win::Settings { fps: c.fps, bitrate_bps: c.bitrate_kbps * 1000, adapter: Some(idx), vendor_kw: vendor.keyword() };
             if let Err(e) = win::run(s, ring.clone(), &stop, sink.clone()) {
                 eprintln!("[rec] erro na captura: {e}; tentando de novo em 5 s");
-                thread::sleep(Duration::from_secs(5));
+                triggers::lol::nap(&stop, Duration::from_secs(5));
             }
         }
-    });
+    }));
+    hs
 }
 
 #[cfg(not(windows))]
-fn start_recorder(_: &SharedCfg, _: ring::SharedRing, _: Arc<AtomicBool>, _: u32, _: SharedGame, _: mpsc::Sender<TriggerEvent>, _: pubg::SmallSink) {
+fn start_recorder(_: &SharedCfg, _: ring::SharedRing, _: Arc<AtomicBool>, _: u32, _: SharedGame, _: mpsc::Sender<TriggerEvent>, _: pubg::SmallSink) -> Vec<JoinHandle<()>> {
     eprintln!("[rec] captura só existe no Windows");
+    Vec::new()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Instant;
+
+    fn free_port() -> u16 {
+        std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap().local_addr().unwrap().port()
+    }
+
+    #[test]
+    fn shutdown_para_todas_as_threads_rapido() {
+        let dir = std::env::temp_dir().join(format!("clutch-engine-test-{}", std::process::id()));
+        let mut cfg = Config::default();
+        cfg.output_dir = dir.clone();
+        cfg.cs2_port = free_port();
+        let engine = Engine::start(cfg, dir.join("config.toml"), None);
+        std::thread::sleep(Duration::from_millis(700)); // deixa o servidor do CS2 subir
+        let t = Instant::now();
+        engine.shutdown();
+        assert!(t.elapsed() < Duration::from_secs(5), "shutdown demorou {:?}", t.elapsed());
+        engine.shutdown(); // pode repetir
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn porta_do_cs2_e_liberada_apos_shutdown() {
+        let port = free_port();
+        let dir = std::env::temp_dir().join(format!("clutch-engine-test2-{}", std::process::id()));
+        let mut cfg = Config::default();
+        cfg.output_dir = dir.clone();
+        cfg.cs2_port = port;
+        let engine = Engine::start(cfg, dir.join("config.toml"), None);
+        std::thread::sleep(Duration::from_millis(700));
+        assert!(std::net::TcpListener::bind(("127.0.0.1", port)).is_err(), "o motor deveria estar ouvindo");
+        engine.shutdown();
+        assert!(std::net::TcpListener::bind(("127.0.0.1", port)).is_ok(), "a porta deveria ter sido liberada");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

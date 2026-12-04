@@ -45,14 +45,23 @@ pub fn window_secs(c: &Config, k: Kind) -> (u64, u64) {
     if matches!(k, Kind::Manual | Kind::Voice) { (c.manual_pre_secs, c.manual_post_secs) } else { (c.pre_secs, c.post_secs) }
 }
 
-pub fn run(cfg: SharedCfg, ring: SharedRing, rx: Receiver<TriggerEvent>, obs: crate::engine::Observer) {
+/// Roda até `stop` (ou até os remetentes fecharem). Ao parar, grava o clip que estiver pendente.
+pub fn run(cfg: SharedCfg, ring: SharedRing, rx: Receiver<TriggerEvent>, obs: crate::engine::Observer, stop: std::sync::Arc<std::sync::atomic::AtomicBool>) {
     let mut pending: Option<Pending> = None;
     let mut matches = Matches::default();
     loop {
+        if stop.load(std::sync::atomic::Ordering::Relaxed) {
+            if let Some(p) = pending.take() {
+                save(&ring, &p, &mut matches, &obs);
+            }
+            return;
+        }
+        // Acorda no máximo a cada 0,5 s para notar o pedido de parada.
         let wait = pending
             .as_ref()
             .map(|p| p.end.saturating_duration_since(Instant::now()))
-            .unwrap_or(Duration::from_secs(3600));
+            .unwrap_or(Duration::from_millis(500))
+            .min(Duration::from_millis(500));
         match rx.recv_timeout(wait) {
             Ok(ev) => {
                 let c = cfg.read().unwrap().clone();
@@ -94,8 +103,11 @@ pub fn run(cfg: SharedCfg, ring: SharedRing, rx: Receiver<TriggerEvent>, obs: cr
                 }
             }
             Err(RecvTimeoutError::Timeout) => {
-                if let Some(p) = pending.take() {
-                    save(&ring, &p, &mut matches, &obs);
+                // Só grava quando a janela do clip fechou (o timeout de 0,5 s também é só para checar `stop`).
+                if pending.as_ref().is_some_and(|p| p.end <= Instant::now()) {
+                    if let Some(p) = pending.take() {
+                        save(&ring, &p, &mut matches, &obs);
+                    }
                 }
             }
             Err(RecvTimeoutError::Disconnected) => return,

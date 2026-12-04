@@ -3,9 +3,10 @@
 use crate::base::events::{Game, Kind, TriggerEvent};
 use cep::cs2::Cs2Tracker;
 use serde_json::Value;
-use std::sync::mpsc::Sender;
+use std::{sync::{atomic::{AtomicBool, Ordering::Relaxed}, mpsc::Sender, Arc}, time::Duration};
 
-pub fn run(port: u16, tx: Sender<TriggerEvent>) {
+/// Servidor do GSI. Roda até `stop` ser ligado (checa a cada 0,5 s).
+pub fn run(port: u16, tx: Sender<TriggerEvent>, stop: Arc<AtomicBool>) {
     let server = match tiny_http::Server::http(("127.0.0.1", port)) {
         Ok(s) => s,
         Err(e) => {
@@ -15,7 +16,8 @@ pub fn run(port: u16, tx: Sender<TriggerEvent>) {
     };
     crate::base::health::status("cs2", "Aguardando dados do jogo. Se o CS2 já está aberto, instale a integração e reinicie o CS2.");
     let mut tracker = Cs2Tracker::default();
-    for mut req in server.incoming_requests() {
+    while !stop.load(Relaxed) {
+        let Ok(Some(mut req)) = server.recv_timeout(Duration::from_millis(500)) else { continue };
         let mut body = String::new();
         let _ = req.as_reader().read_to_string(&mut body);
         let _ = req.respond(tiny_http::Response::empty(200));

@@ -308,12 +308,18 @@ pub fn run(
     freeze: Arc<AtomicBool>,
     rx: Receiver<Gray>,
     tx: Sender<TriggerEvent>,
+    stop: Arc<AtomicBool>,
 ) {
     let dir = pubg_dir();
     let mut matcher = Matcher::new(load_templates(&dir));
     let mut thumbs = Thumbs::new();
     let (mut last_reload, mut last_thumb) = (Instant::now(), Instant::now() - THUMB_EVERY);
-    for frame in rx.iter() {
+    while !stop.load(Relaxed) {
+        let frame = match rx.recv_timeout(Duration::from_millis(500)) {
+            Ok(f) => f,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(_) => break,
+        };
         if last_reload.elapsed() > Duration::from_secs(3) {
             matcher = Matcher::new(load_templates(&dir)); // pega modelos novos/apagados da tela
             last_reload = Instant::now();

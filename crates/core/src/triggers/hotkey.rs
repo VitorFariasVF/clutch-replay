@@ -18,13 +18,14 @@ fn settings(cfg: &SharedCfg) -> (i32, bool, bool) {
 }
 
 #[cfg(windows)]
-pub fn run(cfg: SharedCfg, game: SharedGame, tx: Sender<TriggerEvent>, freeze: Arc<AtomicBool>) {
-    // Cada modo roda até a configuração pedir o outro; aí voltamos para cá e trocamos.
-    loop {
+pub fn run(cfg: SharedCfg, game: SharedGame, tx: Sender<TriggerEvent>, freeze: Arc<AtomicBool>, stop: Arc<AtomicBool>) {
+    use std::sync::atomic::Ordering::Relaxed;
+    // Cada modo roda até a configuração pedir o outro (ou o motor parar); aí voltamos para cá e trocamos.
+    while !stop.load(Relaxed) {
         if settings(&cfg).2 {
-            run_system(&cfg, &game, &tx, &freeze);
+            run_system(&cfg, &game, &tx, &freeze, &stop);
         } else {
-            run_polling(&cfg, &game, &tx, &freeze);
+            run_polling(&cfg, &game, &tx, &freeze, &stop);
         }
     }
 }
@@ -44,7 +45,7 @@ fn fire(game: &SharedGame, tx: &Sender<TriggerEvent>, freeze: &AtomicBool) {
 
 /// Modo "sistema": RegisterHotKey + loop de mensagens. Retorna quando o modo muda.
 #[cfg(windows)]
-fn run_system(cfg: &SharedCfg, game: &SharedGame, tx: &Sender<TriggerEvent>, freeze: &AtomicBool) {
+fn run_system(cfg: &SharedCfg, game: &SharedGame, tx: &Sender<TriggerEvent>, freeze: &AtomicBool, stop: &AtomicBool) {
     use windows::Win32::UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*};
     const ID: i32 = 1;
     unsafe {
@@ -56,7 +57,7 @@ fn run_system(cfg: &SharedCfg, game: &SharedGame, tx: &Sender<TriggerEvent>, fre
         let mut msg = MSG::default();
         loop {
             let (vk, enabled, system) = settings(cfg);
-            if !system {
+            if !system || stop.load(std::sync::atomic::Ordering::Relaxed) {
                 break;
             }
             let want = enabled.then_some(vk);
@@ -89,13 +90,13 @@ fn run_system(cfg: &SharedCfg, game: &SharedGame, tx: &Sender<TriggerEvent>, fre
 
 /// Modo "leitura": consulta o estado da tecla. Retorna quando o modo muda.
 #[cfg(windows)]
-fn run_polling(cfg: &SharedCfg, game: &SharedGame, tx: &Sender<TriggerEvent>, freeze: &AtomicBool) {
+fn run_polling(cfg: &SharedCfg, game: &SharedGame, tx: &Sender<TriggerEvent>, freeze: &AtomicBool, stop: &AtomicBool) {
     use std::{thread::sleep, time::Duration};
     use windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
     let mut down = false;
     loop {
         let (vk, enabled, system) = settings(cfg);
-        if system {
+        if system || stop.load(std::sync::atomic::Ordering::Relaxed) {
             return;
         }
         let pressed = enabled && unsafe { GetAsyncKeyState(vk) } as u16 & 0x8000 != 0;
@@ -108,7 +109,7 @@ fn run_polling(cfg: &SharedCfg, game: &SharedGame, tx: &Sender<TriggerEvent>, fr
 }
 
 #[cfg(not(windows))]
-pub fn run(cfg: SharedCfg, _: SharedGame, _: Sender<TriggerEvent>, _: Arc<AtomicBool>) {
+pub fn run(cfg: SharedCfg, _: SharedGame, _: Sender<TriggerEvent>, _: Arc<AtomicBool>, _: Arc<AtomicBool>) {
     let _ = settings(&cfg);
     eprintln!("[hotkey] só disponível no Windows");
 }

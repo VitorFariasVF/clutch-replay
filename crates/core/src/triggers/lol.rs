@@ -3,7 +3,7 @@
 use crate::base::events::{Game, Kind, TriggerEvent};
 use cep::lol::LolTracker;
 use serde_json::Value;
-use std::{sync::mpsc::Sender, thread::sleep, time::Duration};
+use std::{sync::{atomic::{AtomicBool, Ordering::Relaxed}, mpsc::Sender, Arc}, time::{Duration, Instant}};
 
 const BASE: &str = "https://127.0.0.1:2999/liveclientdata";
 
@@ -11,7 +11,16 @@ fn get(agent: &ureq::Agent, path: &str) -> Option<Value> {
     agent.get(format!("{BASE}{path}")).call().ok()?.body_mut().read_json().ok()
 }
 
-pub fn run(tx: Sender<TriggerEvent>) {
+/// Dorme `d` em passos curtos, acordando cedo se `stop` for ligado.
+pub fn nap(stop: &AtomicBool, d: Duration) {
+    let end = Instant::now() + d;
+    while !stop.load(Relaxed) && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(100).min(d));
+    }
+}
+
+/// Uma partida: espera a API, lê os eventos e volta quando a partida acaba ou `stop` é ligado.
+pub fn run(tx: Sender<TriggerEvent>, stop: Arc<AtomicBool>) {
     use crate::base::health;
     health::status("lol", "Aguardando partida (a API só existe durante a partida)");
     let agent: ureq::Agent = ureq::Agent::config_builder()
@@ -21,10 +30,13 @@ pub fn run(tx: Sender<TriggerEvent>) {
         .into();
     // A API só responde quando a partida começa; espera aqui.
     let me = loop {
+        if stop.load(Relaxed) {
+            return;
+        }
         if let Some(Value::String(n)) = get(&agent, "/activeplayername") {
             break n;
         }
-        sleep(Duration::from_secs(3));
+        nap(&stop, Duration::from_secs(3));
     };
     let mut t = LolTracker::new(&me);
     health::status("lol", "Conectado à API da partida");
@@ -46,7 +58,7 @@ pub fn run(tx: Sender<TriggerEvent>) {
         }
     }
     let _ = tx.send(TriggerEvent::now(Game::Lol, Kind::MatchStart));
-    loop {
+    while !stop.load(Relaxed) {
         match get(&agent, "/eventlist") {
             Some(v) => {
                 health::data("lol");
@@ -80,7 +92,7 @@ pub fn run(tx: Sender<TriggerEvent>) {
                 return; // partida acabou: o supervisor reinicia quando voltar
             }
         }
-        sleep(Duration::from_millis(1000));
+        nap(&stop, Duration::from_millis(1000));
     }
 }
 
