@@ -35,6 +35,7 @@ fn main() -> anyhow::Result<()> {
     let ui_port = cfg0.ui_port;
     let engine = Engine::start(cfg0, path.clone(), None);
     let engine = std::sync::Arc::new(engine);
+    on_close(engine.clone());
     { let engine = engine.clone(); thread::spawn(move || ui::run(engine)); }
 
     let url = format!("http://127.0.0.1:{ui_port}");
@@ -45,6 +46,27 @@ fn main() -> anyhow::Result<()> {
     engine.wait();
     Ok(())
 }
+
+/// Fechar a janela do console, Ctrl+C ou desligar o Windows: para o motor com calma (grava o clip
+/// pendente e encerra as partidas abertas) antes de o processo sair.
+#[cfg(windows)]
+fn on_close(engine: std::sync::Arc<Engine>) {
+    use windows::{core::BOOL, Win32::System::Console::SetConsoleCtrlHandler};
+    static ENGINE: std::sync::OnceLock<std::sync::Arc<Engine>> = std::sync::OnceLock::new();
+    unsafe extern "system" fn handler(_: u32) -> BOOL {
+        if let Some(e) = ENGINE.get() {
+            e.shutdown();
+        }
+        std::process::exit(0)
+    }
+    let _ = ENGINE.set(engine);
+    unsafe {
+        let _ = SetConsoleCtrlHandler(Some(handler), true);
+    }
+}
+
+#[cfg(not(windows))]
+fn on_close(_: std::sync::Arc<Engine>) {}
 
 fn open_browser(url: &str) {
     #[cfg(windows)]
