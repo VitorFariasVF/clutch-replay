@@ -262,7 +262,7 @@ fn start_recorder(cfg: &SharedCfg, ring: ring::SharedRing, stop: Arc<AtomicBool>
                 continue;
             };
             let vendor = report.adapters.iter().find(|v| v.adapter.index == idx).map(|v| v.adapter.vendor).unwrap_or(gpu::Vendor::Other);
-            let s = win::Settings { fps: c.fps, bitrate_bps: c.bitrate_kbps * 1000, adapter: Some(idx), vendor_kw: vendor.keyword() };
+            let s = win::Settings { fps: c.fps, bitrate_bps: c.bitrate_kbps * 1000, adapter: Some(idx), vendor_kw: vendor.keyword(), pid };
             if let Err(e) = win::run(s, ring.clone(), &stop, sink.clone()) {
                 crate::clog!("[rec] erro na captura: {e}; tentando de novo em 5 s");
                 triggers::lol::nap(&stop, Duration::from_secs(5));

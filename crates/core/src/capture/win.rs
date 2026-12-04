@@ -9,6 +9,7 @@ use windows::{
     Graphics::{Capture::*, DirectX::DirectXPixelFormat, DirectX::Direct3D11::IDirect3DDevice},
     Win32::{
         Foundation::*,
+        UI::{HiDpi::*, WindowsAndMessaging::*},
         Graphics::{Direct3D::*, Direct3D11::*, Dxgi::Common::*, Dxgi::*, Gdi::*},
         Media::MediaFoundation::*,
         System::{Com::*, Variant::*, WinRT::{Direct3D11::*, Graphics::Capture::*}},
@@ -21,6 +22,8 @@ pub struct Settings {
     pub bitrate_bps: u32,
     pub adapter: Option<usize>,
     pub vendor_kw: &'static str,
+    /// Processo do jogo: a gravação recorta a área da janela dele (sem o desktop em volta).
+    pub pid: u32,
 }
 
 fn u32_variant(v: u32) -> VARIANT {
@@ -57,11 +60,30 @@ pub fn run(s: Settings, ring: SharedRing, stop: &std::sync::atomic::AtomicBool, 
         let dxgi: IDXGIDevice = dev.cast()?;
         let winrt_dev: IDirect3DDevice = CreateDirect3D11DeviceFromDXGIDevice(&dxgi)?.cast()?;
 
-        // --- Captura do monitor principal ---
-        let hmon = MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY);
+        // --- Captura do monitor onde está o jogo, recortada na janela dele ---
+        // Se o jogo roda numa resolução menor que a do monitor (janela ou sem bordas), o recorte
+        // tira o desktop que aparecia em volta. Em tela cheia o recorte é o monitor inteiro.
+        let _ = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        let t_wait = std::time::Instant::now();
+        let mut prev = None;
+        let found = loop {
+            let cur = game_area(s.pid);
+            if cur.is_some() && cur == prev { break cur; }
+            if t_wait.elapsed() > std::time::Duration::from_secs(8) || stop.load(Relaxed) { break cur; }
+            prev = cur;
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        };
+        let (hmon, mut crop) = match found {
+            Some((m, c)) => (HMONITOR(m as *mut _), c),
+            None => (MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY), None),
+        };
         let item: GraphicsCaptureItem = factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()?.CreateForMonitor(hmon)?;
         let size = item.Size()?;
-        let (w, h) = ((size.Width as u32) & !1, (size.Height as u32) & !1); // NV12 exige par
+        let (w, h) = match crop {
+            Some([l, t, r, b]) => (((r - l) as u32) & !1, ((b - t) as u32) & !1),
+            None => ((size.Width as u32) & !1, (size.Height as u32) & !1), // NV12 exige par
+        };
+        crate::clog!("[rec] área gravada: {w}x{h} (monitor {}x{}, recorte {:?})", size.Width, size.Height, crop);
         let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(&winrt_dev, DirectXPixelFormat::B8G8R8A8UIntNormalized, 2, size)?;
         let session = pool.CreateCaptureSession(&item)?;
         let _ = session.SetIsBorderRequired(false);
@@ -78,6 +100,7 @@ pub fn run(s: Settings, ring: SharedRing, stop: &std::sync::atomic::AtomicBool, 
         };
         let venum = vdev.CreateVideoProcessorEnumerator(&desc)?;
         let vproc = vdev.CreateVideoProcessor(&venum, 0)?;
+        set_crop(&vctx, &vproc, crop);
         let mut nv12 = None;
         dev.CreateTexture2D(&D3D11_TEXTURE2D_DESC {
             Width: w, Height: h, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_NV12,
@@ -147,6 +170,8 @@ pub fn run(s: Settings, ring: SharedRing, stop: &std::sync::atomic::AtomicBool, 
         };
         let venum_s = vdev.CreateVideoProcessorEnumerator(&small_desc)?;
         let vproc_s = vdev.CreateVideoProcessor(&venum_s, 0)?;
+        set_crop(&vctx, &vproc_s, crop);
+        let mut last_area = std::time::Instant::now();
         let tex_desc = |usage: D3D11_USAGE, bind: u32, cpu: u32| D3D11_TEXTURE2D_DESC {
             Width: crate::triggers::pubg::W as u32, Height: crate::triggers::pubg::H as u32, MipLevels: 1, ArraySize: 1,
             Format: DXGI_FORMAT_B8G8R8A8_UNORM, SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
@@ -184,6 +209,17 @@ pub fn run(s: Settings, ring: SharedRing, stop: &std::sync::atomic::AtomicBool, 
                         let secs = stat_t.elapsed().as_secs_f64();
                         crate::clog!("[rec] {:.1} quadros/s; espera média por quadro da captura {:.1} ms", stat_n as f64 / secs, stat_wait.as_secs_f64() * 1000.0 / stat_n.max(1) as f64);
                         (stat_t, stat_n, stat_wait) = (std::time::Instant::now(), 0, std::time::Duration::ZERO);
+                    }
+                    // Acompanha a janela (movida ou redimensionada) uma vez por segundo.
+                    if last_area.elapsed() >= std::time::Duration::from_secs(1) {
+                        last_area = std::time::Instant::now();
+                        if let Some((m, c)) = game_area(s.pid) {
+                            if m == hmon.0 as usize && c != crop {
+                                crop = c;
+                                set_crop(&vctx, &vproc, crop);
+                                set_crop(&vctx, &vproc_s, crop);
+                            }
+                        }
                     }
                     let surf = frame.Surface()?;
                     let tex: ID3D11Texture2D = surf.cast::<IDirect3DDxgiInterfaceAccess>()?.GetInterface()?;
@@ -225,6 +261,58 @@ pub fn run(s: Settings, ring: SharedRing, stop: &std::sync::atomic::AtomicBool, 
     }
 }
 
+
+/// Define a área da entrada que vira vídeo (`None` = tudo).
+unsafe fn set_crop(vctx: &ID3D11VideoContext, vproc: &ID3D11VideoProcessor, crop: Option<[i32; 4]>) {
+    match crop {
+        Some([left, top, right, bottom]) => vctx.VideoProcessorSetStreamSourceRect(vproc, 0, true, Some(&RECT { left, top, right, bottom })),
+        None => vctx.VideoProcessorSetStreamSourceRect(vproc, 0, false, None),
+    }
+}
+
+/// Maior janela visível do processo (sem dona, não minimizada).
+unsafe fn game_window(pid: u32) -> Option<HWND> {
+    struct St { pid: u32, best: HWND, area: i64 }
+    unsafe extern "system" fn cb(h: HWND, l: LPARAM) -> windows_core::BOOL {
+        let st = &mut *(l.0 as *mut St);
+        let mut p = 0u32;
+        GetWindowThreadProcessId(h, Some(&mut p));
+        if p != st.pid || !IsWindowVisible(h).as_bool() || IsIconic(h).as_bool() { return true.into(); }
+        if GetWindow(h, GW_OWNER).is_ok_and(|o| !o.0.is_null()) { return true.into(); }
+        let mut r = RECT::default();
+        if GetClientRect(h, &mut r).is_err() { return true.into(); }
+        let a = (r.right - r.left) as i64 * (r.bottom - r.top) as i64;
+        if a > st.area { st.area = a; st.best = h; }
+        true.into()
+    }
+    let mut st = St { pid, best: HWND::default(), area: 0 };
+    let _ = EnumWindows(Some(cb), LPARAM(&mut st as *mut St as isize));
+    if st.best.0.is_null() { None } else { Some(st.best) }
+}
+
+/// Monitor da janela do jogo e o recorte (em pixels do monitor) da área útil dela.
+/// Recorte `None` = monitor inteiro (jogo em tela cheia ou janela pequena demais para ser o jogo).
+unsafe fn game_area(pid: u32) -> Option<(usize, Option<[i32; 4]>)> {
+    let h = game_window(pid)?;
+    let mut r = RECT::default();
+    GetClientRect(h, &mut r).ok()?;
+    let mut tl = POINT { x: r.left, y: r.top };
+    if !ClientToScreen(h, &mut tl).as_bool() { return None; }
+    let hmon = MonitorFromWindow(h, MONITOR_DEFAULTTOPRIMARY);
+    let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+    if !GetMonitorInfoW(hmon, &mut mi).as_bool() { return None; }
+    let m = mi.rcMonitor;
+    let (mw, mh) = (m.right - m.left, m.bottom - m.top);
+    let l = (tl.x.max(m.left) - m.left) & !1;
+    let t = (tl.y.max(m.top) - m.top) & !1;
+    let rt = (tl.x + (r.right - r.left)).min(m.right) - m.left;
+    let bt = (tl.y + (r.bottom - r.top)).min(m.bottom) - m.top;
+    let (cw, ch) = ((rt - l) & !1, (bt - t) & !1);
+    if cw < 320 || ch < 180 || (cw as i64 * ch as i64) * 100 >= (mw as i64 * mh as i64) * 97 {
+        return Some((hmon.0 as usize, None));
+    }
+    Some((hmon.0 as usize, Some([l, t, l + cw, t + ch])))
+}
 
 /// Converte `src` para o alvo do processador de vídeo. Libera a view de entrada ao final
 /// (antes ela era criada a cada frame sem ser liberada: vazamento de referência COM).
