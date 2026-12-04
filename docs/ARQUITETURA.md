@@ -33,7 +33,7 @@ thread que decide o que vira clip e onde o arquivo é gravado.
 | `src/clips/` | `saver` (funde eventos, janelas, usa `cep::matches`), `ring` (buffer em RAM), `mux` (MP4) |
 | `src/capture/` | `win` (captura + encoder), `gpu` (detecção AMD/NVIDIA/Intel), `detect` (qual jogo está aberto) |
 | `src/audio/` | `win` (WASAPI), `mixer` (mistura com volume por fonte), `mod` (lista de dispositivos) |
-| `src/ui/` | tela de configuração local (`mod.rs` = servidor, `ui.html` = página) |
+| `src/ui/` | telas locais: `mod.rs` (servidor), `ui.html` (configuração), `library.html` + `library.rs` (biblioteca), `theme.css` (os 10 temas) |
 | `docs/` | esta documentação |
 
 Código que só existe no Windows fica sob `#[cfg(windows)]` (`capture/win`, `audio/win`).
@@ -54,6 +54,8 @@ Servidor HTTP em `127.0.0.1` (porta `ui_port`), com checagem de `Host`/`Origin` 
 `Content-Type` (415). Rotas: `GET /api/state`, `POST /api/config`, `POST /api/preset/<nome>`,
 `POST /api/gpu/refresh`, `POST /api/voice/{record,train,clear}`, `POST /api/cs2/install`,
 `POST /api/pubg/template`, `POST /api/pubg/template/delete`, `GET /pubg/shot/<n>.bmp`.
+
+Biblioteca (somente leitura): `GET /biblioteca` (página), `GET /api/library` (dias, partidas e clips), `GET /api/timeline?dir=<pasta da partida>` e `GET /clip/<caminho>.mp4` (com `Range`). Todo caminho vindo do navegador é validado para ficar dentro da pasta base (sem `..`, sem link simbólico para fora, só `.mp4`).
 
 ## Testes
 

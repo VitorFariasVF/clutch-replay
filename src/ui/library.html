@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="carta-registro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Clutch Replay — Biblioteca</title>
+<link rel="stylesheet" href="/theme.css"></head>
+<body>
+<header class="top"><h1>Clutch Replay</h1>
+<nav><a href="/">Configuração</a><a href="/biblioteca" class="on">Biblioteca</a></nav>
+<button id="reload">Atualizar</button></header>
+<main class="lib">
+<aside><section class="blk"><h2>Partidas e clips</h2><div id="list"></div></section></aside>
+<section class="blk" id="view"><h2 id="vtitle">Selecione uma partida</h2>
+<video id="player" controls preload="metadata" hidden></video>
+<p id="now"></p>
+<div id="meta" class="meta"></div>
+<div id="tl" hidden></div>
+<table id="evt"></table>
+<div id="clips"></div>
+<p id="hint" class="empty"></p>
+</section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const KIND = { kill:'Kill', assist:'Assistência', death:'Morte', objective:'Objetivo', knockout:'Derrubou', headshot:'Headshot', knocked:'Foi derrubado',
+  firstblood:'First blood', ace:'Ace', victory:'Vitória', defeat:'Derrota', manual:'Manual', voz:'Voz' };
+const END = { end_event:'terminou', new_match:'outra partida começou', gap:'sem eventos por 45 min', interrupted:'interrompida (o app fechou)' };
+function kindName(k) { const m = /^multikill(\d)$/.exec(k); return m ? 'Multikill x' + m[1] : (KIND[k] || k); }
+function mmss(s) { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+function hhmm(iso) { return iso ? new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : ''; }
+function url(file) { return '/clip/' + file.split('/').map(encodeURIComponent).join('/'); }
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c])); }
+
+let LIB = null, curMatch = null, curClip = null;
+
+async function load() {
+  const r = await fetch('/api/library'); LIB = await r.json();
+  const t = LIB.theme; if (t) document.documentElement.dataset.theme = t;
+  renderList();
+}
+
+function renderList() {
+  const el = $('list');
+  if (!LIB.days.length) {
+    el.innerHTML = '<p class="empty">Nenhum clip ainda. Abra um jogo e aperte a tecla de clip, ou espere um gatilho automático.<br><small>Pasta: ' + esc(LIB.root) + '</small></p>';
+    return;
+  }
+  el.innerHTML = '';
+  LIB.days.forEach((d, di) => {
+    const det = document.createElement('details'); det.open = di < 2;
+    const n = d.matches.length;
+    det.innerHTML = '<summary>' + esc(d.date.split('-').reverse().join('/')) + ' · ' + esc(d.game_label) + '</summary>';
+    d.matches.forEach(m => {
+      const b = document.createElement('button'); b.className = 'm';
+      const who = m.info && (m.info.champion || m.info.map) ? ' · ' + esc(m.info.champion || m.info.map) : '';
+      b.innerHTML = 'Partida ' + String(m.number || '').padStart(2, '0') + ' · ' + hhmm(m.started_at) + who +
+        '<small>' + (m.duration_secs ? mmss(m.duration_secs) + ' · ' : '') + m.clips.length + ' clip' + (m.clips.length === 1 ? '' : 's') + '</small>';
+      b.onclick = () => { document.querySelectorAll('#list .m').forEach(x => x.classList.remove('on')); b.classList.add('on'); openMatch(d, m); };
+      det.append(b);
+    });
+    if (d.loose.length) {
+      const b = document.createElement('button'); b.className = 'm';
+      b.innerHTML = 'Fora de partida<small>' + d.loose.length + ' clip' + (d.loose.length === 1 ? '' : 's') + '</small>';
+      b.onclick = () => { document.querySelectorAll('#list .m').forEach(x => x.classList.remove('on')); b.classList.add('on'); openLoose(d); };
+      det.append(b);
+    }
+    el.append(det);
+  });
+}
+
+function play(c) {
+  curClip = c;
+  const v = $('player'); v.hidden = false; v.src = url(c.file); v.play().catch(() => {});
+  $('now').textContent = c.name + (c.duration_secs ? ' · ' + c.duration_secs + ' s' : '');
+  document.querySelectorAll('#tl .cl').forEach(x => x.classList.toggle('cur', x.dataset.f === c.file));
+}
+
+function clipCards(clips) {
+  $('clips').innerHTML = clips.length ? '<h2>Clips</h2><table>' + clips.map((c, i) =>
+    '<tr><td>' + esc(kindName(c.kind)) + '</td><td>' + esc(c.name) + '</td><td>' + (c.duration_secs ? c.duration_secs + ' s' : '') + '</td><td>' + c.size_mb + ' MB</td><td><button data-i="' + i + '">Assistir</button></td></tr>').join('') + '</table>' : '';
+  $('clips').querySelectorAll('button').forEach(b => b.onclick = () => play(clips[Number(b.dataset.i)]));
+}
+
+function openLoose(d) {
+  curMatch = null; $('vtitle').textContent = 'Fora de partida · ' + d.date;
+  $('meta').innerHTML = ''; $('tl').hidden = true; $('evt').innerHTML = ''; $('hint').textContent = '';
+  clipCards(d.loose); if (d.loose[0]) play(d.loose[0]);
+}
+
+async function openMatch(d, m) {
+  curMatch = m; $('vtitle').textContent = 'Partida ' + String(m.number || '').padStart(2, '0') + ' · ' + d.game_label + ' · ' + d.date;
+  const info = Object.entries(m.info || {}).map(([k, v]) => '<span>' + esc(k) + ': ' + esc(v) + '</span>').join('');
+  const end = m.ended_at === null ? 'em andamento' : (END[m.ended_by] || '');
+  $('meta').innerHTML = '<span>Início ' + hhmm(m.started_at) + '</span><span>Duração ' + mmss(m.duration_secs || 0) + '</span><span>' + esc(end) + '</span>' + info;
+  clipCards(m.clips); $('hint').textContent = '';
+  const r = await fetch('/api/timeline?dir=' + encodeURIComponent(m.dir));
+  if (!r.ok) { $('tl').hidden = true; $('evt').innerHTML = ''; $('hint').textContent = 'Esta partida não tem linha do tempo.'; return; }
+  drawTimeline(m, (await r.json()).events);
+  if (m.clips[0]) play(m.clips[0]);
+}
+
+function drawTimeline(m, events) {
+  const ev = events.filter(e => typeof e.match_t_secs === 'number');
+  const clipEnd = m.clips.reduce((a, c) => Math.max(a, (c.match_start_secs || 0) + (c.duration_secs || 0)), 0);
+  const total = Math.max(m.duration_secs || 0, clipEnd, ...ev.map(e => e.match_t_secs), 60);
+  const tl = $('tl'); tl.hidden = false; tl.innerHTML = '';
+  const step = [30, 60, 120, 300, 600, 900, 1800].find(s => total / s <= 9) || 3600;
+  for (let t = 0; t <= total; t += step) {
+    const x = t / total * 100;
+    tl.insertAdjacentHTML('beforeend', '<i class="tick" style="left:' + x + '%"></i><span class="ax" style="left:' + x + '%">' + mmss(t) + '</span>');
+  }
+  m.clips.forEach(c => {
+    if (c.match_start_secs == null) return;
+    const b = document.createElement('button'); b.className = 'cl'; b.dataset.f = c.file;
+    b.style.left = c.match_start_secs / total * 100 + '%'; b.style.width = Math.max(0.6, (c.duration_secs || 5) / total * 100) + '%';
+    b.title = c.name; b.onclick = () => play(c); tl.append(b);
+  });
+  ev.forEach(e => {
+    const b = document.createElement('button'); b.className = 'ev' + (e.clipped ? ' on' : '');
+    b.style.left = e.match_t_secs / total * 100 + '%'; b.title = mmss(e.match_t_secs) + ' · ' + kindName(e.kind) + (e.clipped ? '' : ' (ignorado pelo filtro)');
+    b.onclick = () => { const c = clipAt(m, e.match_t_secs); if (c) play(c); }; tl.append(b);
+  });
+  const tbl = $('evt');
+  tbl.innerHTML = ev.length ? '<tr><th>Tempo</th><th>Evento</th><th>Clip</th><th></th></tr>' + ev.map((e, i) =>
+    '<tr><td class="n">' + mmss(e.match_t_secs) + '</td><td>' + esc(kindName(e.kind)) + (e.round ? ' · round ' + e.round : '') + '</td><td>' + (e.clipped ? 'sim' : 'ignorado pelo filtro') + '</td><td>' +
+    (clipAt(m, e.match_t_secs) ? '<button data-i="' + i + '">Assistir</button>' : '') + '</td></tr>').join('') : '';
+  tbl.querySelectorAll('button').forEach(b => b.onclick = () => { const c = clipAt(m, ev[Number(b.dataset.i)].match_t_secs); if (c) play(c); });
+  if (!ev.length) $('hint').textContent = 'Nenhum evento registrado nesta partida.';
+}
+
+function clipAt(m, t) {
+  return m.clips.find(c => c.match_start_secs != null && t >= c.match_start_secs - 0.5 && t <= c.match_start_secs + (c.duration_secs || 0) + 0.5);
+}
+
+$('reload').onclick = load;
+load();
+</script>
+</body></html>

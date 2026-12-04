@@ -74,6 +74,10 @@ Como cada jogo decide "é outra partida":
 - **PUBG:** não há aviso de início; a partida é inferida no primeiro evento. Termina na "vitória" calibrada ou depois de 45 min sem eventos.
 - Eventos fora de partida (ex.: clip manual na área de trabalho) vão para a pasta do dia.
 
+### Biblioteca (navegar partidas e clips)
+
+Em `http://127.0.0.1:7878/biblioteca` (link "Biblioteca" no topo da tela de configuração): lista os dias, as partidas e os clips fora de partida; ao abrir uma partida, mostra o player, a linha do tempo (eventos como losangos, cheios = viraram clip, vazios = o filtro ignorou; clips como barras) e a tabela de eventos. Clicar num evento ou barra toca o clip. É só leitura: não apaga nem altera arquivos. Lê os 45 dias mais recentes de cada jogo.
+
 ### Temas
 
 A tela de configuração tem 10 temas (seletor no topo; o padrão é "Carta de registro"): Instrumentação, Carta de registro, Aviônica, Rack de áudio, Cartão perfurado, Suíço, Brutalista, Carta náutica, LCD portátil e Prancha de engenharia. São só CSS dentro da própria página, sem imagens nem fontes externas. Comparação lado a lado: `docs/visual/opcoes.html`.

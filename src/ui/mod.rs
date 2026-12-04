@@ -13,7 +13,11 @@ use serde_json::json;
 use std::{path::PathBuf, sync::Mutex};
 use tiny_http::{Header, Method, Request, Response, Server};
 
+mod library;
+
 const PAGE: &str = include_str!("ui.html");
+const LIBRARY: &str = include_str!("library.html");
+const THEME_CSS: &str = include_str!("theme.css");
 
 struct Ctx { cfg: SharedCfg, ring: SharedRing, path: PathBuf, gpu: Mutex<Option<gpu::Report>> }
 
@@ -120,6 +124,34 @@ fn handle(ctx: &Ctx, port: u16, mut req: Request) {
             let _ = req.respond(r);
             return;
         }
+        (Method::Get, "/biblioteca") => {
+            let r = Response::from_string(LIBRARY).with_header(Header::from_bytes("Content-Type", "text/html; charset=utf-8").unwrap());
+            let _ = req.respond(r);
+            return;
+        }
+        (Method::Get, "/theme.css") => {
+            let r = Response::from_string(THEME_CSS).with_header(Header::from_bytes("Content-Type", "text/css; charset=utf-8").unwrap());
+            let _ = req.respond(r);
+            return;
+        }
+        (Method::Get, "/api/library") => {
+            let cfg = ctx.cfg.read().unwrap().clone();
+            let mut v = library::scan(&cfg);
+            v["theme"] = json!(cfg.theme);
+            json_resp(200, v)
+        }
+        (Method::Get, p) if p.starts_with("/api/timeline?dir=") => {
+            let root = ctx.cfg.read().unwrap().output_dir.clone();
+            let t = library::percent_decode(&p["/api/timeline?dir=".len()..]).and_then(|d| library::timeline(&root, &d));
+            match t {
+                Some(v) => json_resp(200, v),
+                None => json_resp(404, json!({"error": "Partida não encontrada."})),
+            }
+        }
+        (Method::Get, p) if p.starts_with("/clip/") => {
+            serve_clip(ctx, req, &p["/clip/".len()..]);
+            return;
+        }
         (Method::Get, p) if p.starts_with("/pubg/shot/") => {
             let n: Option<usize> = p["/pubg/shot/".len()..].split(['.', '?']).next().and_then(|s| s.parse().ok());
             let bytes = n.filter(|&n| n < 99).and_then(|n| std::fs::read(pubg::shot_path(&pubg::pubg_dir(), n)).ok());
@@ -206,4 +238,47 @@ fn handle(ctx: &Ctx, port: u16, mut req: Request) {
         _ => Response::from_string("not found").with_status_code(404).with_header(Header::from_bytes("Content-Type", "application/json").unwrap()),
     };
     let _ = req.respond(resp);
+}
+
+/// Entrega um MP4 da pasta base, com suporte a `Range` (o player precisa para avançar no vídeo).
+fn serve_clip(ctx: &Ctx, req: Request, raw: &str) {
+    use std::io::{Read, Seek, SeekFrom};
+    let root = ctx.cfg.read().unwrap().output_dir.clone();
+    let raw = raw.split('?').next().unwrap_or("");
+    let path = library::percent_decode(raw)
+        .and_then(|r| library::safe_join(&root, &r))
+        .filter(|p| p.is_file() && p.extension().is_some_and(|e| e == "mp4"));
+    let Some(path) = path else {
+        let _ = req.respond(Response::from_string("not found").with_status_code(404));
+        return;
+    };
+    let Ok(mut f) = std::fs::File::open(&path) else {
+        let _ = req.respond(Response::from_string("not found").with_status_code(404));
+        return;
+    };
+    let len = f.metadata().map(|m| m.len()).unwrap_or(0);
+    let range = header(&req, "Range");
+    let (status, start, end) = match range.as_deref().map(|r| library::parse_range(r, len)) {
+        None => (200, 0, len.saturating_sub(1)),
+        Some(Some((s, e))) => (206, s, e),
+        Some(None) => {
+            let h = Header::from_bytes("Content-Range", format!("bytes */{len}")).unwrap();
+            let _ = req.respond(Response::from_string("range").with_status_code(416).with_header(h));
+            return;
+        }
+    };
+    let n = if len == 0 { 0 } else { end - start + 1 };
+    if f.seek(SeekFrom::Start(start)).is_err() {
+        let _ = req.respond(Response::from_string("erro").with_status_code(500));
+        return;
+    }
+    let mut headers = vec![
+        Header::from_bytes("Content-Type", "video/mp4").unwrap(),
+        Header::from_bytes("Accept-Ranges", "bytes").unwrap(),
+        Header::from_bytes("Cache-Control", "no-store").unwrap(),
+    ];
+    if status == 206 {
+        headers.push(Header::from_bytes("Content-Range", format!("bytes {start}-{end}/{len}")).unwrap());
+    }
+    let _ = req.respond(Response::new(tiny_http::StatusCode(status), headers, f.take(n), Some(n as usize), None));
 }
