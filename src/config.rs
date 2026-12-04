@@ -125,11 +125,15 @@ pub struct TriggerSet {
     pub knockout: bool,
     pub headshot: bool,
     pub knocked: bool,
+    pub first_blood: bool,
+    pub ace: bool,
+    pub victory: bool,
+    pub defeat: bool,
 }
 
 impl Default for TriggerSet {
     fn default() -> Self {
-        Self { enabled: true, kill: true, multikill: true, assist: false, death: false, objective: true, knockout: true, headshot: false, knocked: false }
+        Self { enabled: true, kill: true, multikill: true, assist: false, death: false, objective: true, knockout: true, headshot: false, knocked: false, first_blood: true, ace: true, victory: true, defeat: false }
     }
 }
 
@@ -145,6 +149,10 @@ impl TriggerSet {
                 Kind::Knockout => self.knockout,
                 Kind::Headshot => self.headshot,
                 Kind::Knocked => self.knocked,
+                Kind::FirstBlood => self.first_blood,
+                Kind::Ace => self.ace,
+                Kind::Victory => self.victory,
+                Kind::Defeat => self.defeat,
                 Kind::Manual | Kind::Voice => true,
             }
     }
@@ -173,8 +181,8 @@ impl GameTriggers {
 /// Gatilhos que o app consegue detectar em cada jogo (a tela desabilita o resto).
 pub fn available_triggers(g: Game) -> &'static [&'static str] {
     match g {
-        Game::Cs2 => &["kill", "multikill", "death"],
-        Game::Lol => &["kill", "multikill", "assist", "death", "objective"],
+        Game::Cs2 => &["kill", "multikill", "assist", "death"],
+        Game::Lol => &["kill", "multikill", "assist", "death", "objective", "first_blood", "ace", "victory", "defeat"],
         Game::Pubg => &["kill", "knockout", "headshot", "death", "knocked", "objective"],
         Game::Manual => &[],
     }
@@ -499,7 +507,7 @@ mod tests {
         t.lol.enabled = false;
         assert!(!t.lol.allows(Kind::Kill), "interruptor geral do jogo desliga tudo");
         assert!(t.for_game(Game::Manual).is_none());
-        assert!(available_triggers(Game::Pubg).contains(&"objective") && !available_triggers(Game::Cs2).contains(&"assist"));
+        assert!(available_triggers(Game::Pubg).contains(&"objective") && available_triggers(Game::Cs2).contains(&"assist") && !available_triggers(Game::Cs2).contains(&"objective"));
     }
 
     #[test]

@@ -25,6 +25,7 @@ pub const GSI_CFG: &str = r#""Clutch Replay"
 pub struct Cs2Tracker {
     kills: Option<i64>,
     deaths: Option<i64>,
+    assists: Option<i64>,
 }
 
 impl Cs2Tracker {
@@ -49,6 +50,12 @@ impl Cs2Tracker {
                 _ => {}
             }
             self.kills = Some(k); // também reinicia se a partida zerou
+        }
+        if let Some(a) = v.pointer("/player/match_stats/assists").and_then(Value::as_i64) {
+            if matches!(self.assists, Some(prev) if a > prev) {
+                out.push(Kind::Assist);
+            }
+            self.assists = Some(a);
         }
         if let Some(d) = deaths {
             if matches!(self.deaths, Some(prev) if d > prev) {
@@ -98,6 +105,15 @@ mod tests {
         assert!(t.feed(&snap(0, 0, 0, false)).is_empty());
         assert_eq!(t.feed(&snap(1, 0, 1, false)), vec![Kind::Kill]);
         assert_eq!(t.feed(&snap(3, 0, 3, false)), vec![Kind::MultiKill(3)]);
+    }
+
+    #[test]
+    fn detects_assist() {
+        let mut t = Cs2Tracker::default();
+        let mk = |a: i64| json!({"provider":{"steamid":"1"},"player":{"steamid":"1","match_stats":{"assists":a}}});
+        assert!(t.feed(&mk(0)).is_empty());
+        assert_eq!(t.feed(&mk(1)), vec![Kind::Assist]);
+        assert!(t.feed(&mk(1)).is_empty());
     }
 
     #[test]

@@ -21,6 +21,10 @@ pub enum Kind {
     Knockout,
     Headshot,
     Knocked,
+    FirstBlood,
+    Ace,
+    Victory,
+    Defeat,
     Manual,
     Voice,
 }
@@ -36,6 +40,10 @@ impl Kind {
             Kind::Knockout => "knockout".into(),
             Kind::Headshot => "headshot".into(),
             Kind::Knocked => "knocked".into(),
+            Kind::FirstBlood => "firstblood".into(),
+            Kind::Ace => "ace".into(),
+            Kind::Victory => "victory".into(),
+            Kind::Defeat => "defeat".into(),
             Kind::Manual => "manual".into(),
             Kind::Voice => "voz".into(),
         }
