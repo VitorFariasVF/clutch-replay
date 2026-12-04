@@ -28,7 +28,7 @@ footer#ver{margin-top:8px;font-size:12px;color:var(--muted)}
 @media (prefers-reduced-motion:no-preference){button{transition:filter .12s}}
 
 /* 1 Instrumentação */
-html[data-theme=instrumentacao]{--bg:#98a08c;--onacc:#1a1307;--fg:#262a20;--panel:#a9b09b;--line:#4d5343;--acc:#b97d00;--muted:#454b3b;--font:"Arial Narrow","Helvetica Neue",Arial,sans-serif;--mono:"Lucida Console","Courier New",monospace;--r:3px;--btn:linear-gradient(#c3c9b6,#9aa18b);--inbg:#1a1307;--ob:#1a1307;--oc:#ffb000}
+html[data-theme=instrumentacao]{--bg:#98a08c;--onacc:#1a1307;--fg:#262a20;--panel:#a9b09b;--line:#4d5343;--acc:#b97d00;--muted:#383d2e;--font:"Arial Narrow","Helvetica Neue",Arial,sans-serif;--mono:"Lucida Console","Courier New",monospace;--r:3px;--btn:linear-gradient(#c3c9b6,#9aa18b);--inbg:#1a1307;--ob:#1a1307;--oc:#ffb000}
 [data-theme=instrumentacao] h1{letter-spacing:.06em;text-shadow:0 1px 0 rgba(255,255,255,.45)}
 [data-theme=instrumentacao] section.blk{position:relative;padding-top:22px;box-shadow:inset 0 1px 0 #cfd5c3,0 2px 0 #6c7360;margin-bottom:26px}
 [data-theme=instrumentacao] h2{position:absolute;top:-11px;left:12px;background:var(--panel);padding:0 6px;letter-spacing:.08em;text-shadow:0 1px 0 rgba(255,255,255,.4)}
@@ -47,7 +47,7 @@ html[data-theme=carta-registro]{--bg:#f3f6f1;--fg:#0f2a3a;--panel:rgba(243,246,2
 [data-theme=carta-registro] .top{border-bottom:14px solid transparent;border-image:linear-gradient(135deg,transparent 45%,#c0262d 46% 54%,transparent 55%) 0 0 14 0/0 0 14px 0 round;padding-bottom:6px}
 
 /* 3 Aviônica */
-html[data-theme=avionica]{--bg:#06111d;--fg:#dff2fb;--panel:#0a1826;--line:#1f3a52;--acc:#29d3ff;--muted:#7fa6bd;--font:"Bahnschrift","DIN Alternate","Arial Narrow","Segoe UI",sans-serif;--r:2px;--inbg:#0d1d2c;--btn:#0d1d2c;--ob:#0d1d2c;--oc:#29d3ff}
+html[data-theme=avionica]{--bg:#06111d;--fg:#dff2fb;--panel:#0a1826;--line:#1f3a52;--acc:#29d3ff;--onacc:#06111d;--muted:#7fa6bd;--font:"Bahnschrift","DIN Alternate","Arial Narrow","Segoe UI",sans-serif;--r:2px;--inbg:#0d1d2c;--btn:#0d1d2c;--ob:#0d1d2c;--oc:#29d3ff}
 [data-theme=avionica] h1{color:#29d3ff;font-weight:500;letter-spacing:.04em}
 [data-theme=avionica] section.blk{border:1px solid #3b4d60;outline:1px solid #1a2531;outline-offset:3px}
 [data-theme=avionica] h2{display:inline-block;font-weight:500;color:#fff;border-bottom:1px solid #29d3ff;padding-bottom:2px}
@@ -112,7 +112,7 @@ html[data-theme=carta-nautica]{--bg:#dce9ec;--fg:#15304f;--panel:transparent;--l
 [data-theme=carta-nautica] #savebtn{background:#a82c2c;color:#fff;font-weight:700;box-shadow:0 0 0 3px #dce9ec,0 0 0 4px #a82c2c}
 
 /* 9 LCD portátil */
-html[data-theme=lcd]{--bg:#306230;--fg:#0f380f;--panel:transparent;--line:#0f380f;--acc:#0f380f;--onacc:#9bbc0f;--muted:#245024;--font:"Courier New",monospace;--mono:"Courier New",monospace;--inbg:#8bac0f;--btn:#0f380f;--ob:#9bbc0f;--oc:#0f380f}
+html[data-theme=lcd]{--bg:#306230;--fg:#0f380f;--panel:transparent;--line:#0f380f;--acc:#0f380f;--onacc:#9bbc0f;--muted:#0f380f;--font:"Courier New",monospace;--mono:"Courier New",monospace;--inbg:#8bac0f;--btn:#0f380f;--ob:#9bbc0f;--oc:#0f380f}
 html[data-theme=lcd]{font-weight:700;font-size:13px}
 [data-theme=lcd] body{background:#9bbc0f;border:4px solid #0f380f;margin-top:16px;min-height:100vh}
 [data-theme=lcd] h1{text-shadow:1px 1px 0 #8bac0f}
@@ -123,7 +123,7 @@ html[data-theme=lcd]{font-weight:700;font-size:13px}
 [data-theme=lcd] .savebar{background:linear-gradient(transparent,#9bbc0f 40%)}
 
 /* 10 Prancha de engenharia */
-html[data-theme=prancha]{--bg:#1b4fa3;--fg:#eaf2ff;--panel:transparent;--line:#eaf2ff;--acc:#ffd23f;--muted:#b9d0f5;--font:"Lucida Sans Typewriter",Consolas,"Courier New",monospace;--mono:Consolas,monospace;--inbg:transparent;--btn:transparent;--ob:#1b4fa3;--oc:#eaf2ff;background-image:linear-gradient(rgba(255,255,255,.1) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.1) 1px,transparent 1px);background-size:20px 20px}
+html[data-theme=prancha]{--bg:#1b4fa3;--fg:#eaf2ff;--panel:transparent;--line:#eaf2ff;--acc:#ffd23f;--onacc:#1b4fa3;--muted:#b9d0f5;--font:"Lucida Sans Typewriter",Consolas,"Courier New",monospace;--mono:Consolas,monospace;--inbg:transparent;--btn:transparent;--ob:#1b4fa3;--oc:#eaf2ff;background-image:linear-gradient(rgba(255,255,255,.1) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.1) 1px,transparent 1px);background-size:20px 20px}
 [data-theme=prancha] h1{font-weight:400;letter-spacing:.04em}
 [data-theme=prancha] section.blk{border:1px solid #eaf2ff;outline:1px solid rgba(234,242,255,.5);outline-offset:3px}
 [data-theme=prancha] h2{display:inline-block;font-weight:400;border:1px solid #eaf2ff;padding:0 8px}
