@@ -143,6 +143,51 @@ fn write_json(s: &State, game: Game, now: DateTime<Local>, ended_by: Option<&str
     let _ = fs::write(s.dir.join("match.json"), serde_json::to_string_pretty(&v).unwrap_or_default());
 }
 
+/// Procura `match.json` com `ended_at: null` (o app caiu no meio da partida) e os fecha com
+/// `ended_by: "interrupted"`. O fim é a última modificação da pasta. Roda uma vez, na
+/// abertura do app, antes de qualquer partida nova. Devolve quantas foram corrigidas.
+pub fn recover_interrupted(root: &Path) -> usize {
+    fn walk(dir: &Path, depth: u32, fixed: &mut usize) {
+        if depth > 5 {
+            return;
+        }
+        let Ok(rd) = fs::read_dir(dir) else { return };
+        for e in rd.filter_map(Result::ok) {
+            let p = e.path();
+            if !p.is_dir() {
+                continue;
+            }
+            let mj = p.join("match.json");
+            if mj.is_file() {
+                if fix_one(&mj) {
+                    *fixed += 1;
+                }
+            } else {
+                walk(&p, depth + 1, fixed);
+            }
+        }
+    }
+    fn fix_one(mj: &Path) -> bool {
+        let Ok(t) = fs::read_to_string(mj) else { return false };
+        let Ok(mut v) = serde_json::from_str::<serde_json::Value>(&t) else { return false };
+        if !v.get("ended_at").is_some_and(serde_json::Value::is_null) {
+            return false;
+        }
+        let last = [mj.parent().map(|d| d.join("timeline.jsonl")), Some(mj.to_path_buf())]
+            .into_iter()
+            .flatten()
+            .filter_map(|f| fs::metadata(f).ok()?.modified().ok())
+            .max();
+        let end: DateTime<Local> = last.map(Into::into).unwrap_or_else(Local::now);
+        v["ended_at"] = end.to_rfc3339().into();
+        v["ended_by"] = "interrupted".into();
+        fs::write(mj, serde_json::to_string_pretty(&v).unwrap_or_default()).is_ok()
+    }
+    let mut fixed = 0;
+    walk(root, 0, &mut fixed);
+    fixed
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -184,6 +229,38 @@ mod tests {
         let o = m.handle(true, &other, &ev(Game::Cs2, Kind::Kill, t0), w).unwrap();
         assert!(o.dir.starts_with(&other) && o.dir != d.dir);
         let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn recovers_matches_left_open_by_a_crash() {
+        let tmp = std::env::temp_dir().join(format!("cr-recover-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let c = Config2::new(&tmp);
+        let (mut m, t0, w) = (Matches::default(), Instant::now(), Local::now());
+        let open = m.handle(true, &c.day, &ev(Game::Lol, Kind::Kill, t0), w).unwrap(); // fica aberta: "queda"
+        let closed = {
+            let mut m2 = Matches::default();
+            let c2 = m2.handle(true, &c.day, &ev(Game::Cs2, Kind::MatchStart, t0), w).unwrap();
+            m2.handle(true, &c.day, &ev(Game::Cs2, Kind::MatchEnd, t0), w);
+            c2
+        };
+        assert_eq!(recover_interrupted(&tmp), 1, "só a aberta");
+        let j: serde_json::Value = serde_json::from_str(&fs::read_to_string(open.dir.join("match.json")).unwrap()).unwrap();
+        assert_eq!(j["ended_by"], "interrupted");
+        assert!(j["ended_at"].is_string());
+        let k: serde_json::Value = serde_json::from_str(&fs::read_to_string(closed.dir.join("match.json")).unwrap()).unwrap();
+        assert_eq!(k["ended_by"], "end_event", "a fechada não muda");
+        assert_eq!(recover_interrupted(&tmp), 0, "idempotente");
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    struct Config2 {
+        day: PathBuf,
+    }
+    impl Config2 {
+        fn new(root: &Path) -> Self {
+            Self { day: root.join("Jogo").join("2026-01-01") }
+        }
     }
 
     #[test]

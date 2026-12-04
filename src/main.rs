@@ -40,6 +40,11 @@ fn main() -> anyhow::Result<()> {
     if let Some(e) = cfg0.validate().first() {
         eprintln!("[config] {e} Corrija na tela de configuração.");
     }
+    // Partidas que ficaram abertas porque o app fechou de repente.
+    let fixed = cep::matches::recover_interrupted(&cfg0.output_dir);
+    if fixed > 0 {
+        println!("[partida] {fixed} partida(s) interrompida(s) marcadas como tal");
+    }
     let ui_port = cfg0.ui_port;
     let cfg: SharedCfg = Arc::new(RwLock::new(cfg0));
     let game: SharedGame = Arc::new(Mutex::new(None));
@@ -75,6 +80,10 @@ fn main() -> anyhow::Result<()> {
         let game_now = detected.map(|d| d.0);
         if game_now != last {
             println!("[detect] jogo: {:?}", game_now);
+            // O jogo fechou (ou trocou): a partida dele acabou, mesmo que a API não tenha avisado.
+            if let Some(prev) = last {
+                let _ = tx.send(events::TriggerEvent::now(prev, events::Kind::MatchEnd));
+            }
             last = game_now;
             *game.lock().unwrap() = game_now;
         }
@@ -87,7 +96,9 @@ fn main() -> anyhow::Result<()> {
                 recording_pid = Some(pid);
                 start_recorder(&cfg, ring.clone(), stop.clone(), pid, game.clone(), tx.clone(), sink.clone());
             }
-            (Some((_, pid)), Some(rec)) if pid != rec => {
+            (Some((g, pid)), Some(rec)) if pid != rec => {
+                // Processo novo do mesmo jogo = o anterior fechou: fim de partida.
+                let _ = tx.send(events::TriggerEvent::now(g, events::Kind::MatchEnd));
                 stop.store(true, Relaxed); // reinicia no próximo ciclo com o PID novo
                 recording_pid = None;
             }
