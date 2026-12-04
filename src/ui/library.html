@@ -6,7 +6,9 @@
 <nav><a href="/">Configuração</a><a href="/biblioteca" class="on">Biblioteca</a></nav>
 <button id="reload">Atualizar</button></header>
 <main class="lib">
-<aside><section class="blk"><h2>Partidas e clips</h2><div id="list"></div></section></aside>
+<aside><section class="blk"><h2>Partidas e clips</h2>
+<div id="filters"><label>Jogo <select id="fgame"><option value="">Todos</option></select></label> <label>Evento <select id="fkind"><option value="">Todos</option></select></label></div>
+<p id="sum"></p><div id="list"></div></section></aside>
 <section class="blk" id="view"><h2 id="vtitle">Selecione uma partida</h2>
 <video id="player" controls preload="metadata" hidden></video>
 <p id="now"></p>
@@ -33,21 +35,35 @@ let LIB = null, curMatch = null, curClip = null;
 async function load() {
   const r = await fetch('/api/library'); LIB = await r.json();
   const t = LIB.theme; if (t) document.documentElement.dataset.theme = t;
-  renderList();
+  fillFilters(); renderList();
+}
+
+function fillFilters() {
+  const g = $('fgame'), k = $('fkind'); const gv = g.value, kv = k.value;
+  const games = [...new Map(LIB.days.map(d => [d.game, d.game_label])).entries()];
+  const kinds = new Set(); LIB.days.forEach(d => { d.matches.forEach(m => { Object.keys(m.events_by_kind || {}).forEach(x => kinds.add(x)); m.clips.forEach(c => kinds.add(c.kind)); }); d.loose.forEach(c => kinds.add(c.kind)); });
+  g.innerHTML = '<option value="">Todos</option>' + games.map(([id, l]) => '<option value="' + id + '">' + esc(l) + '</option>').join('');
+  k.innerHTML = '<option value="">Todos</option>' + [...kinds].sort().map(x => '<option value="' + esc(x) + '">' + esc(kindName(x)) + '</option>').join('');
+  g.value = games.some(x => x[0] === gv) ? gv : ''; k.value = kinds.has(kv) ? kv : '';
 }
 
 function renderList() {
-  const el = $('list');
+  const el = $('list'); const fg = $('fgame').value, fk = $('fkind').value;
   if (!LIB.days.length) {
+    $('sum').textContent = '';
     el.innerHTML = '<p class="empty">Nenhum clip ainda. Abra um jogo e aperte a tecla de clip, ou espere um gatilho automático.<br><small>Pasta: ' + esc(LIB.root) + '</small></p>';
     return;
   }
-  el.innerHTML = '';
+  el.innerHTML = ''; let nm = 0, nc = 0;
+  const hasKind = m => !fk || (m.events_by_kind && m.events_by_kind[fk]) || m.clips.some(c => c.kind === fk);
   LIB.days.forEach((d, di) => {
-    const det = document.createElement('details'); det.open = di < 2;
-    const n = d.matches.length;
+    if (fg && d.game !== fg) return;
+    const ms = d.matches.filter(hasKind), loose = d.loose.filter(c => !fk || c.kind === fk);
+    if (!ms.length && !loose.length) return;
+    const det = document.createElement('details'); det.open = el.children.length < 2;
     det.innerHTML = '<summary>' + esc(d.date.split('-').reverse().join('/')) + ' · ' + esc(d.game_label) + '</summary>';
-    d.matches.forEach(m => {
+    ms.forEach(m => {
+      nm++; nc += m.clips.length;
       const b = document.createElement('button'); b.className = 'm';
       const who = m.info && (m.info.champion || m.info.map) ? ' · ' + esc(m.info.champion || m.info.map) : '';
       b.innerHTML = 'Partida ' + String(m.number || '').padStart(2, '0') + ' · ' + hhmm(m.started_at) + who +
@@ -55,14 +71,17 @@ function renderList() {
       b.onclick = () => { document.querySelectorAll('#list .m').forEach(x => x.classList.remove('on')); b.classList.add('on'); openMatch(d, m); };
       det.append(b);
     });
-    if (d.loose.length) {
+    if (loose.length) {
+      nc += loose.length;
       const b = document.createElement('button'); b.className = 'm';
-      b.innerHTML = 'Fora de partida<small>' + d.loose.length + ' clip' + (d.loose.length === 1 ? '' : 's') + '</small>';
-      b.onclick = () => { document.querySelectorAll('#list .m').forEach(x => x.classList.remove('on')); b.classList.add('on'); openLoose(d); };
+      b.innerHTML = 'Fora de partida<small>' + loose.length + ' clip' + (loose.length === 1 ? '' : 's') + '</small>';
+      b.onclick = () => { document.querySelectorAll('#list .m').forEach(x => x.classList.remove('on')); b.classList.add('on'); openLoose({ ...d, loose }); };
       det.append(b);
     }
     el.append(det);
   });
+  $('sum').textContent = nm + ' partida' + (nm === 1 ? '' : 's') + ' · ' + nc + ' clip' + (nc === 1 ? '' : 's');
+  if (!el.children.length) el.innerHTML = '<p class="empty">Nada com esse filtro.</p>';
 }
 
 function play(c) {
@@ -70,11 +89,17 @@ function play(c) {
   const v = $('player'); v.hidden = false; v.src = url(c.file); v.play().catch(() => {});
   $('now').textContent = c.name + (c.duration_secs ? ' · ' + c.duration_secs + ' s' : '');
   document.querySelectorAll('#tl .cl').forEach(x => x.classList.toggle('cur', x.dataset.f === c.file));
+  document.querySelectorAll('#clips tr[data-f]').forEach(x => x.classList.toggle('cur', x.dataset.f === c.file));
+}
+
+function stats(m) {
+  const e = Object.entries(m.events_by_kind || {}); if (!e.length) return '';
+  return '<span class="stats">' + e.map(([k, n]) => n + ' ' + esc(kindName(k))).join(' · ') + '</span>';
 }
 
 function clipCards(clips) {
   $('clips').innerHTML = clips.length ? '<h2>Clips</h2><table>' + clips.map((c, i) =>
-    '<tr><td>' + esc(kindName(c.kind)) + '</td><td>' + esc(c.name) + '</td><td>' + (c.duration_secs ? c.duration_secs + ' s' : '') + '</td><td>' + c.size_mb + ' MB</td><td><button data-i="' + i + '">Assistir</button> <button class="del" data-d="' + i + '">Apagar</button></td></tr>').join('') + '</table>' : '';
+    '<tr data-f="' + esc(c.file) + '"><td>' + esc(kindName(c.kind)) + '</td><td>' + esc(c.name) + '</td><td>' + (c.duration_secs ? c.duration_secs + ' s' : '') + '</td><td>' + c.size_mb + ' MB</td><td><button data-i="' + i + '">Assistir</button> <a href="' + url(c.file) + '" download="' + esc(c.name) + '">Baixar</a> <button class="del" data-d="' + i + '">Apagar</button></td></tr>').join('') + '</table>' : '';
   $('clips').querySelectorAll('button[data-i]').forEach(b => b.onclick = () => play(clips[Number(b.dataset.i)]));
   $('clips').querySelectorAll('button.del').forEach(b => b.onclick = () => del(clips[Number(b.dataset.d)]));
 }
@@ -107,15 +132,24 @@ function drawTimeline(m, events) {
     const x = t / total * 100;
     tl.insertAdjacentHTML('beforeend', '<i class="tick" style="left:' + x + '%"></i><span class="ax" style="left:' + x + '%">' + mmss(t) + '</span>');
   }
-  m.clips.forEach(c => {
-    if (c.match_start_secs == null) return;
+  // Faixas: clips que se sobrepõem e eventos muito próximos ficam em linhas diferentes.
+  const lanes = (items, start, end) => { const ends = []; return items.map(it => { let l = ends.findIndex(x => x <= start(it)); if (l < 0) { l = ends.length; ends.push(0); } ends[l] = end(it); return l; }); };
+  const cls = m.clips.filter(c => c.match_start_secs != null).sort((a, b) => a.match_start_secs - b.match_start_secs);
+  const cl = lanes(cls, c => c.match_start_secs, c => c.match_start_secs + Math.max(c.duration_secs || 5, total * 0.006));
+  const evs = [...ev].sort((a, b) => a.match_t_secs - b.match_t_secs);
+  const el_ = lanes(evs, e => e.match_t_secs, e => e.match_t_secs + total * 0.012);
+  const nl = Math.max(1, ...cl.map(x => x + 1)), ne = Math.max(1, ...el_.map(x => x + 1));
+  const EV_H = 18, CL_H = 16;
+  tl.style.height = (ne * EV_H + 10 + nl * (CL_H + 4) + 10) + 'px';
+  cls.forEach((c, i) => {
     const b = document.createElement('button'); b.className = 'cl'; b.dataset.f = c.file;
     b.style.left = c.match_start_secs / total * 100 + '%'; b.style.width = Math.max(0.6, (c.duration_secs || 5) / total * 100) + '%';
+    b.style.top = (ne * EV_H + 16 + cl[i] * (CL_H + 4)) + 'px'; b.style.height = CL_H + 'px';
     b.title = c.name; b.onclick = () => play(c); tl.append(b);
   });
-  ev.forEach(e => {
+  evs.forEach((e, i) => {
     const b = document.createElement('button'); b.className = 'ev' + (e.clipped ? ' on' : '');
-    b.style.left = e.match_t_secs / total * 100 + '%'; b.title = mmss(e.match_t_secs) + ' · ' + kindName(e.kind) + (e.clipped ? '' : ' (ignorado pelo filtro)');
+    b.style.left = e.match_t_secs / total * 100 + '%'; b.style.top = (8 + el_[i] * EV_H) + 'px'; b.title = mmss(e.match_t_secs) + ' · ' + kindName(e.kind) + (e.clipped ? '' : ' (ignorado pelo filtro)');
     b.onclick = () => { const c = clipAt(m, e.match_t_secs); if (c) play(c); }; tl.append(b);
   });
   const tbl = $('evt');
@@ -144,6 +178,7 @@ async function del(c) {
   $('vtitle').textContent = 'Selecione uma partida'; $('clips').innerHTML = ''; $('evt').innerHTML = ''; $('tl').hidden = true; $('meta').innerHTML = '';
 }
 
+$('fgame').onchange = $('fkind').onchange = renderList;
 $('reload').onclick = load;
 load();
 </script>
