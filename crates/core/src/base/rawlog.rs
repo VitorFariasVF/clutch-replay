@@ -70,6 +70,28 @@ fn append_in(dir: &std::path::Path, src: &str, text: &str) {
     }
 }
 
+/// Grava linhas de texto (log de jogo) sem filtrar repetição nem intervalo: cada lote é um registro.
+pub fn append_text(src: &str, text: &str) {
+    if !enabled() || text.is_empty() {
+        return;
+    }
+    append_text_in(&dir(), src, text);
+}
+
+fn append_text_in(dir: &std::path::Path, src: &str, text: &str) {
+    if std::fs::create_dir_all(dir).is_err() {
+        return;
+    }
+    let path = dir.join(format!("{src}-{}.jsonl", chrono::Local::now().format("%Y-%m-%d")));
+    if std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0) > MAX_BYTES {
+        return;
+    }
+    let line = serde_json::json!({"t": chrono::Local::now().to_rfc3339(), "text": text});
+    if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(f, "{line}");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

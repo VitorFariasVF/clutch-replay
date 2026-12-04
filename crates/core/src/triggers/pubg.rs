@@ -75,7 +75,44 @@ pub fn kind_of(label: &str) -> Option<Kind> {
         "knockout" => Some(Kind::Knockout),
         "headshot" => Some(Kind::Headshot),
         "knocked" => Some(Kind::Knocked),
+        // Telas que marcam a partida (o PUBG não tem API local que avise).
+        "start" => Some(Kind::MatchStart),
+        "end" => Some(Kind::MatchEnd),
         _ => None,
+    }
+}
+
+/// Filtra início e fim vistos na tela: a mesma tela fica vários segundos visível e o modelo
+/// dispararia de novo a cada intervalo. Só deixa passar o primeiro início e o primeiro fim.
+#[derive(Default)]
+pub struct MatchGate {
+    in_match: bool,
+}
+
+impl MatchGate {
+    /// Devolve o que deve seguir para o gravador (vazio = ignorar).
+    pub fn pass(&mut self, k: Kind) -> Vec<Kind> {
+        match k {
+            Kind::MatchStart if self.in_match => vec![],
+            Kind::MatchStart => {
+                self.in_match = true;
+                vec![k]
+            }
+            Kind::MatchEnd if !self.in_match => vec![],
+            Kind::MatchEnd => {
+                self.in_match = false;
+                vec![k]
+            }
+            // "vitória" também encerra a partida.
+            Kind::Objective => {
+                let was = std::mem::replace(&mut self.in_match, false);
+                if was { vec![k, Kind::MatchEnd] } else { vec![k] }
+            }
+            k => {
+                self.in_match = true; // uma ação dentro da partida, mesmo sem ter visto o início
+                vec![k]
+            }
+        }
     }
 }
 
@@ -313,6 +350,7 @@ pub fn run(
     let dir = pubg_dir();
     let mut matcher = Matcher::new(load_templates(&dir));
     let mut thumbs = Thumbs::new();
+    let mut gate = MatchGate::default();
     let (mut last_reload, mut last_thumb) = (Instant::now(), Instant::now() - THUMB_EVERY);
     while !stop.load(Relaxed) {
         let frame = match rx.recv_timeout(Duration::from_millis(500)) {
@@ -338,10 +376,8 @@ pub fn run(
             }
         }
         for k in matcher.feed(&frame, Instant::now()) {
-            let _ = tx.send(TriggerEvent::now(Game::Pubg, k));
-            if k == Kind::Objective {
-                // "vitória" é o único aviso que marca o fim da partida.
-                let _ = tx.send(TriggerEvent::now(Game::Pubg, Kind::MatchEnd));
+            for k in gate.pass(k) {
+                let _ = tx.send(TriggerEvent::now(Game::Pubg, k));
             }
         }
     }
@@ -350,6 +386,23 @@ pub fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inicio_e_fim_pela_tela_passam_uma_vez() {
+        let mut g = MatchGate::default();
+        assert_eq!(g.pass(Kind::MatchEnd), vec![], "fim sem partida é ignorado");
+        assert_eq!(g.pass(Kind::MatchStart), vec![Kind::MatchStart]);
+        assert_eq!(g.pass(Kind::MatchStart), vec![], "a tela de início continua visível");
+        assert_eq!(g.pass(Kind::Kill), vec![Kind::Kill]);
+        assert_eq!(g.pass(Kind::MatchEnd), vec![Kind::MatchEnd]);
+        assert_eq!(g.pass(Kind::MatchEnd), vec![]);
+        // kill sem ter visto o início: a partida está acontecendo
+        assert_eq!(g.pass(Kind::Knockout), vec![Kind::Knockout]);
+        assert_eq!(g.pass(Kind::Objective), vec![Kind::Objective, Kind::MatchEnd]);
+        assert_eq!(g.pass(Kind::Objective), vec![Kind::Objective]);
+        assert_eq!(kind_of("start"), Some(Kind::MatchStart));
+        assert_eq!(kind_of("end"), Some(Kind::MatchEnd));
+    }
 
     /// Fundo com ruído + "aviso" (barras de texto) em (bx, by).
     fn frame(seed: u32, banner: Option<(usize, usize)>) -> Gray {

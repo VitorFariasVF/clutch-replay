@@ -107,6 +107,7 @@ impl Engine {
         { let (cfg, game, tx, fr, sd) = (cfg.clone(), game.clone(), tx.clone(), freeze.clone(), sd()); threads.push(thread::spawn(move || hotkey::run(cfg, game, tx, fr, sd))); }
         { let (cfg, game, tx, fr, sd) = (cfg.clone(), game.clone(), tx.clone(), freeze.clone(), sd()); threads.push(thread::spawn(move || pubg::run(cfg, game, fr, small_rx, tx, sd))); }
         { let (tx, sd) = (tx.clone(), sd()); threads.push(thread::spawn(move || triggers::cs2::run(cs2_port, tx, sd))); }
+        { let sd = sd(); threads.push(thread::spawn(move || triggers::pubg_log::run(sd))); }
         { // LoL: a API só existe durante a partida; relança quando ela cai.
             let (tx, sd) = (tx.clone(), sd());
             threads.push(thread::spawn(move || {

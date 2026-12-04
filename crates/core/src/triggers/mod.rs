@@ -3,4 +3,5 @@ pub mod cs2;
 pub mod hotkey;
 pub mod lol;
 pub mod pubg;
+pub mod pubg_log;
 pub mod voice;
