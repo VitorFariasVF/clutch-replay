@@ -30,7 +30,7 @@ clutch-replay --print-cs2-cfg
 
 ### Filtro de gatilhos por jogo
 
-Na tela de configuração, cada jogo tem sua própria lista (como no Outplayed): kill, multikill, assistência, morte e objetivo. Só o que está marcado gera clip automático. Disponível por jogo: CS2 (kill, multikill, morte), LoL (kill, multikill, assistência, morte, objetivo), PUBG (kill, morte, vitória).
+Na tela de configuração, cada jogo tem sua própria lista (como no Outplayed): kill, multikill, assistência, morte e objetivo. Só o que está marcado gera clip automático. Disponível por jogo: CS2 (kill, multikill, morte), LoL (kill, multikill, assistência, morte, objetivo), PUBG (kill, derrubou, headshot, morte, foi derrubado, vitória).
 
 ### PUBG: calibração
 

@@ -122,11 +122,14 @@ pub struct TriggerSet {
     pub assist: bool,
     pub death: bool,
     pub objective: bool,
+    pub knockout: bool,
+    pub headshot: bool,
+    pub knocked: bool,
 }
 
 impl Default for TriggerSet {
     fn default() -> Self {
-        Self { enabled: true, kill: true, multikill: true, assist: false, death: false, objective: true }
+        Self { enabled: true, kill: true, multikill: true, assist: false, death: false, objective: true, knockout: true, headshot: false, knocked: false }
     }
 }
 
@@ -139,6 +142,9 @@ impl TriggerSet {
                 Kind::Assist => self.assist,
                 Kind::Death => self.death,
                 Kind::Objective => self.objective,
+                Kind::Knockout => self.knockout,
+                Kind::Headshot => self.headshot,
+                Kind::Knocked => self.knocked,
                 Kind::Manual | Kind::Voice => true,
             }
     }
@@ -169,7 +175,7 @@ pub fn available_triggers(g: Game) -> &'static [&'static str] {
     match g {
         Game::Cs2 => &["kill", "multikill", "death"],
         Game::Lol => &["kill", "multikill", "assist", "death", "objective"],
-        Game::Pubg => &["kill", "death", "objective"],
+        Game::Pubg => &["kill", "knockout", "headshot", "death", "knocked", "objective"],
         Game::Manual => &[],
     }
 }

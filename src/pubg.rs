@@ -72,6 +72,9 @@ pub fn kind_of(label: &str) -> Option<Kind> {
         "kill" => Some(Kind::Kill),
         "death" => Some(Kind::Death),
         "win" => Some(Kind::Objective),
+        "knockout" => Some(Kind::Knockout),
+        "headshot" => Some(Kind::Headshot),
+        "knocked" => Some(Kind::Knocked),
         _ => None,
     }
 }
@@ -120,7 +123,7 @@ pub fn shots_count(dir: &Path) -> usize {
 /// Constrói um modelo a partir de um quadro e uma região marcada. Recusa regiões sem contraste.
 pub fn make_template(shot: &Gray, x: usize, y: usize, w: usize, h: usize, kind: &str, threshold: f32) -> Result<Template, String> {
     if kind_of(kind).is_none() {
-        return Err("Tipo deve ser kill, death ou win.".into());
+        return Err("Tipo deve ser kill, knockout, headshot, death, knocked ou win.".into());
     }
     if !(0.5..=0.99).contains(&threshold) {
         return Err("O limite deve estar entre 0,50 e 0,99.".into());

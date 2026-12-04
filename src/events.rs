@@ -18,6 +18,9 @@ pub enum Kind {
     Assist,
     Death,
     Objective,
+    Knockout,
+    Headshot,
+    Knocked,
     Manual,
     Voice,
 }
@@ -30,6 +33,9 @@ impl Kind {
             Kind::Assist => "assist".into(),
             Kind::Death => "death".into(),
             Kind::Objective => "objective".into(),
+            Kind::Knockout => "knockout".into(),
+            Kind::Headshot => "headshot".into(),
+            Kind::Knocked => "knocked".into(),
             Kind::Manual => "manual".into(),
             Kind::Voice => "voz".into(),
         }

@@ -76,7 +76,7 @@
 <p id="p_shots"></p>
 <div id="p_editor" style="display:none">
  <canvas id="p_canvas" width="640" height="360" style="border:1px solid #888; cursor:crosshair"></canvas><br>
- Tipo: <select id="p_kind"><option value="kill">Kill</option><option value="death">Morte</option><option value="win">Vitória</option></select>
+ Tipo: <select id="p_kind"><option value="kill">Kill</option><option value="knockout">Derrubou inimigo</option><option value="headshot">Headshot</option><option value="death">Morte</option><option value="knocked">Foi derrubado</option><option value="win">Vitória</option></select>
  Exigência: <input id="p_thr" type="range" min="50" max="99" value="75"> <span id="p_thr_n">0.75</span>
  <button onclick="psave()">Salvar modelo</button>
 </div>
@@ -98,7 +98,7 @@ const $ = id => document.getElementById(id);
 const NUM = ['buffer_secs','pre_secs','post_secs','manual_pre_secs','manual_post_secs','max_clip_secs','fps','bitrate_kbps'];
 const CHK = ['auto_enabled','manual_enabled'];
 const GAMES = [['cs2','Counter-Strike 2'],['lol','League of Legends'],['pubg','PUBG']];
-const KINDS = [['kill','Kill'],['multikill','Multikill'],['assist','Assistência'],['death','Morte'],['objective','Objetivo']];
+const KINDS = [['kill','Kill'],['multikill','Multikill'],['assist','Assistência'],['death','Morte'],['objective','Objetivo'],['knockout','Derrubou'],['headshot','Headshot'],['knocked','Foi derrubado']];
 let cur = null;
 for (let i = 1; i <= 12; i++) { const o = document.createElement('option'); o.value = 0x6F + i; o.textContent = 'F' + i; $('hotkey_vk').appendChild(o); }
 
