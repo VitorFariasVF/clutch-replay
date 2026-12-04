@@ -17,13 +17,19 @@
 //! - [`engine`]: `Engine`, `Notice` (avisos para a sua interface).
 //! - [`library`]: ler, abrir e apagar partidas e clips gravados.
 //! - [`base`]: configuração, saúde das fontes, dados crus.
+//! - `capture`, `clips`, `audio`, `triggers`: peças internas do motor, sem garantia de estabilidade.
+//!   Use `Engine` em vez delas.
 //! - A captura e o áudio só existem no Windows; no resto o motor compila, mas não grava.
+#[doc(hidden)]
 pub mod audio;
 pub mod base;
+#[doc(hidden)]
 pub mod capture;
+#[doc(hidden)]
 pub mod clips;
 pub mod engine;
 pub mod library;
+#[doc(hidden)]
 pub mod triggers;
 
 pub use engine::{Engine, Notice};

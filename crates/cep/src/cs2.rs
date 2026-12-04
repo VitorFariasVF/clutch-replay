@@ -2,6 +2,7 @@
 use crate::event::Kind;
 use serde_json::Value;
 
+/// Conteúdo do arquivo de integração do GSI; troque `{PORT}` pela porta local.
 pub const GSI_CFG: &str = r#""Clutch Replay"
 {
     "uri"       "http://127.0.0.1:{PORT}"
@@ -68,12 +69,15 @@ pub fn install_cfg(roots: &[std::path::PathBuf], port: u16) -> Result<std::path:
     Ok(path)
 }
 
+/// Lê os JSON do GSI e devolve os eventos novos. Guarda o estado entre chamadas.
 #[derive(Default)]
 pub struct Cs2Tracker {
     kills: Option<i64>,
     deaths: Option<i64>,
     assists: Option<i64>,
+    /// Mapa atual, se o GSI informou.
     pub map: Option<String>,
+    /// Modo de jogo atual, se o GSI informou.
     pub mode: Option<String>,
     gameover: bool,
     warmup: bool,

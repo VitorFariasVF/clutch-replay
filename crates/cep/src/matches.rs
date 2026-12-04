@@ -31,21 +31,28 @@ struct State {
 
 /// Um clip salvo dentro da partida.
 pub struct ClipInfo {
+    /// Nome do arquivo do clip.
     pub file: String,
+    /// Segundo da partida em que o clip começa.
     pub start_t: f64,
+    /// Duração do clip, em segundos.
     pub secs: f64,
+    /// Tipos (`slug`) dos eventos que o compõem.
     pub kinds: Vec<String>,
 }
 
 /// Onde e quando, dentro da partida, caiu um evento.
 #[derive(Debug, Clone)]
 pub struct Ctx {
+    /// Pasta da partida.
     pub dir: PathBuf,
+    /// Nome da pasta (identifica a partida).
     pub id: String,
     /// Segundos desde o início da partida.
     pub t: f64,
 }
 
+/// Decide a que partida cada evento pertence e mantém uma partida aberta por jogo.
 #[derive(Default)]
 pub struct Matches {
     open: HashMap<Game, State>,

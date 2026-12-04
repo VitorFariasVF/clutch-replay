@@ -141,5 +141,5 @@ use cep::{lol::LolTracker, matches::Matches, Game, Kind, TriggerEvent};
 3. Para cada evento, monte um `TriggerEvent` e passe por `Matches::handle(...)` para saber a partida.
 4. Grave onde quiser; `cep::files` tem o formato da timeline e dos metadados.
 
-Exemplo executável: `cargo run -p clutch-cep --example lol_partida`.
+Exemplo executável: `cargo run -p clutch-cep --example lol_partida`. Para o motor completo (captura, clips), veja `cargo run -p clutch-core --example outro_app`.
 A crate não imprime nada, não faz rede e não depende de Windows.

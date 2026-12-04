@@ -29,6 +29,7 @@ pub enum Notice {
 pub struct Observer(Option<Arc<dyn Fn(&Notice) + Send + Sync>>);
 
 impl Observer {
+    /// Entrega um aviso (não faz nada se ninguém está ouvindo).
     pub fn notify(&self, n: &Notice) {
         if let Some(f) = &self.0 {
             f(n);
@@ -36,8 +37,10 @@ impl Observer {
     }
 }
 
+/// Função que recebe os avisos do motor.
 pub type NoticeFn = Arc<dyn Fn(&Notice) + Send + Sync>;
 
+/// O motor em execução. Veja a documentação da crate para o uso básico.
 pub struct Engine {
     cfg: SharedCfg,
     path: PathBuf,

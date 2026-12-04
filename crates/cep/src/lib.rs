@@ -1,3 +1,4 @@
+#![warn(missing_docs)]
 //! # CEP: Clutch Event Provider
 //!
 //! Transforma o que cada jogo expõe (API local, GSI) em **eventos padronizados** e organiza
@@ -7,7 +8,7 @@
 //! - [`event`]: `Game`, `Kind`, `TriggerEvent` (o modelo).
 //! - [`lol`]: `LolTracker`, lê o `eventlist` da Live Client Data API.
 //! - [`cs2`]: `Cs2Tracker`, lê o JSON do Game State Integration; instalação do arquivo de integração.
-//! - [`matches`]: `Matches`, decide início/fim/“mesma partida” e cria as pastas.
+//! - [`matches`](mod@matches): `Matches`, decide início/fim/“mesma partida” e cria as pastas.
 //! - [`replay`]: reproduz um arquivo de dados crus e mostra os eventos que saem dele.
 //! - [`files`]: formato do `.json` de cada clip e do `timeline.jsonl`.
 //!

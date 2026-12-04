@@ -3,12 +3,14 @@
 use crate::event::Kind;
 use serde_json::Value;
 
+/// Lê a lista de eventos da Live Client Data API e devolve só os novos. Guarda o estado entre chamadas.
 pub struct LolTracker {
     me: String,
     next_id: i64,
 }
 
 impl LolTracker {
+    /// `me` é o nome do seu invocador (com ou sem `#TAG`).
     pub fn new(me: &str) -> Self {
         // activeplayername pode vir como "Nome#TAG"; os eventos usam só o nome.
         Self { me: me.split('#').next().unwrap_or(me).to_string(), next_id: 0 }
