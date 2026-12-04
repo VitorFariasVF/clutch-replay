@@ -1,6 +1,6 @@
 //! Recebe eventos, funde os próximos (kills em sequência viram 1 clip) e,
 //! quando a janela fecha, extrai os pacotes do buffer em RAM e grava o MP4
-//! em <base>/<jogo>/<AAAA-MM-DD>/.
+//! em `<base>/<jogo>/<AAAA-MM-DD>`/.
 use crate::{
     base::clock,
     base::config::{clip_dir, Config, SharedCfg},

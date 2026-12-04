@@ -203,7 +203,7 @@ pub struct Config {
     pub triggers: GameTriggers,
     pub audio: AudioCfg,
     pub voice: VoiceCfg,
-    /// Pasta base. Estrutura: <base>/<jogo>/<AAAA-MM-DD>/<clip>.mp4
+    /// Pasta base. Estrutura: ``<base>/<jogo>/<AAAA-MM-DD>`/<clip>.mp4`
     pub output_dir: PathBuf,
     pub folders: GameFolders,
     pub preset: String,
