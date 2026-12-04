@@ -4,7 +4,7 @@
 use crate::{
     clock,
     config::{clip_dir, Config, SharedCfg},
-    events::{Kind, TriggerEvent},
+    events::{Game, Kind, TriggerEvent},
     mux,
     ring::SharedRing,
 };
@@ -20,6 +20,8 @@ struct Pending {
     date: chrono::NaiveDate,
     start: Instant,
     end: Instant,
+    /// Todos os eventos fundidos neste clip (o primeiro incluso).
+    events: Vec<(Kind, Instant)>,
 }
 
 /// Aplica os interruptores: manual e voz são globais; os automáticos dependem do jogo.
@@ -47,14 +49,19 @@ pub fn run(cfg: SharedCfg, ring: SharedRing, rx: Receiver<TriggerEvent>) {
         match rx.recv_timeout(wait) {
             Ok(ev) => {
                 let c = cfg.read().unwrap().clone();
-                if !allowed(&c, ev.game, ev.kind) {
+                let ok = allowed(&c, ev.game, ev.kind);
+                append_timeline(&c, &ev, ok);
+                if !ok {
                     continue;
                 }
                 let (pre, post) = window_secs(&c, ev.kind);
                 let (pre, post) = (Duration::from_secs(pre), Duration::from_secs(post));
                 let max = Duration::from_secs(c.effective_max_clip());
                 match pending.as_mut() {
-                    Some(p) if ev.at.saturating_duration_since(p.start) < max => p.end = p.end.max(ev.at + post),
+                    Some(p) if ev.at.saturating_duration_since(p.start) < max => {
+                        p.end = p.end.max(ev.at + post);
+                        p.events.push((ev.kind, ev.at));
+                    }
                     _ => {
                         if let Some(p) = pending.take() {
                             save(&ring, &p);
@@ -65,6 +72,7 @@ pub fn run(cfg: SharedCfg, ring: SharedRing, rx: Receiver<TriggerEvent>) {
                             date: chrono::Local::now().date_naive(),
                             start: ev.at.checked_sub(pre).unwrap_or(ev.at),
                             end: ev.at + post,
+                            events: vec![(ev.kind, ev.at)],
                         });
                     }
                 }
@@ -100,14 +108,62 @@ fn save(ring: &SharedRing, p: &Pending) {
         n += 1;
     }
     match mux::save(&out, &packets, &audio, p.cfg.audio.bitrate_kbps) {
-        Ok(()) => println!("[saver] clip salvo: {} ({} quadros, áudio: {})", out.display(), packets.len(), if audio.is_empty() { "não" } else { "sim" }),
+        Ok(()) => {
+            println!("[saver] clip salvo: {} ({} quadros, áudio: {})", out.display(), packets.len(), if audio.is_empty() { "não" } else { "sim" });
+            let offs: Vec<(Kind, f64)> = p.events.iter().map(|(k, i)| (*k, i.saturating_duration_since(p.start).as_secs_f64())).collect();
+            let started = chrono::Local::now() - chrono::Duration::milliseconds(now_i.saturating_duration_since(p.start).as_millis() as i64);
+            let meta = sidecar(p.first.game, &offs, started, p.end.saturating_duration_since(p.start).as_secs_f64());
+            if let Err(e) = fs::write(out.with_extension("json"), meta.to_string()) {
+                eprintln!("[saver] não consegui gravar os metadados: {e}");
+            }
+        }
         Err(e) => eprintln!("[saver] falha ao gravar {}: {e}", out.display()),
+    }
+}
+
+/// Metadados que ficam ao lado do MP4 (mesmo nome, extensão .json).
+pub fn sidecar(game: Game, events: &[(Kind, f64)], started: chrono::DateTime<chrono::Local>, secs: f64) -> serde_json::Value {
+    serde_json::json!({
+        "game": format!("{game:?}").to_lowercase(),
+        "kind": events.first().map(|e| e.0.slug()),
+        "started_at": started.to_rfc3339(),
+        "duration_secs": (secs * 10.0).round() / 10.0,
+        "events": events.iter().map(|(k, o)| serde_json::json!({"kind": k.slug(), "at_secs": (o * 10.0).round() / 10.0})).collect::<Vec<_>>(),
+    })
+}
+
+/// Linha do tempo do dia: TODOS os eventos recebidos, viraram clip ou não.
+fn append_timeline(c: &Config, ev: &TriggerEvent, clipped: bool) {
+    use std::io::Write;
+    let dir = clip_dir(c, ev.game, chrono::Local::now().date_naive());
+    if fs::create_dir_all(&dir).is_err() {
+        return;
+    }
+    let line = serde_json::json!({
+        "time": chrono::Local::now().to_rfc3339(),
+        "game": format!("{:?}", ev.game).to_lowercase(),
+        "kind": ev.kind.slug(),
+        "clipped": clipped,
+    });
+    if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(dir.join("timeline.jsonl")) {
+        let _ = writeln!(f, "{line}");
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sidecar_lists_events_with_offsets() {
+        let t = chrono::Local::now();
+        let j = sidecar(Game::Lol, &[(Kind::Kill, 11.04), (Kind::MultiKill(2), 14.0)], t, 17.26);
+        assert_eq!(j["game"], "lol");
+        assert_eq!(j["kind"], "kill");
+        assert_eq!(j["duration_secs"], 17.3);
+        assert_eq!(j["events"][1]["kind"], "multikill2");
+        assert_eq!(j["events"][0]["at_secs"], 11.0);
+    }
 
     #[test]
     fn manual_uses_own_window_and_switches() {

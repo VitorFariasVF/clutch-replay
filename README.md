@@ -41,6 +41,11 @@ O PUBG não tem API local, então o app compara uma região do quadro com modelo
 
 A precisão depende da calibração; não foi testada em um PUBG real.
 
+### Metadados e linha do tempo
+
+- Cada clip ganha um `.json` com o mesmo nome: jogo, tipo, início, duração e todos os eventos que entraram no clip, com o segundo de cada um.
+- Cada pasta de dia tem um `timeline.jsonl` com **todos** os eventos recebidos (hora, jogo, tipo, e se virou clip), inclusive os que o filtro deixou de fora.
+
 ## Segurança com anticheat
 
 Não injeta DLL, não faz hook no DirectX e não lê a memória do jogo. Usa só APIs do
