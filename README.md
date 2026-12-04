@@ -3,7 +3,7 @@
 Clipador automático de jogos, leve, **em Rust** (Windows). Grava um buffer circular
 e salva os últimos segundos quando algo acontece, como o Outplayed, sem o Overwolf.
 
-> Versão 0.3.0 (pré-lançamento): testada em um PC com Windows e CS2; LoL, PUBG e o instalador ainda sem teste.
+> Versão 0.3.1 (pré-lançamento): testada em um PC com Windows e CS2; LoL, PUBG e o instalador ainda sem teste.
 
 ## Documentação
 

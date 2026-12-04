@@ -1,4 +1,5 @@
 mod ui;
+mod window;
 
 use clutch_core::{base::config::{self, Config}, Engine};
 use std::thread;
@@ -34,60 +35,38 @@ fn main() -> anyhow::Result<()> {
     }
     let ui_port = cfg0.ui_port;
     let url = format!("http://127.0.0.1:{ui_port}");
-    // Já há uma cópia aberta (a porta da tela está em uso): não grava em dobro, só mostra a tela.
-    if std::net::TcpListener::bind(("127.0.0.1", ui_port)).is_err() {
-        clutch_core::clog!("A porta {ui_port} já está em uso: o Clutch Replay parece estar aberto. {url}");
+    // Uma cópia só: a trava do Windows existe enquanto o processo viver. A segunda só mostra a tela.
+    if !window::single_instance() {
         if args.get(1).map(String::as_str) != Some("--background") {
-            open_browser(&url);
+            window::open(&url);
         }
         return Ok(());
     }
-    // Iniciado pelo Windows: solta o console para não ficar uma janela preta aberta.
+    // Sem a porta não há tela nem como encerrar: avisa em vez de gravar escondido.
+    if std::net::TcpListener::bind(("127.0.0.1", ui_port)).is_err() {
+        let msg = format!("A porta {ui_port} está sendo usada por outro programa. Feche-o ou mude ui_port em {}.", path.display());
+        clutch_core::clog!("{msg}");
+        window::alert(&msg);
+        return Ok(());
+    }
+    // O app vive na bandeja: solta o console para não ficar uma janela preta aberta.
     #[cfg(windows)]
-    if args.get(1).map(String::as_str) == Some("--background") {
+    {
         unsafe {
             let _ = windows::Win32::System::Console::FreeConsole();
         }
     }
     let engine = Engine::start(cfg0, path.clone(), None);
     let engine = std::sync::Arc::new(engine);
-    on_close(engine.clone());
     { let engine = engine.clone(); thread::spawn(move || ui::run(engine)); }
 
     clutch_core::clog!("Clutch Replay ativo. Configuração: {url}");
-    if args.get(1).map(String::as_str) == Some("--config") {
-        open_browser(&url);
+    // Iniciado junto com o Windows fica só na bandeja; aberto por você, mostra a janela.
+    if args.get(1).map(String::as_str) != Some("--background") {
+        window::open(&url);
     }
-    engine.wait();
+    window::run(engine, url);
     Ok(())
-}
-
-/// Fechar a janela do console, Ctrl+C ou desligar o Windows: para o motor com calma (grava o clip
-/// pendente e encerra as partidas abertas) antes de o processo sair.
-#[cfg(windows)]
-fn on_close(engine: std::sync::Arc<Engine>) {
-    use windows::{core::BOOL, Win32::System::Console::SetConsoleCtrlHandler};
-    static ENGINE: std::sync::OnceLock<std::sync::Arc<Engine>> = std::sync::OnceLock::new();
-    unsafe extern "system" fn handler(_: u32) -> BOOL {
-        if let Some(e) = ENGINE.get() {
-            e.shutdown();
-        }
-        std::process::exit(0)
-    }
-    let _ = ENGINE.set(engine);
-    unsafe {
-        let _ = SetConsoleCtrlHandler(Some(handler), true);
-    }
-}
-
-#[cfg(not(windows))]
-fn on_close(_: std::sync::Arc<Engine>) {}
-
-fn open_browser(url: &str) {
-    #[cfg(windows)]
-    let _ = std::process::Command::new("cmd").args(["/C", "start", "", url]).spawn();
-    #[cfg(not(windows))]
-    let _ = url;
 }
 
 /// `--replay <arquivo.jsonl> [--me Nome#TAG]`: mostra que eventos o CEP tira de dados crus gravados.

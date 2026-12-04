@@ -164,3 +164,24 @@ p.empty:empty{display:none}
 @media(max-width:900px){main.lib{grid-template-columns:1fr}}
 #saved:has(#msg:empty):has(#undo[hidden]){display:none}
 #saved{max-width:min(520px,90vw)}
+
+/* Submenu recolhível sob Configurações */
+.navline{display:flex;gap:4px}
+.navline a{flex:1;display:flex;gap:10px;align-items:center;padding:9px 12px;text-decoration:none;border-radius:var(--r2)}
+.navline a:hover{background:var(--surface2)}
+.navline a[aria-current]{background:var(--accent);color:var(--on-accent);font-weight:700}
+#subtoggle{min-width:32px;padding:0;background:transparent;border-color:transparent}
+#sub{display:grid;gap:2px;margin:0 0 0 20px;padding-left:10px;border-left:1px solid var(--line)}
+#sub a{padding:5px 10px;font-size:13px}
+#sub a[aria-current]{background:var(--surface2);color:var(--text);font-weight:700;box-shadow:inset 3px 0 0 var(--accent)}
+aside>*{flex:none}
+/* Campo numérico com botões no tema */
+input[type=number]{appearance:textfield;text-align:center}
+input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{appearance:none;margin:0}
+.stepper{display:inline-flex;gap:4px;align-items:center}
+.stepper button{min-width:34px;padding:0}
+.stepper input{width:90px}
+/* Ajustes do jogo escolhido */
+.game{border-top:1px solid var(--line)}
+.vtag{font:11px/1.6 var(--font);font-weight:400;color:var(--muted);border:1px solid var(--line);border-radius:99px;padding:0 7px}
+.brand{flex-wrap:wrap;column-gap:8px}

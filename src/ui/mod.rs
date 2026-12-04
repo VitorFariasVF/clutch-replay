@@ -8,6 +8,7 @@ use tiny_http::{Header, Method, Request, Response, Server};
 const PAGE: &str = include_str!("ui.html");
 const LIBRARY: &str = include_str!("library.html");
 const THEME_CSS: &str = include_str!("theme.css");
+const NAV_JS: &str = include_str!("nav.js");
 
 mod autostart;
 
@@ -90,6 +91,11 @@ fn handle(ctx: &Ctx, port: u16, mut req: Request) {
         }
         (Method::Get, "/biblioteca") => {
             let r = Response::from_string(LIBRARY).with_header(Header::from_bytes("Content-Type", "text/html; charset=utf-8").unwrap());
+            let _ = req.respond(r);
+            return;
+        }
+        (Method::Get, "/nav.js") => {
+            let r = Response::from_string(NAV_JS.replace("{VERSION}", env!("CARGO_PKG_VERSION"))).with_header(Header::from_bytes("Content-Type", "text/javascript; charset=utf-8").unwrap());
             let _ = req.respond(r);
             return;
         }
