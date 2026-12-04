@@ -112,6 +112,19 @@ abre outra partida.
 
 CS2: kills no aquecimento são ignoradas. LoL: `EventTime` da API corrige o instante do evento.
 
+## Conferir com dados reais
+
+O app pode gravar o que as APIs mandam (tela de configuração: "Gravar os dados crus do LoL e do CS2"; arquivos em `%APPDATA%\clutch-replay\raw\<fonte>-<data>.jsonl`). Depois de jogar:
+
+```
+clutch-replay --replay lol-2026-12-04.jsonl --me SeuNome#TAG
+clutch-replay --replay cs2-2026-12-04.jsonl
+```
+
+Isso imprime os eventos que o CEP tira do arquivo (tipo e, no LoL, o relógio do jogo), sem abrir o jogo. É a forma de checar se os nomes de eventos e campos que o código espera existem de verdade. O nome do arquivo precisa começar com `lol` ou `cs2`. Em código: `cep::replay::replay(fonte, me, texto)`.
+
+Pontos ainda não confirmados com partida real: `FirstBlood` (campo `Recipient`), `Ace` (`Acer`), `GameEnd` (`Result`, texto da derrota), e o número do round do CS2 (`map.round`).
+
 ## Uso em outros projetos
 
 ```toml

@@ -22,6 +22,9 @@ use std::{sync::{atomic::{AtomicBool, Ordering::Relaxed}, mpsc, Arc, Mutex, RwLo
 
 fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(String::as_str) == Some("--replay") {
+        return replay_cli(&args[2..]);
+    }
     let path = config::config_path();
     let cfg0 = Config::load(&path)?;
     if args.get(1).map(String::as_str) == Some("--install-cs2-cfg") {
@@ -150,4 +153,25 @@ fn start_recorder(cfg: &SharedCfg, ring: ring::SharedRing, stop: Arc<AtomicBool>
 #[cfg(not(windows))]
 fn start_recorder(_: &SharedCfg, _: ring::SharedRing, _: Arc<AtomicBool>, _: u32, _: SharedGame, _: mpsc::Sender<events::TriggerEvent>, _: pubg::SmallSink) {
     eprintln!("[rec] captura só existe no Windows");
+}
+
+/// `--replay <arquivo.jsonl> [--me Nome#TAG]`: mostra que eventos o CEP tira de dados crus gravados.
+fn replay_cli(args: &[String]) -> anyhow::Result<()> {
+    let Some(file) = args.first() else {
+        anyhow::bail!("Uso: clutch-replay --replay <arquivo.jsonl> [--me Nome#TAG]   (o nome do arquivo começa com lol ou cs2)");
+    };
+    let me = args.iter().position(|a| a == "--me").and_then(|i| args.get(i + 1)).map(String::as_str);
+    let name = std::path::Path::new(file).file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let source = ["lol", "cs2"].into_iter().find(|s| name.starts_with(s)).ok_or_else(|| anyhow::anyhow!("Não sei a fonte: o nome do arquivo deve começar com lol ou cs2."))?;
+    let text = std::fs::read_to_string(file)?;
+    let steps = cep::replay::replay(source, me, &text).map_err(anyhow::Error::msg)?;
+    let mut total = 0;
+    for s in &steps {
+        for (k, t) in &s.events {
+            total += 1;
+            println!("{}  {:<14} {}", s.time, k.slug(), t.map(|t| format!("jogo {}:{:02}", (t / 60.0) as u32, (t % 60.0) as u32)).unwrap_or_default());
+        }
+    }
+    println!("{total} evento(s) em {} linha(s) com novidade.", steps.len());
+    Ok(())
 }

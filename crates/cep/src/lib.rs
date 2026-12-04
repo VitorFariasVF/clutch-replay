@@ -8,6 +8,7 @@
 //! - [`lol`]: `LolTracker`, lê o `eventlist` da Live Client Data API.
 //! - [`cs2`]: `Cs2Tracker`, lê o JSON do Game State Integration; instalação do arquivo de integração.
 //! - [`matches`]: `Matches`, decide início/fim/“mesma partida” e cria as pastas.
+//! - [`replay`]: reproduz um arquivo de dados crus e mostra os eventos que saem dele.
 //! - [`files`]: formato do `.json` de cada clip e do `timeline.jsonl`.
 //!
 //! Veja `examples/` para um uso completo.
@@ -16,5 +17,6 @@ pub mod event;
 pub mod files;
 pub mod lol;
 pub mod matches;
+pub mod replay;
 
 pub use event::{set_info, take_info, Game, Kind, TriggerEvent};

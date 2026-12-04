@@ -54,11 +54,12 @@ impl LolTracker {
                     let n = e.get("KillStreak").and_then(Value::as_i64).unwrap_or(2);
                     ks.push(Kind::MultiKill(n.clamp(2, 5) as u8));
                 }
-                Some("FirstBlood") if self.is_me(e.get("Recipient").and_then(Value::as_str)) => ks.push(Kind::FirstBlood),
+                Some("FirstBlood") if self.is_me(e.get("Recipient").or_else(|| e.get("KillerName")).and_then(Value::as_str)) => ks.push(Kind::FirstBlood),
                 Some("Ace") if self.is_me(e.get("Acer").and_then(Value::as_str)) => ks.push(Kind::Ace),
                 Some("GameEnd") => match e.get("Result").and_then(Value::as_str) {
                     Some("Win") => ks.extend([Kind::Victory, Kind::MatchEnd]),
-                    Some("Lose") => ks.extend([Kind::Defeat, Kind::MatchEnd]),
+                    // A documentação não deixa claro o texto da derrota: aceita variações.
+                    Some("Lose") | Some("Loss") | Some("Lost") | Some("Defeat") => ks.extend([Kind::Defeat, Kind::MatchEnd]),
                     _ => ks.push(Kind::MatchEnd),
                 },
                 Some("DragonKill") | Some("BaronKill") | Some("HeraldKill") | Some("TurretKilled") | Some("InhibKilled") if self.is_me(killer) => {
@@ -107,6 +108,16 @@ mod tests {
         let mut t = LolTracker::new("Eu");
         let list = json!({"Events":[{"EventID":0,"EventName":"GameEnd","Result":"Lose"}]});
         assert_eq!(t.feed(&list), vec![Kind::Defeat, Kind::MatchEnd]);
+    }
+
+    #[test]
+    fn tolerates_loss_wording_and_first_blood_fields() {
+        let mut t = LolTracker::new("Eu");
+        let list = json!({"Events":[
+            {"EventID":0,"EventName":"FirstBlood","KillerName":"Eu"},
+            {"EventID":1,"EventName":"GameEnd","Result":"Defeat"},
+        ]});
+        assert_eq!(t.feed(&list), vec![Kind::FirstBlood, Kind::Defeat, Kind::MatchEnd]);
     }
 
     #[test]
