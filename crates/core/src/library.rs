@@ -99,6 +99,11 @@ pub fn safe_join(root: &Path, rel: &str) -> Option<PathBuf> {
     if rel.is_empty() || rel.contains('\0') || rel.contains('\\') || rel.split('/').any(|s| s == ".." || s.contains(':')) {
         return None;
     }
+    // Só nomes simples: nada de "/x" nem "//servidor/pasta" (no Windows viraria caminho de rede e
+    // o canonicalize abriria uma conexão SMB antes da checagem de baixo).
+    if !Path::new(rel).components().all(|c| matches!(c, std::path::Component::Normal(_))) {
+        return None;
+    }
     let root = root.canonicalize().ok()?;
     let p = root.join(rel).canonicalize().ok()?;
     p.starts_with(&root).then_some(p)
@@ -122,21 +127,50 @@ pub fn percent_decode(s: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
-/// `Range: bytes=a-b` → (início, fim) inclusivos, dentro de `len`. None = pedido inválido.
-pub fn parse_range(h: &str, len: u64) -> Option<(u64, u64)> {
-    let r = h.strip_prefix("bytes=")?;
-    if r.contains(',') || len == 0 {
-        return None;
+/// Resultado de um cabeçalho `Range` (RFC 9110).
+#[derive(Debug, PartialEq, Eq)]
+pub enum Range {
+    /// Ignorar o cabeçalho e mandar o arquivo inteiro (200): unidade desconhecida, vários
+    /// intervalos ou sintaxe inválida.
+    Full,
+    /// Mandar só os bytes (início, fim), inclusivos (206).
+    Part(u64, u64),
+    /// Intervalo fora do arquivo (416).
+    Unsatisfiable,
+}
+
+/// Interpreta `Range: bytes=a-b`.
+pub fn parse_range(h: &str, len: u64) -> Range {
+    let Some(r) = h.strip_prefix("bytes=") else { return Range::Full };
+    if r.contains(',') {
+        return Range::Full;
     }
-    let (a, b) = r.split_once('-')?;
-    let (start, end) = if a.is_empty() {
-        let n: u64 = b.parse().ok()?;
-        (len.saturating_sub(n), len - 1)
-    } else {
-        let s: u64 = a.parse().ok()?;
-        (s, if b.is_empty() { len - 1 } else { b.parse::<u64>().ok()?.min(len - 1) })
-    };
-    (start <= end && start < len).then_some((start, end))
+    let Some((a, b)) = r.split_once('-') else { return Range::Full };
+    let (a, b) = (a.trim(), b.trim());
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit());
+    if a.is_empty() {
+        if !digits(b) {
+            return Range::Full;
+        }
+        // Sufixo maior que o arquivo (ou que u64) = o arquivo inteiro.
+        let n = b.parse::<u64>().unwrap_or(u64::MAX);
+        if n == 0 || len == 0 {
+            return Range::Unsatisfiable;
+        }
+        return Range::Part(len.saturating_sub(n), len - 1);
+    }
+    if !digits(a) || !(b.is_empty() || digits(b)) {
+        return Range::Full;
+    }
+    let Ok(start) = a.parse::<u64>() else { return Range::Unsatisfiable };
+    if start >= len {
+        return Range::Unsatisfiable;
+    }
+    let end = if b.is_empty() { len - 1 } else { b.parse::<u64>().unwrap_or(u64::MAX).min(len - 1) };
+    if start > end {
+        return Range::Full; // "5-2" é inválido: ignora
+    }
+    Range::Part(start, end)
 }
 
 /// Apaga UM clip (`.mp4` + o `.json` dele) e tira a entrada de `clip_files` no `match.json`
@@ -218,7 +252,7 @@ mod tests {
     fn paths_cannot_escape_the_base() {
         let (tmp, _) = tree();
         assert!(safe_join(&tmp, "League of Legends/2026-12-04/09-00-00_manual.mp4").is_some());
-        for bad in ["../x", "League of Legends/../../etc/passwd", "/etc/passwd", "a\\b", "C:/x", "", "League of Legends/2026-12-04/%2e%2e"] {
+        for bad in ["../x", "League of Legends/../../etc/passwd", "/etc/passwd", "a\\b", "C:/x", "", "League of Legends/2026-12-04/%2e%2e", "//servidor/pasta/x.mp4", "./x"] {
             assert!(safe_join(&tmp, bad).is_none(), "{bad}");
         }
         #[cfg(unix)]
@@ -251,13 +285,18 @@ mod tests {
     fn decodes_percent_and_parses_ranges() {
         assert_eq!(percent_decode("Counter-Strike%202/a%C3%A7").as_deref(), Some("Counter-Strike 2/aç"));
         assert!(percent_decode("%zz").is_none());
-        assert_eq!(parse_range("bytes=0-", 100), Some((0, 99)));
-        assert_eq!(parse_range("bytes=10-19", 100), Some((10, 19)));
-        assert_eq!(parse_range("bytes=90-500", 100), Some((90, 99)));
-        assert_eq!(parse_range("bytes=-10", 100), Some((90, 99)));
-        assert_eq!(parse_range("bytes=100-", 100), None);
-        assert_eq!(parse_range("bytes=5-2", 100), None);
-        assert_eq!(parse_range("bytes=0-1,5-6", 100), None);
-        assert_eq!(parse_range("lixo", 100), None);
+        use Range::*;
+        assert_eq!(parse_range("bytes=0-", 100), Part(0, 99));
+        assert_eq!(parse_range("bytes=10-19", 100), Part(10, 19));
+        assert_eq!(parse_range("bytes=90-500", 100), Part(90, 99));
+        assert_eq!(parse_range("bytes=-10", 100), Part(90, 99));
+        assert_eq!(parse_range("bytes=-99999999999999999999", 100), Part(0, 99));
+        assert_eq!(parse_range("bytes=100-", 100), Unsatisfiable);
+        assert_eq!(parse_range("bytes=-0", 100), Unsatisfiable);
+        assert_eq!(parse_range("bytes=0-", 0), Unsatisfiable);
+        assert_eq!(parse_range("bytes=5-2", 100), Full);
+        assert_eq!(parse_range("bytes=0-1,5-6", 100), Full);
+        assert_eq!(parse_range("items=0-1", 100), Full);
+        assert_eq!(parse_range("lixo", 100), Full);
     }
 }

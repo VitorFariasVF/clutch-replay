@@ -66,7 +66,7 @@ function renderList() {
       nm++; nc += m.clips.length;
       const b = document.createElement('button'); b.className = 'm';
       const who = m.info && (m.info.champion || m.info.map) ? ' · ' + esc(m.info.champion || m.info.map) : '';
-      b.innerHTML = 'Partida ' + String(m.number || '').padStart(2, '0') + ' · ' + hhmm(m.started_at) + who +
+      b.innerHTML = 'Partida ' + esc(String(m.number || '').padStart(2, '0')) + ' · ' + esc(hhmm(m.started_at)) + who +
         '<small>' + (m.duration_secs ? mmss(m.duration_secs) + ' · ' : '') + m.clips.length + ' clip' + (m.clips.length === 1 ? '' : 's') + '</small>';
       b.onclick = () => { document.querySelectorAll('#list .m').forEach(x => x.classList.remove('on')); b.classList.add('on'); openMatch(d, m); };
       det.append(b);
@@ -94,12 +94,12 @@ function play(c) {
 
 function stats(m) {
   const e = Object.entries(m.events_by_kind || {}); if (!e.length) return '';
-  return '<span class="stats">' + e.map(([k, n]) => n + ' ' + esc(kindName(k))).join(' · ') + '</span>';
+  return '<span class="stats">' + e.map(([k, n]) => esc(n) + ' ' + esc(kindName(k))).join(' · ') + '</span>';
 }
 
 function clipCards(clips) {
   $('clips').innerHTML = clips.length ? '<h2>Clips</h2><table>' + clips.map((c, i) =>
-    '<tr data-f="' + esc(c.file) + '"><td>' + esc(kindName(c.kind)) + '</td><td>' + esc(c.name) + '</td><td>' + (c.duration_secs ? c.duration_secs + ' s' : '') + '</td><td>' + c.size_mb + ' MB</td><td><button data-i="' + i + '">Assistir</button> <a href="' + url(c.file) + '" download="' + esc(c.name) + '">Baixar</a> <button class="del" data-d="' + i + '">Apagar</button></td></tr>').join('') + '</table>' : '';
+    '<tr data-f="' + esc(c.file) + '"><td>' + esc(kindName(c.kind)) + '</td><td>' + esc(c.name) + '</td><td>' + (c.duration_secs ? esc(c.duration_secs) + ' s' : '') + '</td><td>' + esc(c.size_mb) + ' MB</td><td><button data-i="' + i + '">Assistir</button> <a href="' + url(c.file) + '" download="' + esc(c.name) + '">Baixar</a> <button class="del" data-d="' + i + '">Apagar</button></td></tr>').join('') + '</table>' : '';
   $('clips').querySelectorAll('button[data-i]').forEach(b => b.onclick = () => play(clips[Number(b.dataset.i)]));
   $('clips').querySelectorAll('button.del').forEach(b => b.onclick = () => del(clips[Number(b.dataset.d)]));
 }
@@ -154,7 +154,7 @@ function drawTimeline(m, events) {
   });
   const tbl = $('evt');
   tbl.innerHTML = ev.length ? '<tr><th>Tempo</th><th>Evento</th><th>Clip</th><th></th></tr>' + ev.map((e, i) =>
-    '<tr><td class="n">' + mmss(e.match_t_secs) + '</td><td>' + esc(kindName(e.kind)) + (e.round ? ' · round ' + e.round : '') + '</td><td>' + (e.clipped ? 'sim' : 'ignorado pelo filtro') + '</td><td>' +
+    '<tr><td class="n">' + esc(mmss(e.match_t_secs)) + '</td><td>' + esc(kindName(e.kind)) + (e.round ? ' · round ' + esc(e.round) : '') + '</td><td>' + (e.clipped ? 'sim' : 'ignorado pelo filtro') + '</td><td>' +
     (clipAt(m, e.match_t_secs) ? '<button data-i="' + i + '">Assistir</button>' : '') + '</td></tr>').join('') : '';
   tbl.querySelectorAll('button').forEach(b => b.onclick = () => { const c = clipAt(m, ev[Number(b.dataset.i)].match_t_secs); if (c) play(c); });
   if (!ev.length) $('hint').textContent = 'Nenhum evento registrado nesta partida.';

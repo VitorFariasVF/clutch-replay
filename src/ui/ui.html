@@ -161,13 +161,11 @@ function show(s) {
   $('a_game_en').checked = a.game.enabled; $('a_game_vol').value = a.game.volume;
   $('a_sys_en').checked = a.system.enabled; $('a_sys_vol').value = a.system.volume;
   $('a_mic_en').checked = a.mic.enabled; $('a_mic_vol').value = a.mic.volume;
-  $('a_mic_dev').innerHTML = '<option value="">Padrão do Windows</option>' + s.audio_devices.map(d => '<option value="' + d.id.replace(/"/g, '&quot;') + '">' + d.name + '</option>').join('');
-  $('a_mic_dev').value = a.mic.device;
+  fillDevices('a_mic_dev', s.audio_devices, a.mic.device);
   $('mixer').style.display = a.mode === 'mixer' ? '' : 'none';
   const vc = c.voice, vs = s.voice_status;
   $('v_enabled').checked = vc.enabled; $('v_phrase').value = vc.phrase; $('v_sens').value = vc.sensitivity; $('v_sens_n').textContent = vc.sensitivity;
-  $('v_dev').innerHTML = '<option value="">Padrão do Windows</option>' + s.audio_devices.map(d => '<option value="' + d.id.replace(/"/g, '&quot;') + '">' + d.name + '</option>').join('');
-  $('v_dev').value = vc.device;
+  fillDevices('v_dev', s.audio_devices, vc.device);
   $('v_status').textContent = 'Amostras: ' + vs.samples + '/' + vs.max_samples + ' (mínimo ' + vs.min_samples + ') | Modelo treinado: ' + (vs.trained ? 'sim' : 'não');
   renderSources(s.sources);
   setTheme(c.theme);
@@ -176,9 +174,11 @@ function show(s) {
   const ps = s.pubg_status;
   $('p_status').textContent = 'Quadros guardados: ' + ps.shots + ' | Modelos: ' + ps.templates.length + '/' + ps.max_templates;
   $('p_shots').innerHTML = Array.from({length: ps.shots}, (_, n) => '<img src="/pubg/shot/' + n + '.bmp?t=' + Date.now() + '" width="120" style="margin:2px; border:1px solid #888" onclick="ppick(' + n + ')" title="quadro ' + n + ' (0 = mais recente)">').join('');
-  $('p_templates').innerHTML = ps.templates.map(t => '<li>' + t.kind + ' (' + t.w + 'x' + t.h + ', exigência ' + t.threshold + ') <button onclick="pdel(\'' + t.id + '\')">apagar</button></li>').join('');
+  $('p_templates').innerHTML = ps.templates.map((t, i) => '<li>' + esc(t.kind) + ' (' + esc(t.w) + 'x' + esc(t.h) + ', exigência ' + esc(t.threshold) + ') <button data-i="' + i + '">apagar</button></li>').join('');
+  $('p_templates').querySelectorAll('button[data-i]').forEach(b => b.onclick = () => pdel(ps.templates[b.dataset.i].id));
   $('ov_enabled').checked = c.overlay.enabled; $('ov_corner').value = c.overlay.corner; $('ov_size').value = c.overlay.size;
   $('ov_secs').value = c.overlay.secs; $('ov_margin').value = c.overlay.margin; $('ov_opacity').value = c.overlay.opacity; $('ov_sound').value = c.overlay.sound;
+  if (![...$('hotkey_vk').options].some(o => Number(o.value) === c.hotkey_vk)) { const o = document.createElement('option'); o.value = c.hotkey_vk; o.textContent = 'Tecla ' + c.hotkey_vk + ' (definida fora desta tela)'; $('hotkey_vk').appendChild(o); }
   $('hotkey_vk').value = c.hotkey_vk; $('hotkey_mode').value = c.hotkey_mode; $('gpu').value = c.gpu;
   $('ram').textContent = '≈ ' + s.buffer_mb + ' MB de RAM';
   $('effmax').textContent = '(efetivo: ' + s.effective_max_clip + ' s)';
@@ -187,13 +187,26 @@ function show(s) {
   s.presets.forEach(p => { const b = document.createElement('button'); b.textContent = p.name + (c.preset === p.name ? ' ✓' : '');
     b.title = p.description; b.onclick = () => post('/api/preset/' + p.name); $('presets').append(b, ' ', p.description, ' | '); });
   $('gpusum').textContent = s.gpu.summary;
-  $('gpulist').innerHTML = s.gpu.adapters.map(v => '<li>' + v.adapter.name + ' [' + v.adapter.vendor + ', ' + v.adapter.vram_mb + ' MB] — ' + v.status + ': ' + v.message + '</li>').join('');
+  $('gpulist').innerHTML = s.gpu.adapters.map(v => '<li>' + esc(v.adapter.name) + ' [' + esc(v.adapter.vendor) + ', ' + esc(v.adapter.vram_mb) + ' MB] — ' + esc(v.status) + ': ' + esc(v.message) + '</li>').join('');
   $('encs').textContent = s.gpu.encoders.length ? 'Encoders de hardware: ' + s.gpu.encoders.join(', ') : '';
   $('msg').textContent = s.errors.length ? 'Erros: ' + s.errors.join(' ') : '';
 }
+function esc(x) { return String(x).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c])); }
+// Mantém o dispositivo salvo mesmo que ele não esteja conectado agora (senão salvar o apagaria).
+function fillDevices(id, list, cur) {
+  const opts = [['', 'Padrão do Windows']].concat(list.map(d => [d.id, d.name]));
+  if (cur && !opts.some(o => o[0] === cur)) opts.push([cur, 'Dispositivo salvo (desconectado)']);
+  $(id).innerHTML = opts.map(o => '<option value="' + esc(o[0]) + '">' + esc(o[1]) + '</option>').join('');
+  $(id).value = cur;
+}
 async function post(url, body) {
-  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : '{}' });
-  const s = await r.json(); show(s); if (r.ok) $('msg').textContent = 'Salvo.';
+  let r, s;
+  try {
+    r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : '{}' });
+    s = await r.json();
+  } catch (e) { $('msg').textContent = 'Sem resposta do app (ele está aberto?).'; return false; }
+  show(s); if (r.ok) $('msg').textContent = 'Salvo.';
+  return r.ok;
 }
 $('v_sens').oninput = () => $('v_sens_n').textContent = $('v_sens').value;
 async function vrec() { $('msg').textContent = 'Gravando 2,5 s… fale a frase agora.'; await post('/api/voice/record'); }
@@ -223,7 +236,7 @@ function psave() {
 function ago(s) { return s === null ? 'nunca' : s < 60 ? 'há ' + s + ' s' : 'há ' + Math.floor(s / 60) + ' min'; }
 function renderSources(list) {
   $('sources').innerHTML = '<tr><th>Jogo</th><th>Estado</th><th>Último dado</th><th>Último evento</th></tr>' +
-    list.map(s => '<tr><td>' + s.name + '</td><td>' + s.status + '</td><td>' + ago(s.data_secs_ago) + '</td><td>' + ago(s.event_secs_ago) + '</td></tr>').join('');
+    list.map(s => '<tr><td>' + esc(s.name) + '</td><td>' + esc(s.status) + '</td><td>' + ago(s.data_secs_ago) + '</td><td>' + ago(s.event_secs_ago) + '</td></tr>').join('');
 }
 setInterval(() => fetch('/api/state').then(r => r.json()).then(s => renderSources(s.sources)), 5000);
 function cs2install() {
@@ -250,7 +263,7 @@ function save() {
   c.hotkey_vk = Number($('hotkey_vk').value); c.hotkey_mode = $('hotkey_mode').value; c.gpu = $('gpu').value; c.preset = 'personalizado';
   return post('/api/config', c);
 }
-async function ovtest() { await save(); fetch('/api/overlay/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); }
+async function ovtest() { if (!await save()) return; fetch('/api/overlay/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); }
 $('theme').onchange = () => { setTheme($('theme').value); save(); };
 $('a_mode').onchange = () => $('mixer').style.display = $('a_mode').value === 'mixer' ? '' : 'none';
 fetch('/api/state').then(r => r.json()).then(show);

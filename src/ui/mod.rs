@@ -17,9 +17,11 @@ pub fn run(engine: Arc<Engine>) {
         Ok(s) => s,
         Err(e) => return eprintln!("[ui] não consegui abrir a porta {port}: {e}"),
     };
-    let ctx = Ctx { engine };
+    let ctx = Arc::new(Ctx { engine });
+    // Uma thread por pedido: um vídeo sendo enviado ou um cliente lento não travam a tela.
     for req in server.incoming_requests() {
-        handle(&ctx, port, req);
+        let ctx = ctx.clone();
+        std::thread::spawn(move || handle(&ctx, port, req));
     }
 }
 
@@ -34,7 +36,10 @@ fn trusted(req: &Request, port: u16) -> bool {
     let origin_ok = header(req, "Origin").is_none_or(|o| {
         o.strip_prefix("http://").is_some_and(ok_host)
     });
-    host_ok && origin_ok
+    // Navegadores dizem de onde veio o pedido; recusa o que veio de outro site
+    // (por exemplo um <video> ou <img> numa página qualquer apontando para cá).
+    let site_ok = header(req, "Sec-Fetch-Site").is_none_or(|s| s == "same-origin" || s == "none");
+    host_ok && origin_ok && site_ok
 }
 
 fn json_resp(code: u16, v: serde_json::Value) -> Response<std::io::Cursor<Vec<u8>>> {
@@ -69,10 +74,13 @@ fn handle(ctx: &Ctx, port: u16, mut req: Request) {
         let _ = req.respond(Response::from_string("content-type").with_status_code(415));
         return;
     }
+    // Corpo limitado a 1 MB (os JSON da tela têm poucos KB).
     let mut body = String::new();
-    let _ = req.as_reader().read_to_string(&mut body);
+    let _ = std::io::Read::read_to_string(&mut std::io::Read::take(req.as_reader(), 1 << 20), &mut body);
+    // Rotas exatas comparam só o caminho, sem a parte depois do "?".
+    let path = url.split('?').next().unwrap_or("").to_string();
 
-    let resp = match (&method, url.as_str()) {
+    let resp = match (&method, path.as_str()) {
         (Method::Get, "/") => {
             let r = Response::from_string(PAGE).with_header(Header::from_bytes("Content-Type", "text/html; charset=utf-8").unwrap());
             let _ = req.respond(r);
@@ -100,8 +108,10 @@ fn handle(ctx: &Ctx, port: u16, mut req: Request) {
                 Err(e) => json_resp(400, json!({"ok": false, "error": e})),
             }
         }
-        (Method::Get, p) if p.starts_with("/api/timeline?dir=") => {
-            let t = library::percent_decode(&p["/api/timeline?dir=".len()..]).and_then(|d| ctx.engine.match_timeline(&d));
+        (Method::Get, "/api/timeline") => {
+            let q = url.split_once('?').map(|x| x.1).unwrap_or("");
+            let dir = q.split('&').find_map(|kv| kv.strip_prefix("dir="));
+            let t = dir.and_then(library::percent_decode).and_then(|d| ctx.engine.match_timeline(&d));
             match t {
                 Some(v) => json_resp(200, v),
                 None => json_resp(404, json!({"error": "Partida não encontrada."})),
@@ -179,10 +189,12 @@ fn serve_clip(ctx: &Ctx, req: Request, raw: &str) {
     };
     let len = f.metadata().map(|m| m.len()).unwrap_or(0);
     let range = header(&req, "Range");
-    let (status, start, end) = match range.as_deref().map(|r| library::parse_range(r, len)) {
-        None => (200, 0, len.saturating_sub(1)),
-        Some(Some((s, e))) => (206, s, e),
-        Some(None) => {
+    // Pedido aberto ("bytes=N-") vai em pedaços de até 4 MB: o player pede o resto quando precisa.
+    const CHUNK: u64 = 4 << 20;
+    let (status, start, end) = match range.as_deref().map(|r| library::parse_range(r, len)).unwrap_or(library::Range::Full) {
+        library::Range::Full => (200, 0, len.saturating_sub(1)),
+        library::Range::Part(s, e) => (206, s, e.min(s.saturating_add(CHUNK - 1))),
+        library::Range::Unsatisfiable => {
             let h = Header::from_bytes("Content-Range", format!("bytes */{len}")).unwrap();
             let _ = req.respond(Response::from_string("range").with_status_code(416).with_header(h));
             return;
