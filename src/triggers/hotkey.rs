@@ -5,7 +5,10 @@
 //!   deixa de chegar ao jogo enquanto o atalho estiver ativo.
 //! - "leitura": consulta `GetAsyncKeyState` a cada 30 ms. A tecla continua chegando ao
 //!   jogo, mas é o mesmo padrão de leitura de teclado que keyloggers usam.
-use crate::{config::SharedCfg, events::{SharedGame, TriggerEvent}};
+use crate::{
+    base::config::SharedCfg,
+    base::events::{SharedGame, TriggerEvent},
+};
 use std::sync::{atomic::AtomicBool, mpsc::Sender, Arc};
 
 /// (tecla, atalho ligado, modo "sistema"?) lidos da configuração atual.
@@ -28,7 +31,7 @@ pub fn run(cfg: SharedCfg, game: SharedGame, tx: Sender<TriggerEvent>, freeze: A
 
 #[cfg(windows)]
 fn fire(game: &SharedGame, tx: &Sender<TriggerEvent>, freeze: &AtomicBool) {
-    use crate::events::{Game, Kind};
+    use crate::base::events::{Game, Kind};
     // O clip manual vai para a pasta do jogo que estiver aberto.
     let g = game.lock().unwrap().unwrap_or(Game::Manual);
     // No PUBG, o mesmo atalho pede ao reconhecimento de tela para guardar os últimos quadros

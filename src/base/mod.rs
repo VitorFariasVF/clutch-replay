@@ -1,0 +1,4 @@
+//! Tipos e configuração compartilhados por todo o app.
+pub mod clock;
+pub mod config;
+pub mod events;

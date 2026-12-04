@@ -1,6 +1,6 @@
 //! CS2 via Game State Integration (GSI): o próprio jogo faz POST de JSON
 //! para um servidor local. Zero custo de captura e seguro com VAC.
-use crate::events::{Game, Kind, TriggerEvent};
+use crate::base::events::{Game, Kind, TriggerEvent};
 use serde_json::Value;
 use std::sync::mpsc::Sender;
 
@@ -162,10 +162,10 @@ pub fn run(port: u16, tx: Sender<TriggerEvent>) {
             let kinds = tracker.feed(&v);
             if kinds.contains(&Kind::MatchStart) {
                 if let Some(m) = &tracker.map {
-                    crate::events::set_info(Game::Cs2, "map", m);
+                    crate::base::events::set_info(Game::Cs2, "map", m);
                 }
                 if let Some(m) = &tracker.mode {
-                    crate::events::set_info(Game::Cs2, "mode", m);
+                    crate::base::events::set_info(Game::Cs2, "mode", m);
                 }
             }
             for k in kinds {

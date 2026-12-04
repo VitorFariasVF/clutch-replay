@@ -3,8 +3,8 @@
 //! outra. Cada partida vira uma pasta com seus clips, `timeline.jsonl` e
 //! `match.json`.
 use crate::{
-    config::{clip_dir, Config},
-    events::{Game, Kind, TriggerEvent},
+    base::config::{clip_dir, Config},
+    base::events::{Game, Kind, TriggerEvent},
 };
 use chrono::{DateTime, Local};
 use std::{
@@ -113,7 +113,7 @@ impl Matches {
         if let Err(e) = fs::create_dir_all(&dir) {
             return eprintln!("[partida] não consegui criar {}: {e}", dir.display());
         }
-        let s = State { dir, id, n, started: wall, start_i: ev.at, last_i: ev.at, clips: 0, events: 0, implicit, counts: Default::default(), clip_list: vec![], info: crate::events::take_info(ev.game) };
+        let s = State { dir, id, n, started: wall, start_i: ev.at, last_i: ev.at, clips: 0, events: 0, implicit, counts: Default::default(), clip_list: vec![], info: crate::base::events::take_info(ev.game) };
         write_json(&s, ev.game, wall, None);
         println!("[partida] {} aberta ({:?}{})", s.id, ev.game, if implicit { ", inferida" } else { "" });
         self.open.insert(ev.game, s);

@@ -6,7 +6,7 @@
 //!  2. na tela de configuração você marca a região do aviso num desses quadros;
 //!  3. durante o jogo, o app compara essa região (correlação normalizada) ~4x por segundo.
 //! Só lê pixels de uma captura de tela já existente: não toca no jogo.
-use crate::events::{Game, Kind, SharedGame, TriggerEvent};
+use crate::base::events::{Game, Kind, SharedGame, TriggerEvent};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, VecDeque},
@@ -82,7 +82,7 @@ pub fn kind_of(label: &str) -> Option<Kind> {
 // ---------- armazenamento ----------
 
 pub fn pubg_dir() -> PathBuf {
-    crate::config::config_path().parent().map(|p| p.join("pubg")).unwrap_or_else(|| PathBuf::from("pubg"))
+    crate::base::config::config_path().parent().map(|p| p.join("pubg")).unwrap_or_else(|| PathBuf::from("pubg"))
 }
 fn refs_dir(dir: &Path) -> PathBuf { dir.join("refs") }
 pub fn shots_dir(dir: &Path) -> PathBuf { dir.join("shots") }
@@ -303,7 +303,7 @@ impl Thumbs {
 
 /// Recebe quadros pequenos da captura (só enquanto o PUBG está aberto e o recurso ligado).
 pub fn run(
-    cfg: crate::config::SharedCfg,
+    cfg: crate::base::config::SharedCfg,
     game: SharedGame,
     freeze: Arc<AtomicBool>,
     rx: Receiver<Gray>,

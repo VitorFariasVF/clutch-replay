@@ -1,4 +1,4 @@
-use crate::events::{Game, Kind};
+use crate::base::events::{Game, Kind};
 use serde::{Deserialize, Serialize};
 use std::{
     path::{Path, PathBuf},

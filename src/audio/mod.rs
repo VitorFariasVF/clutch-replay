@@ -1,6 +1,10 @@
 //! Dispositivos de áudio para a tela de configuração.
 use serde::Serialize;
 
+pub mod mixer;
+#[cfg(windows)]
+pub mod win;
+
 #[derive(Debug, Clone, Serialize)]
 pub struct Device {
     pub id: String,
@@ -9,7 +13,7 @@ pub struct Device {
 
 #[cfg(windows)]
 pub fn list_capture_devices() -> Vec<Device> {
-    crate::win_audio::list_capture_devices()
+    crate::audio::win::list_capture_devices()
 }
 
 #[cfg(not(windows))]
@@ -20,7 +24,7 @@ pub fn list_capture_devices() -> Vec<Device> {
 /// Grava `secs` do microfone e devolve mono 16 kHz (formato do detector de voz).
 #[cfg(windows)]
 pub fn record_voice_sample(device: &str, secs: f32) -> anyhow::Result<Vec<f32>> {
-    crate::win_audio::record_mic(device, secs)
+    crate::audio::win::record_mic(device, secs)
 }
 
 #[cfg(not(windows))]

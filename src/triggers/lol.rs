@@ -1,6 +1,6 @@
 //! LoL via Live Client Data API (https://127.0.0.1:2999), exposta pelo
 //! próprio cliente durante a partida. Certificado autoassinado, só localhost.
-use crate::events::{Game, Kind, TriggerEvent};
+use crate::base::events::{Game, Kind, TriggerEvent};
 use serde_json::Value;
 use std::{sync::mpsc::Sender, thread::sleep, time::Duration};
 
@@ -97,7 +97,7 @@ pub fn run(tx: Sender<TriggerEvent>) {
     if let Some(g) = get(&agent, "/gamestats") {
         for (key, from) in [("mode", "gameMode"), ("map", "mapName")] {
             if let Some(v) = g.get(from).and_then(Value::as_str) {
-                crate::events::set_info(Game::Lol, key, v);
+                crate::base::events::set_info(Game::Lol, key, v);
             }
         }
     }
@@ -107,7 +107,7 @@ pub fn run(tx: Sender<TriggerEvent>) {
             n.is_some_and(|n| n.split('#').next() == Some(me.split('#').next().unwrap_or(&me)))
         });
         if let Some(c) = mine.and_then(|p| p.get("championName")).and_then(Value::as_str) {
-            crate::events::set_info(Game::Lol, "champion", c);
+            crate::base::events::set_info(Game::Lol, "champion", c);
         }
     }
     let _ = tx.send(TriggerEvent::now(Game::Lol, Kind::MatchStart));

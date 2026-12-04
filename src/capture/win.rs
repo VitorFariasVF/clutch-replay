@@ -2,7 +2,7 @@
 //! Captura (Windows Graphics Capture) + conversão BGRA→NV12 na GPU
 //! (D3D11 Video Processor) + encoder H.264 por hardware (Media Foundation).
 //! O frame nunca passa pela CPU: só os pacotes já codificados chegam à RAM.
-use crate::ring::{Packet, SharedRing};
+use crate::clips::ring::{Packet, SharedRing};
 use anyhow::{anyhow, Result};
 use windows::{
     core::{factory, Interface},
@@ -37,7 +37,7 @@ fn pack(w: u32, h: u32) -> u64 { ((w as u64) << 32) | h as u64 }
 
 /// Roda para sempre (ou até erro): captura o monitor principal e empurra
 /// pacotes H.264 em `ring`. `stop` encerra o laço.
-pub fn run(s: Settings, ring: SharedRing, stop: &std::sync::atomic::AtomicBool, sink: crate::pubg::SmallSink) -> Result<()> {
+pub fn run(s: Settings, ring: SharedRing, stop: &std::sync::atomic::AtomicBool, sink: crate::triggers::pubg::SmallSink) -> Result<()> {
     use std::sync::atomic::Ordering::Relaxed;
     unsafe {
         CoInitializeEx(None, COINIT_MULTITHREADED).ok()?;
@@ -46,7 +46,7 @@ pub fn run(s: Settings, ring: SharedRing, stop: &std::sync::atomic::AtomicBool, 
         // --- D3D11 ---
         let (mut dev, mut ctx) = (None, None);
         let adapter: Option<IDXGIAdapter> = s.adapter
-            .and_then(|i| crate::gpu::adapters().into_iter().find(|(a, _)| a.index == i))
+            .and_then(|i| crate::capture::gpu::adapters().into_iter().find(|(a, _)| a.index == i))
             .and_then(|(_, a)| a.cast().ok());
         D3D11CreateDevice(adapter.as_ref(),
             if adapter.is_some() { D3D_DRIVER_TYPE_UNKNOWN } else { D3D_DRIVER_TYPE_HARDWARE }, HMODULE::default(),
@@ -93,7 +93,7 @@ pub fn run(s: Settings, ring: SharedRing, stop: &std::sync::atomic::AtomicBool, 
 
         // --- Encoder H.264 por hardware ---
         // Usa o encoder do mesmo fabricante da GPU escolhida (importante em notebooks com 2 GPUs).
-        let encoders = crate::gpu::enum_encoders();
+        let encoders = crate::capture::gpu::enum_encoders();
         let kw = s.vendor_kw;
         let (_, act) = encoders.iter().find(|(n, _)| !kw.is_empty() && n.to_lowercase().contains(kw))
             .or(encoders.first())
@@ -142,13 +142,13 @@ pub fn run(s: Settings, ring: SharedRing, stop: &std::sync::atomic::AtomicBool, 
         let small_desc = D3D11_VIDEO_PROCESSOR_CONTENT_DESC {
             InputFrameFormat: D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE,
             InputWidth: size.Width as u32, InputHeight: size.Height as u32,
-            OutputWidth: crate::pubg::W as u32, OutputHeight: crate::pubg::H as u32,
+            OutputWidth: crate::triggers::pubg::W as u32, OutputHeight: crate::triggers::pubg::H as u32,
             Usage: D3D11_VIDEO_USAGE_OPTIMAL_SPEED, ..Default::default()
         };
         let venum_s = vdev.CreateVideoProcessorEnumerator(&small_desc)?;
         let vproc_s = vdev.CreateVideoProcessor(&venum_s, 0)?;
         let tex_desc = |usage: D3D11_USAGE, bind: u32, cpu: u32| D3D11_TEXTURE2D_DESC {
-            Width: crate::pubg::W as u32, Height: crate::pubg::H as u32, MipLevels: 1, ArraySize: 1,
+            Width: crate::triggers::pubg::W as u32, Height: crate::triggers::pubg::H as u32, MipLevels: 1, ArraySize: 1,
             Format: DXGI_FORMAT_B8G8R8A8_UNORM, SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
             Usage: usage, BindFlags: bind, CPUAccessFlags: cpu, ..Default::default()
         };
@@ -237,12 +237,12 @@ unsafe fn small_frame(
     vdev: &ID3D11VideoDevice, vctx: &ID3D11VideoContext, ctx: &ID3D11DeviceContext,
     venum: &ID3D11VideoProcessorEnumerator, vproc: &ID3D11VideoProcessor, out_view: &ID3D11VideoProcessorOutputView,
     small: &ID3D11Texture2D, staging: &ID3D11Texture2D, src: &ID3D11Texture2D,
-) -> Result<crate::pubg::Gray> {
+) -> Result<crate::triggers::pubg::Gray> {
     blt(vdev, vctx, venum, vproc, out_view, src)?;
     ctx.CopyResource(staging, small);
     let mut m = D3D11_MAPPED_SUBRESOURCE::default();
     ctx.Map(staging, 0, D3D11_MAP_READ, 0, Some(&mut m))?;
-    let (w, h) = (crate::pubg::W, crate::pubg::H);
+    let (w, h) = (crate::triggers::pubg::W, crate::triggers::pubg::H);
     let mut px = Vec::with_capacity(w * h);
     for y in 0..h {
         let row = std::slice::from_raw_parts((m.pData as *const u8).add(y * m.RowPitch as usize), w * 4);
@@ -252,5 +252,5 @@ unsafe fn small_frame(
         }
     }
     ctx.Unmap(staging, 0);
-    Ok(crate::pubg::Gray { w, h, px })
+    Ok(crate::triggers::pubg::Gray { w, h, px })
 }

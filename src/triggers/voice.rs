@@ -22,7 +22,7 @@ const MFCC_SIZE: u16 = 16;
 const MIN_SCORES: usize = 5;
 
 pub fn voice_dir() -> PathBuf {
-    crate::config::config_path().parent().map(|p| p.join("voice")).unwrap_or_else(|| PathBuf::from("voice"))
+    crate::base::config::config_path().parent().map(|p| p.join("voice")).unwrap_or_else(|| PathBuf::from("voice"))
 }
 
 pub fn model_path(dir: &Path) -> PathBuf {

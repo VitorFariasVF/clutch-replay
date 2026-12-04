@@ -2,11 +2,12 @@
 //! Sem visual definido de propósito; só formulário + JSON.
 use crate::{
     audio,
-    config::{available_triggers, clip_dir, presets, Config, SharedCfg},
-    events::Game,
-    gpu,
-    ring::SharedRing,
-    pubg, voice,
+    base::config::{available_triggers, clip_dir, presets, Config, SharedCfg},
+    base::events::Game,
+    capture::gpu,
+    clips::ring::SharedRing,
+    triggers::pubg,
+    triggers::voice,
 };
 use serde_json::json;
 use std::{path::PathBuf, sync::Mutex};

@@ -5,14 +5,14 @@
 //! Tudo chega em f32 estéreo 48 kHz → mixer → AAC (Media Foundation) → buffer em RAM.
 use crate::{
     audio::Device,
-    clock,
-    config::{SharedCfg, SourceKind},
-    mixer::{self, Mixer},
-    mux,
-    ring::{AudioPacket, SharedRing},
-    voice,
+    base::clock,
+    base::config::{SharedCfg, SourceKind},
+    audio::mixer::{self, Mixer},
+    clips::mux,
+    clips::ring::{AudioPacket, SharedRing},
+    triggers::voice,
 };
-use crate::events::{Game, Kind, SharedGame, TriggerEvent};
+use crate::base::events::{Game, Kind, SharedGame, TriggerEvent};
 use anyhow::{anyhow, Result};
 use std::{
     sync::{atomic::{AtomicBool, Ordering::Relaxed}, mpsc, Arc},
@@ -332,7 +332,7 @@ fn listen(
     game: &SharedGame,
     tx: &std::sync::mpsc::Sender<TriggerEvent>,
     stop: &AtomicBool,
-    v: &crate::config::VoiceCfg,
+    v: &crate::base::config::VoiceCfg,
     model: &std::path::Path,
 ) -> Result<()> {
     let cap = Capture::start(endpoint_client(eCapture, &v.device)?, false)?;

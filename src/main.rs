@@ -1,23 +1,18 @@
 mod audio;
-mod clock;
-mod config;
-mod gpu;
-mod detect;
-mod events;
-mod hotkey;
-mod matches;
-mod mixer;
-mod pubg;
-mod mux;
-#[cfg(windows)]
-mod win;
-#[cfg(windows)]
-mod win_audio;
-mod ring;
-mod saver;
+mod base;
+mod capture;
+mod clips;
 mod triggers;
 mod ui;
-mod voice;
+
+use base::{config, events};
+use capture::{detect, gpu};
+use clips::{ring, saver};
+#[cfg(windows)]
+use audio::win as win_audio;
+#[cfg(windows)]
+use capture::win;
+use triggers::{hotkey, pubg};
 
 use config::{Config, SharedCfg};
 use events::{Game, SharedGame};

@@ -3,7 +3,7 @@
 //! No Windows usa um snapshot do Toolhelp, que só LÊ a lista de nomes e PIDs:
 //! não abre handle de nenhum processo (nem o do jogo), ao contrário de bibliotecas
 //! que consultam CPU/memória de cada processo.
-use crate::events::Game;
+use crate::base::events::Game;
 
 pub fn match_game(exe: &str) -> Option<Game> {
     match exe.to_ascii_lowercase().as_str() {

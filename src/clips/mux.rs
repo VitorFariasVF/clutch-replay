@@ -1,5 +1,5 @@
 //! Annex-B H.264 → MP4 (puro Rust, sem recodificar).
-use crate::ring::{AudioPacket, Packet};
+use crate::clips::ring::{AudioPacket, Packet};
 use mp4::{AacConfig, AudioObjectType, AvcConfig, ChannelConfig, MediaConfig, Mp4Config, Mp4Sample, Mp4Writer, SampleFreqIndex, TrackConfig, TrackType};
 use std::{io::{Seek, Write}, path::Path};
 

@@ -2,12 +2,12 @@
 //! quando a janela fecha, extrai os pacotes do buffer em RAM e grava o MP4
 //! em <base>/<jogo>/<AAAA-MM-DD>/.
 use crate::{
-    clock,
-    config::{clip_dir, Config, SharedCfg},
-    events::{Game, Kind, TriggerEvent},
-    mux,
-    matches::{ClipInfo, Ctx, Matches},
-    ring::SharedRing,
+    base::clock,
+    base::config::{clip_dir, Config, SharedCfg},
+    base::events::{Game, Kind, TriggerEvent},
+    clips::mux,
+    clips::matches::{ClipInfo, Ctx, Matches},
+    clips::ring::SharedRing,
 };
 use std::{
     fs,
@@ -28,7 +28,7 @@ struct Pending {
 }
 
 /// Aplica os interruptores: manual e voz são globais; os automáticos dependem do jogo.
-pub fn allowed(c: &Config, game: crate::events::Game, k: Kind) -> bool {
+pub fn allowed(c: &Config, game: crate::base::events::Game, k: Kind) -> bool {
     match k {
         Kind::Manual => c.manual_enabled,
         Kind::Voice => c.voice.enabled,
@@ -186,7 +186,7 @@ mod tests {
 
     #[test]
     fn manual_uses_own_window_and_switches() {
-        use crate::events::Game;
+        use crate::base::events::Game;
         let mut c = Config::default();
         c.manual_pre_secs = 33; c.manual_post_secs = 7; c.pre_secs = 11; c.post_secs = 3;
         assert_eq!(window_secs(&c, Kind::Manual), (33, 7));
