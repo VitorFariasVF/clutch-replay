@@ -15,6 +15,9 @@
 //! ```
 //!
 //! - [`engine`]: `Engine`, `Notice` (avisos para a sua interface).
+//! - [`setup`]: a API de configuração (estado, presets, voz, PUBG, GPU, CS2).
+//!
+//! Guia completo: `docs/EMBUTIR.md`.
 //! - [`library`]: ler, abrir e apagar partidas e clips gravados.
 //! - [`base`]: configuração, saúde das fontes, dados crus.
 //! - `capture`, `clips`, `audio`, `triggers`: peças internas do motor, sem garantia de estabilidade.
@@ -29,6 +32,7 @@ pub mod capture;
 pub mod clips;
 pub mod engine;
 pub mod library;
+pub mod setup;
 #[doc(hidden)]
 pub mod triggers;
 

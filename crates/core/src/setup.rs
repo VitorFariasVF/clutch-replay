@@ -1,0 +1,182 @@
+//! Tudo o que uma tela de configuração e uma biblioteca precisam, sem tela nenhuma.
+//!
+//! São métodos do [`Engine`](crate::Engine): quem embute o motor desenha a própria interface e chama
+//! estas funções onde a nossa página chamaria. Os erros vêm em português, prontos para mostrar.
+use crate::{
+    audio,
+    base::config::{available_triggers, clip_dir, presets, Config},
+    base::events::Game,
+    capture::gpu,
+    library,
+    triggers::{pubg, voice},
+    Engine,
+};
+use serde_json::{json, Value};
+use std::path::PathBuf;
+
+/// Pedido para criar um modelo de reconhecimento do PUBG a partir de um quadro guardado.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct PubgTemplateReq {
+    /// Número do quadro guardado (veja `state()["pubg_status"]["shots"]`).
+    pub shot: usize,
+    /// Retângulo recortado do quadro de 640x360.
+    pub x: usize,
+    /// Retângulo recortado do quadro de 640x360.
+    pub y: usize,
+    /// Largura do recorte.
+    pub w: usize,
+    /// Altura do recorte.
+    pub h: usize,
+    /// Tipo do aviso: `kill`, `knockout`, `headshot`, `death`, `knocked` ou `win`.
+    pub kind: String,
+    /// Sensibilidade do reconhecimento (0 a 1).
+    pub threshold: f32,
+}
+
+impl Engine {
+    /// Foto completa do estado, em JSON: configuração, presets, relatório de GPU, dispositivos de
+    /// áudio, estado da voz e do PUBG, saúde das fontes, versão e exemplos de pastas.
+    /// É o mesmo JSON que a nossa tela de configuração usa.
+    pub fn state(&self) -> Value {
+        let cfg = self.config();
+        let report = self.gpu_report();
+        let today = chrono::Local::now().date_naive();
+        let pdir = pubg::pubg_dir();
+        let (samples, trained) = voice::status(&voice::voice_dir());
+        json!({
+            "config": cfg,
+            "presets": presets(),
+            "gpu": report,
+            "trigger_available": {
+                "cs2": available_triggers(Game::Cs2), "lol": available_triggers(Game::Lol), "pubg": available_triggers(Game::Pubg),
+            },
+            "pubg_status": {
+                "templates": pubg::load_templates(&pdir).iter().map(|t| json!({
+                    "id": t.id, "kind": t.kind, "w": t.w, "h": t.h, "threshold": t.threshold })).collect::<Vec<_>>(),
+                "shots": pubg::shots_count(&pdir),
+                "max_templates": pubg::MAX_TEMPLATES, "frame_w": pubg::W, "frame_h": pubg::H,
+            },
+            "audio_devices": audio::list_capture_devices(),
+            "voice_status": { "samples": samples, "trained": trained, "min_samples": voice::MIN_SAMPLES, "max_samples": voice::MAX_SAMPLES },
+            "sources": crate::base::health::snapshot(),
+            "version": env!("CARGO_PKG_VERSION"),
+            "buffer_mb": cfg.buffer_mb(),
+            "effective_max_clip": cfg.effective_max_clip(),
+            "example_paths": {
+                "cs2": clip_dir(&cfg, Game::Cs2, today),
+                "lol": clip_dir(&cfg, Game::Lol, today),
+                "pubg": clip_dir(&cfg, Game::Pubg, today),
+                "outros": clip_dir(&cfg, Game::Manual, today),
+            },
+        })
+    }
+
+    /// Relatório de GPU e encoders (guardado; use [`Engine::refresh_gpu`] para refazer).
+    pub fn gpu_report(&self) -> gpu::Report {
+        self.gpu.lock().unwrap().get_or_insert_with(gpu::detect).clone()
+    }
+
+    /// Refaz a detecção de GPU e encoders.
+    pub fn refresh_gpu(&self) -> gpu::Report {
+        let r = gpu::detect();
+        *self.gpu.lock().unwrap() = Some(r.clone());
+        r
+    }
+
+    /// Dispositivos de captura de áudio (microfones).
+    pub fn audio_devices(&self) -> Vec<audio::Device> {
+        audio::list_capture_devices()
+    }
+
+    /// Valida, salva e aplica a configuração (buffer, dados crus e o resto valem na hora; GPU, fps e
+    /// bitrate valem na próxima abertura do jogo). Se algo estiver errado, nada muda e voltam os motivos.
+    pub fn set_config(&self, new: Config) -> Result<(), Vec<String>> {
+        let errs = new.validate();
+        if !errs.is_empty() {
+            return Err(errs);
+        }
+        if new.voice.enabled && !voice::status(&voice::voice_dir()).1 {
+            return Err(vec!["Treine a frase de voz antes de ativar o gatilho por voz.".into()]);
+        }
+        new.save(&self.path).map_err(|e| vec![format!("Falha ao salvar: {e}")])?;
+        self.ring.lock().unwrap().set_keep(new.buffer_secs);
+        crate::base::rawlog::set_enabled(new.record_raw);
+        *self.cfg.write().unwrap() = new;
+        Ok(())
+    }
+
+    /// Aplica um preset (`leve`, `equilibrado` ou `qualidade`) sobre a configuração atual.
+    pub fn apply_preset(&self, name: &str) -> Result<(), Vec<String>> {
+        let mut new = self.config();
+        if !new.apply_preset(name) {
+            return Err(vec!["Preset inexistente.".into()]);
+        }
+        self.set_config(new)
+    }
+
+    /// Grava o arquivo de integração do CS2 (GSI) na pasta do jogo. O CS2 precisa ser reiniciado.
+    pub fn install_cs2_integration(&self) -> Result<PathBuf, String> {
+        cep::cs2::install_cfg(&cep::cs2::default_steam_roots(), self.config().cs2_port)
+    }
+
+    /// Grava 2,5 s do microfone configurado como amostra da frase de voz.
+    pub fn voice_record_sample(&self) -> Result<(), String> {
+        let dev = self.config().voice.device;
+        audio::record_voice_sample(&dev, 2.5)
+            .and_then(|pcm| voice::save_sample(&voice::voice_dir(), &pcm))
+            .map(|_| ())
+            .map_err(|e| format!("Falha ao gravar a amostra: {e}"))
+    }
+
+    /// Treina o detector com as amostras gravadas e a frase da configuração.
+    pub fn voice_train(&self) -> Result<(), String> {
+        voice::train(&voice::voice_dir(), &self.config().voice.phrase).map(|_| ()).map_err(|e| e.to_string())
+    }
+
+    /// Apaga as amostras e o modelo de voz (e desliga o gatilho por voz, que ficaria sem modelo).
+    pub fn voice_clear(&self) {
+        voice::clear(&voice::voice_dir());
+        let mut new = self.config();
+        if new.voice.enabled {
+            new.voice.enabled = false;
+            let _ = new.save(&self.path);
+            *self.cfg.write().unwrap() = new;
+        }
+    }
+
+    /// Cria um modelo de reconhecimento do PUBG recortando um quadro guardado.
+    pub fn pubg_add_template(&self, r: PubgTemplateReq) -> Result<(), String> {
+        let dir = pubg::pubg_dir();
+        if pubg::load_templates(&dir).len() >= pubg::MAX_TEMPLATES {
+            return Err(format!("Limite de {} modelos; apague algum.", pubg::MAX_TEMPLATES));
+        }
+        let shot = std::fs::read(pubg::shot_path(&dir, r.shot)).ok().and_then(|b| pubg::read_bmp(&b)).ok_or("Quadro não encontrado.")?;
+        let t = pubg::make_template(&shot, r.x, r.y, r.w, r.h, &r.kind, r.threshold)?;
+        pubg::save_template(&dir, &t).map_err(|e| e.to_string())
+    }
+
+    /// Apaga um modelo do PUBG. `false` se não existia.
+    pub fn pubg_delete_template(&self, id: &str) -> bool {
+        pubg::delete_template(&pubg::pubg_dir(), id)
+    }
+
+    /// Quadro guardado para calibração do PUBG (BMP), se existir.
+    pub fn pubg_shot_bmp(&self, n: usize) -> Option<Vec<u8>> {
+        (n < 99).then(|| std::fs::read(pubg::shot_path(&pubg::pubg_dir(), n)).ok()).flatten()
+    }
+
+    /// Lista dias, partidas e clips gravados (os dias mais recentes de cada jogo).
+    pub fn library(&self) -> Value {
+        library::scan(&self.config())
+    }
+
+    /// Linha do tempo de uma partida (`dir` é o caminho relativo que `library()` informa).
+    pub fn match_timeline(&self, dir: &str) -> Option<Value> {
+        library::timeline(&self.config().output_dir, dir)
+    }
+
+    /// Apaga um clip (`file` é o caminho relativo que `library()` informa). Só `.mp4` dentro da pasta base.
+    pub fn delete_clip(&self, file: &str) -> Result<(), String> {
+        library::delete_clip(&self.config().output_dir, file)
+    }
+}

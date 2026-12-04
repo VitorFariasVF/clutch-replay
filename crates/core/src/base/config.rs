@@ -418,8 +418,20 @@ pub fn valid_folder_name(n: &str) -> bool {
         && !t.chars().any(|c| matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || c.is_control())
 }
 
-/// Onde fica o config.toml: %APPDATA%\clutch-replay no Windows, senão a pasta atual.
+static DATA_DIR: std::sync::RwLock<Option<PathBuf>> = std::sync::RwLock::new(None);
+
+/// Muda a pasta onde o motor guarda o que não são clips: `config.toml`, `raw/`, `voice/` e `pubg/`.
+/// Quem embute o motor no próprio app chama isto (ou passa o caminho ao `Engine::start`, que chama).
+pub fn set_data_dir(dir: &std::path::Path) {
+    *DATA_DIR.write().unwrap() = Some(dir.to_path_buf());
+}
+
+/// Onde fica o config.toml: a pasta definida por [`set_data_dir`], senão
+/// `%APPDATA%\clutch-replay` no Windows, senão a pasta atual.
 pub fn config_path() -> PathBuf {
+    if let Some(d) = DATA_DIR.read().unwrap().as_ref() {
+        return d.join("config.toml");
+    }
     match std::env::var_os("APPDATA") {
         Some(a) => PathBuf::from(a).join("clutch-replay").join("config.toml"),
         None => PathBuf::from("config.toml"),

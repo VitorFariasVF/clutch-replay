@@ -28,7 +28,8 @@ fn main() -> anyhow::Result<()> {
     }
     let ui_port = cfg0.ui_port;
     let engine = Engine::start(cfg0, path.clone(), None);
-    { let (cfg, ring) = (engine.shared_config(), engine.shared_ring()); thread::spawn(move || ui::run(cfg, ring, path)); }
+    let engine = std::sync::Arc::new(engine);
+    { let engine = engine.clone(); thread::spawn(move || ui::run(engine)); }
 
     let url = format!("http://127.0.0.1:{ui_port}");
     println!("Clutch Replay ativo. Configuração: {url}");

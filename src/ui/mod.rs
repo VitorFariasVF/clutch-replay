@@ -1,33 +1,23 @@
 //! Tela de configuração: página local simples em http://127.0.0.1:<ui_port>.
 //! Sem visual definido de propósito; só formulário + JSON.
-use clutch_core::{
-    audio,
-    base::config::{available_triggers, clip_dir, presets, Config, SharedCfg},
-    base::events::Game,
-    capture::gpu,
-    library,
-    clips::ring::SharedRing,
-    triggers::pubg,
-    triggers::voice,
-};
+use clutch_core::{library, setup::PubgTemplateReq, Engine};
 use serde_json::json;
-use std::{path::PathBuf, sync::Mutex};
+use std::sync::Arc;
 use tiny_http::{Header, Method, Request, Response, Server};
-
 
 const PAGE: &str = include_str!("ui.html");
 const LIBRARY: &str = include_str!("library.html");
 const THEME_CSS: &str = include_str!("theme.css");
 
-struct Ctx { cfg: SharedCfg, ring: SharedRing, path: PathBuf, gpu: Mutex<Option<gpu::Report>> }
+struct Ctx { engine: Arc<Engine> }
 
-pub fn run(cfg: SharedCfg, ring: SharedRing, path: PathBuf) {
-    let port = cfg.read().unwrap().ui_port;
+pub fn run(engine: Arc<Engine>) {
+    let port = engine.config().ui_port;
     let server = match Server::http(("127.0.0.1", port)) {
         Ok(s) => s,
         Err(e) => return eprintln!("[ui] não consegui abrir a porta {port}: {e}"),
     };
-    let ctx = Ctx { cfg, ring, path, gpu: Mutex::new(None) };
+    let ctx = Ctx { engine };
     for req in server.incoming_requests() {
         handle(&ctx, port, req);
     }
@@ -54,53 +44,17 @@ fn json_resp(code: u16, v: serde_json::Value) -> Response<std::io::Cursor<Vec<u8
 }
 
 fn state(ctx: &Ctx, errors: Vec<String>) -> serde_json::Value {
-    let cfg = ctx.cfg.read().unwrap().clone();
-    let mut g = ctx.gpu.lock().unwrap();
-    let report = g.get_or_insert_with(gpu::detect).clone();
-    let today = chrono::Local::now().date_naive();
-    json!({
-        "config": cfg,
-        "presets": presets(),
-        "gpu": report,
-        "trigger_available": {
-            "cs2": available_triggers(Game::Cs2), "lol": available_triggers(Game::Lol), "pubg": available_triggers(Game::Pubg),
-        },
-        "pubg_status": {
-            "templates": pubg::load_templates(&pubg::pubg_dir()).iter().map(|t| json!({
-                "id": t.id, "kind": t.kind, "w": t.w, "h": t.h, "threshold": t.threshold })).collect::<Vec<_>>(),
-            "shots": pubg::shots_count(&pubg::pubg_dir()),
-            "max_templates": pubg::MAX_TEMPLATES, "frame_w": pubg::W, "frame_h": pubg::H,
-        },
-        "audio_devices": audio::list_capture_devices(),
-        "voice_status": { "samples": voice::status(&voice::voice_dir()).0, "trained": voice::status(&voice::voice_dir()).1,
-                          "min_samples": voice::MIN_SAMPLES, "max_samples": voice::MAX_SAMPLES },
-        "sources": clutch_core::base::health::snapshot(),
-        "version": env!("CARGO_PKG_VERSION"),
-        "errors": errors,
-        "buffer_mb": cfg.buffer_mb(),
-        "effective_max_clip": cfg.effective_max_clip(),
-        "example_paths": {
-            "cs2": clip_dir(&cfg, Game::Cs2, today),
-            "lol": clip_dir(&cfg, Game::Lol, today),
-            "pubg": clip_dir(&cfg, Game::Pubg, today),
-            "outros": clip_dir(&cfg, Game::Manual, today),
-        },
-    })
+    let mut v = ctx.engine.state();
+    v["errors"] = json!(errors);
+    v
 }
 
-fn apply(ctx: &Ctx, new: Config) -> Result<(), Vec<String>> {
-    let errs = new.validate();
-    if !errs.is_empty() {
-        return Err(errs);
+/// 200 com o estado novo, ou 400 com os motivos.
+fn reply(ctx: &Ctx, r: Result<(), Vec<String>>) -> Response<std::io::Cursor<Vec<u8>>> {
+    match r {
+        Ok(()) => json_resp(200, state(ctx, vec![])),
+        Err(e) => json_resp(400, state(ctx, e)),
     }
-    if new.voice.enabled && !voice::status(&voice::voice_dir()).1 {
-        return Err(vec!["Treine a frase de voz antes de ativar o gatilho por voz.".into()]);
-    }
-    new.save(&ctx.path).map_err(|e| vec![format!("Falha ao salvar: {e}")])?;
-    ctx.ring.lock().unwrap().set_keep(new.buffer_secs);
-    clutch_core::base::rawlog::set_enabled(new.record_raw);
-    *ctx.cfg.write().unwrap() = new;
-    Ok(())
 }
 
 fn handle(ctx: &Ctx, port: u16, mut req: Request) {
@@ -135,22 +89,19 @@ fn handle(ctx: &Ctx, port: u16, mut req: Request) {
             return;
         }
         (Method::Get, "/api/library") => {
-            let cfg = ctx.cfg.read().unwrap().clone();
-            let mut v = library::scan(&cfg);
-            v["theme"] = json!(cfg.theme);
+            let mut v = ctx.engine.library();
+            v["theme"] = json!(ctx.engine.config().theme);
             json_resp(200, v)
         }
         (Method::Post, "/api/library/delete") => {
-            let root = ctx.cfg.read().unwrap().output_dir.clone();
             let file = serde_json::from_str::<serde_json::Value>(&body).ok().and_then(|v| v["file"].as_str().map(String::from)).unwrap_or_default();
-            match library::delete_clip(&root, &file) {
+            match ctx.engine.delete_clip(&file) {
                 Ok(()) => json_resp(200, json!({"ok": true})),
                 Err(e) => json_resp(400, json!({"ok": false, "error": e})),
             }
         }
         (Method::Get, p) if p.starts_with("/api/timeline?dir=") => {
-            let root = ctx.cfg.read().unwrap().output_dir.clone();
-            let t = library::percent_decode(&p["/api/timeline?dir=".len()..]).and_then(|d| library::timeline(&root, &d));
+            let t = library::percent_decode(&p["/api/timeline?dir=".len()..]).and_then(|d| ctx.engine.match_timeline(&d));
             match t {
                 Some(v) => json_resp(200, v),
                 None => json_resp(404, json!({"error": "Partida não encontrada."})),
@@ -162,8 +113,7 @@ fn handle(ctx: &Ctx, port: u16, mut req: Request) {
         }
         (Method::Get, p) if p.starts_with("/pubg/shot/") => {
             let n: Option<usize> = p["/pubg/shot/".len()..].split(['.', '?']).next().and_then(|s| s.parse().ok());
-            let bytes = n.filter(|&n| n < 99).and_then(|n| std::fs::read(pubg::shot_path(&pubg::pubg_dir(), n)).ok());
-            let r = match bytes {
+            let r = match n.and_then(|n| ctx.engine.pubg_shot_bmp(n)) {
                 Some(b) => Response::from_data(b).with_header(Header::from_bytes("Content-Type", "image/bmp").unwrap())
                     .with_header(Header::from_bytes("Cache-Control", "no-store").unwrap()),
                 None => Response::from_data(Vec::new()).with_status_code(404),
@@ -172,77 +122,36 @@ fn handle(ctx: &Ctx, port: u16, mut req: Request) {
             return;
         }
         (Method::Get, "/api/state") => json_resp(200, state(ctx, vec![])),
-        (Method::Post, "/api/cs2/install") => {
-            let port = ctx.cfg.read().unwrap().cs2_port;
-            match cep::cs2::install_cfg(&cep::cs2::default_steam_roots(), port) {
-                Ok(p) => json_resp(200, serde_json::json!({"ok": true, "path": p.display().to_string()})),
-                Err(e) => json_resp(400, serde_json::json!({"ok": false, "error": e})),
-            }
-        }
+        (Method::Post, "/api/cs2/install") => match ctx.engine.install_cs2_integration() {
+            Ok(p) => json_resp(200, json!({"ok": true, "path": p.display().to_string()})),
+            Err(e) => json_resp(400, json!({"ok": false, "error": e})),
+        },
         (Method::Post, "/api/gpu/refresh") => {
-            *ctx.gpu.lock().unwrap() = Some(gpu::detect());
+            ctx.engine.refresh_gpu();
             json_resp(200, state(ctx, vec![]))
         }
-        (Method::Post, "/api/config") => match serde_json::from_str::<Config>(&body) {
-            Ok(new) => match apply(ctx, new) {
-                Ok(()) => json_resp(200, state(ctx, vec![])),
-                Err(e) => json_resp(400, state(ctx, e)),
-            },
+        (Method::Post, "/api/config") => match serde_json::from_str::<clutch_core::base::config::Config>(&body) {
+            Ok(new) => reply(ctx, ctx.engine.set_config(new)),
             Err(e) => json_resp(400, state(ctx, vec![format!("JSON inválido: {e}")])),
         },
-        (Method::Post, "/api/voice/record") => {
-            let dev = ctx.cfg.read().unwrap().voice.device.clone();
-            match clutch_core::audio::record_voice_sample(&dev, 2.5).and_then(|pcm| voice::save_sample(&voice::voice_dir(), &pcm)) {
-                Ok(_) => json_resp(200, state(ctx, vec![])),
-                Err(e) => json_resp(400, state(ctx, vec![format!("Falha ao gravar a amostra: {e}")])),
-            }
-        }
-        (Method::Post, "/api/voice/train") => {
-            let phrase = ctx.cfg.read().unwrap().voice.phrase.clone();
-            match voice::train(&voice::voice_dir(), &phrase) {
-                Ok(_) => json_resp(200, state(ctx, vec![])),
-                Err(e) => json_resp(400, state(ctx, vec![e.to_string()])),
-            }
-        }
+        (Method::Post, "/api/voice/record") => reply(ctx, ctx.engine.voice_record_sample().map_err(|e| vec![e])),
+        (Method::Post, "/api/voice/train") => reply(ctx, ctx.engine.voice_train().map_err(|e| vec![e])),
         (Method::Post, "/api/voice/clear") => {
-            voice::clear(&voice::voice_dir());
-            let mut new = ctx.cfg.read().unwrap().clone();
-            if new.voice.enabled {
-                new.voice.enabled = false; // sem modelo não há o que ouvir
-                let _ = new.save(&ctx.path);
-                *ctx.cfg.write().unwrap() = new;
-            }
+            ctx.engine.voice_clear();
             json_resp(200, state(ctx, vec![]))
         }
         (Method::Post, "/api/pubg/template") => {
-            #[derive(serde::Deserialize)]
-            struct Req { shot: usize, x: usize, y: usize, w: usize, h: usize, kind: String, threshold: f32 }
-            let res = serde_json::from_str::<Req>(&body).map_err(|e| format!("JSON inválido: {e}")).and_then(|r| {
-                let dir = pubg::pubg_dir();
-                if pubg::load_templates(&dir).len() >= pubg::MAX_TEMPLATES {
-                    return Err(format!("Limite de {} modelos; apague algum.", pubg::MAX_TEMPLATES));
-                }
-                let shot = std::fs::read(pubg::shot_path(&dir, r.shot)).ok().and_then(|b| pubg::read_bmp(&b)).ok_or("Quadro não encontrado.")?;
-                let t = pubg::make_template(&shot, r.x, r.y, r.w, r.h, &r.kind, r.threshold)?;
-                pubg::save_template(&dir, &t).map_err(|e| e.to_string())
-            });
-            match res { Ok(()) => json_resp(200, state(ctx, vec![])), Err(e) => json_resp(400, state(ctx, vec![e])) }
+            let res = serde_json::from_str::<PubgTemplateReq>(&body).map_err(|e| vec![format!("JSON inválido: {e}")]).and_then(|r| ctx.engine.pubg_add_template(r).map_err(|e| vec![e]));
+            reply(ctx, res)
         }
         (Method::Post, "/api/pubg/template/delete") => {
             let id = serde_json::from_str::<serde_json::Value>(&body).ok().and_then(|v| v["id"].as_str().map(String::from)).unwrap_or_default();
-            if pubg::delete_template(&pubg::pubg_dir(), &id) { json_resp(200, state(ctx, vec![])) } else { json_resp(404, state(ctx, vec!["Modelo não encontrado.".into()])) }
+            if ctx.engine.pubg_delete_template(&id) { json_resp(200, state(ctx, vec![])) } else { json_resp(404, state(ctx, vec!["Modelo não encontrado.".into()])) }
         }
-        (Method::Post, u) if u.starts_with("/api/preset/") => {
-            let mut new = ctx.cfg.read().unwrap().clone();
-            if new.apply_preset(&u["/api/preset/".len()..]) {
-                match apply(ctx, new) {
-                    Ok(()) => json_resp(200, state(ctx, vec![])),
-                    Err(e) => json_resp(400, state(ctx, e)),
-                }
-            } else {
-                json_resp(404, state(ctx, vec!["Preset inexistente.".into()]))
-            }
-        }
+        (Method::Post, u) if u.starts_with("/api/preset/") => match ctx.engine.apply_preset(&u["/api/preset/".len()..]) {
+            Err(e) if e.first().is_some_and(|m| m == "Preset inexistente.") => json_resp(404, state(ctx, e)),
+            r => reply(ctx, r),
+        },
         _ => Response::from_string("not found").with_status_code(404).with_header(Header::from_bytes("Content-Type", "application/json").unwrap()),
     };
     let _ = req.respond(resp);
@@ -251,7 +160,7 @@ fn handle(ctx: &Ctx, port: u16, mut req: Request) {
 /// Entrega um MP4 da pasta base, com suporte a `Range` (o player precisa para avançar no vídeo).
 fn serve_clip(ctx: &Ctx, req: Request, raw: &str) {
     use std::io::{Read, Seek, SeekFrom};
-    let root = ctx.cfg.read().unwrap().output_dir.clone();
+    let root = ctx.engine.config().output_dir;
     let raw = raw.split('?').next().unwrap_or("");
     let path = library::percent_decode(raw)
         .and_then(|r| library::safe_join(&root, &r))

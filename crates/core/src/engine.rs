@@ -42,20 +42,25 @@ pub type NoticeFn = Arc<dyn Fn(&Notice) + Send + Sync>;
 
 /// O motor em execução. Veja a documentação da crate para o uso básico.
 pub struct Engine {
-    cfg: SharedCfg,
-    path: PathBuf,
-    ring: ring::SharedRing,
+    pub(crate) cfg: SharedCfg,
+    pub(crate) path: PathBuf,
+    pub(crate) ring: ring::SharedRing,
     tx: mpsc::Sender<TriggerEvent>,
     game: SharedGame,
     shutdown: Arc<AtomicBool>,
     threads: Mutex<Vec<JoinHandle<()>>>,
+    pub(crate) gpu: Mutex<Option<crate::capture::gpu::Report>>,
 }
 
 impl Engine {
-    /// Liga tudo. `path` é onde a configuração é salva por [`Engine::set_config`].
+    /// Liga tudo. `path` é o arquivo de configuração; a pasta dele passa a guardar também os dados
+    /// de voz, PUBG e dados crus (veja [`crate::base::config::set_data_dir`]).
     /// Marca como interrompidas as partidas que ficaram abertas por queda do app.
     pub fn start(cfg0: Config, path: PathBuf, on_notice: Option<NoticeFn>) -> Engine {
         let obs = Observer(on_notice);
+        if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+            crate::base::config::set_data_dir(dir);
+        }
         let fixed = cep::matches::recover_interrupted(&cfg0.output_dir);
         if fixed > 0 {
             println!("[partida] {fixed} partida(s) interrompida(s) marcadas como tal");
@@ -92,7 +97,7 @@ impl Engine {
             let (cfg, game, tx, ring, sd) = (cfg.clone(), game.clone(), tx.clone(), ring.clone(), sd());
             threads.push(thread::spawn(move || supervise(cfg, game, tx, ring, sink, pubg_active, sd, obs)));
         }
-        Engine { cfg, path, ring, tx, game, shutdown, threads: Mutex::new(threads) }
+        Engine { cfg, path, ring, tx, game, shutdown, threads: Mutex::new(threads), gpu: Mutex::new(None) }
     }
 
     /// Cópia da configuração atual.
@@ -113,18 +118,6 @@ impl Engine {
     /// Caminho do arquivo de configuração.
     pub fn config_path(&self) -> &std::path::Path {
         &self.path
-    }
-
-    /// Valida, aplica e salva a configuração. Devolve os problemas encontrados (nada muda se houver).
-    pub fn set_config(&self, new: Config) -> Result<(), Vec<String>> {
-        let errs = new.validate();
-        if !errs.is_empty() {
-            return Err(errs);
-        }
-        rawlog::set_enabled(new.record_raw);
-        new.save(&self.path).map_err(|e| vec![e.to_string()])?;
-        *self.cfg.write().unwrap() = new;
-        Ok(())
     }
 
     /// Pede um clip manual agora (usa os tempos "manual" da configuração).

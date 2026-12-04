@@ -135,7 +135,7 @@ cargo test
 
 ## Usar o motor em outro app
 
-A crate `clutch-core` (`crates/core`) tem tudo menos a interface: captura, buffer, áudio, gatilhos, partidas, clips e biblioteca. Veja "Usar o motor com outra interface" em [docs/ARQUITETURA.md](docs/ARQUITETURA.md). Só o modelo de eventos e as partidas, sem captura, ficam em `clutch-cep`.
+A crate `clutch-core` (`crates/core`) tem tudo menos a interface: captura, buffer, áudio, gatilhos, partidas, clips e biblioteca. O passo a passo está em [docs/EMBUTIR.md](docs/EMBUTIR.md). Só o modelo de eventos e as partidas, sem captura, ficam em `clutch-cep`.
 
 ## Licença
 
