@@ -203,7 +203,7 @@ pub struct Config {
     pub triggers: GameTriggers,
     pub audio: AudioCfg,
     pub voice: VoiceCfg,
-    /// Pasta base. Estrutura: ``<base>/<jogo>/<AAAA-MM-DD>`/<clip>.mp4`
+    /// Pasta base. Estrutura: `<base>/<jogo>/<AAAA-MM-DD>/<clip>.mp4`
     pub output_dir: PathBuf,
     pub folders: GameFolders,
     pub preset: String,
@@ -426,7 +426,7 @@ pub fn config_path() -> PathBuf {
     }
 }
 
-/// <base>/<jogo>/<AAAA-MM-DD>
+/// `<base>/<jogo>/<AAAA-MM-DD>`
 pub fn clip_dir(cfg: &Config, game: Game, date: chrono::NaiveDate) -> PathBuf {
     cfg.output_dir.join(cfg.folders.for_game(game)).join(date.format("%Y-%m-%d").to_string())
 }
