@@ -117,3 +117,8 @@ Requer Windows 10 2004+ para o áudio por processo.
 ```
 cargo test
 ```
+
+## Licença
+
+MIT ([LICENSE](LICENSE)). Projeto de estudo e uso pessoal, com o código aberto para consulta; sem fins lucrativos.
+Overwolf, Outplayed e GEP são marcas de terceiros, citadas só como referência; este projeto não é afiliado a eles.

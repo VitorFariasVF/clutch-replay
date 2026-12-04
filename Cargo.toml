@@ -1,5 +1,6 @@
 [package]
 name = "clutch-replay"
+license = "MIT"
 version = "0.2.0"
 edition = "2021"
 description = "Clutch Replay: clipador automático de jogos, leve, em Rust"
