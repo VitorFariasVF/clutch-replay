@@ -249,7 +249,10 @@ fn run_inner(cfg: &SharedCfg, pid: u32, ring: &SharedRing, stop: &AtomicBool) ->
     let mut caps: Vec<Option<Capture>> = vec![];
     for (kind, _, dev) in &sources {
         let cap = match kind {
-            SourceKind::Game => process_loopback(pid).and_then(|c| Capture::start(c, true)),
+            SourceKind::Game => process_loopback(pid).and_then(|c| Capture::start(c, true)).or_else(|e| {
+                crate::clog!("[audio] áudio só do jogo falhou ({e:?}); usando o áudio do sistema no lugar");
+                endpoint_client(eRender, "").and_then(|c| Capture::start(c, true))
+            }),
             SourceKind::System => endpoint_client(eRender, "").and_then(|c| Capture::start(c, true)),
             SourceKind::Mic => endpoint_client(eCapture, dev).and_then(|c| Capture::start(c, false)),
         };
