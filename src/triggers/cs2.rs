@@ -22,6 +22,54 @@ pub const GSI_CFG: &str = r#""Clutch Replay"
 }
 "#;
 
+const CFG_NAME: &str = "gamestate_integration_clutchreplay.cfg";
+const CS2_REL: &str = "steamapps/common/Counter-Strike Global Offensive/game/csgo/cfg";
+
+/// Pastas onde o Steam costuma estar (Windows). Em outros sistemas, vazio.
+pub fn default_steam_roots() -> Vec<std::path::PathBuf> {
+    let mut v = vec![];
+    if cfg!(windows) {
+        for var in ["ProgramFiles(x86)", "ProgramFiles"] {
+            if let Ok(p) = std::env::var(var) {
+                v.push(std::path::PathBuf::from(p).join("Steam"));
+            }
+        }
+        for d in 'C'..='Z' {
+            for n in ["SteamLibrary", "Steam", "Games/Steam"] {
+                v.push(std::path::PathBuf::from(format!("{d}:/{n}")));
+            }
+        }
+    }
+    v
+}
+
+/// Acha a pasta `cfg` do CS2 procurando em cada raiz e nas bibliotecas extras
+/// que o Steam lista em `steamapps/libraryfolders.vdf`.
+pub fn find_cfg_dir(roots: &[std::path::PathBuf]) -> Option<std::path::PathBuf> {
+    let mut all: Vec<std::path::PathBuf> = roots.to_vec();
+    for r in roots {
+        if let Ok(t) = std::fs::read_to_string(r.join("steamapps/libraryfolders.vdf")) {
+            for line in t.lines() {
+                let mut q = line.split('"').filter(|s| !s.trim().is_empty());
+                if q.next() == Some("path") {
+                    if let Some(p) = q.next() {
+                        all.push(std::path::PathBuf::from(p.replace("\\\\", "/")));
+                    }
+                }
+            }
+        }
+    }
+    all.into_iter().map(|r| r.join(CS2_REL)).find(|p| p.is_dir())
+}
+
+/// Grava (ou atualiza) o arquivo de integração e devolve o caminho dele.
+pub fn install_cfg(roots: &[std::path::PathBuf], port: u16) -> Result<std::path::PathBuf, String> {
+    let dir = find_cfg_dir(roots).ok_or("Não achei a pasta do CS2 no Steam. Use --print-cs2-cfg e salve o arquivo à mão.")?;
+    let path = dir.join(CFG_NAME);
+    std::fs::write(&path, GSI_CFG.replace("{PORT}", &port.to_string())).map_err(|e| format!("Não consegui gravar {}: {e}", path.display()))?;
+    Ok(path)
+}
+
 #[derive(Default)]
 pub struct Cs2Tracker {
     kills: Option<i64>,
@@ -163,6 +211,23 @@ mod tests {
         t2.feed(&last);
         assert_eq!(t2.feed(&over), vec![Kind::Kill, Kind::MatchEnd], "kill final antes do fim");
         assert_eq!(t.feed(&mk("de_mirage", "warmup")), vec![Kind::MatchStart]);
+    }
+
+    #[test]
+    fn installs_cfg_in_extra_steam_library() {
+        let tmp = std::env::temp_dir().join(format!("cr-steam-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let (steam, lib) = (tmp.join("Steam"), tmp.join("Jogos"));
+        std::fs::create_dir_all(steam.join("steamapps")).unwrap();
+        std::fs::create_dir_all(lib.join(CS2_REL)).unwrap();
+        let vdf = format!("\"libraryfolders\"\n{{\n\t\"1\"\n\t{{\n\t\t\"path\"\t\t\"{}\"\n\t}}\n}}\n", lib.display());
+        std::fs::write(steam.join("steamapps/libraryfolders.vdf"), vdf).unwrap();
+        let p = install_cfg(&[steam.clone()], 3000).unwrap();
+        assert!(p.starts_with(&lib));
+        let t = std::fs::read_to_string(p).unwrap();
+        assert!(t.contains("127.0.0.1:3000") && t.contains("\"map\""));
+        assert!(install_cfg(&[tmp.join("nada")], 3000).is_err());
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 
     #[test]

@@ -27,6 +27,15 @@ fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().collect();
     let path = config::config_path();
     let cfg0 = Config::load(&path)?;
+    if args.get(1).map(String::as_str) == Some("--install-cs2-cfg") {
+        // Opcional: pasta do Steam como 2º argumento.
+        let roots = args.get(2).map(|p| vec![std::path::PathBuf::from(p)]).unwrap_or_else(triggers::cs2::default_steam_roots);
+        match triggers::cs2::install_cfg(&roots, cfg0.cs2_port) {
+            Ok(p) => println!("Integração do CS2 gravada em {}. Reinicie o CS2.", p.display()),
+            Err(e) => eprintln!("{e}"),
+        }
+        return Ok(());
+    }
     if args.get(1).map(String::as_str) == Some("--print-cs2-cfg") {
         print!("{}", triggers::cs2::GSI_CFG.replace("{PORT}", &cfg0.cs2_port.to_string()));
         return Ok(());

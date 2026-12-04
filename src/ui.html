@@ -92,6 +92,8 @@
 <h2>Placa de vídeo</h2>
 <p>Preferência: <select id="gpu"><option>auto</option><option>nvidia</option><option>amd</option><option>intel</option></select>
  <button onclick="post('/api/gpu/refresh')">Detectar de novo</button></p>
+<h2>CS2</h2>
+<p><button onclick="cs2install()">Instalar integração do CS2</button> <span id="cs2msg"></span> <small>(grava o arquivo que faz o CS2 enviar kills, mapa e round; reinicie o CS2 depois)</small></p>
 <p id="gpusum"></p><ul id="gpulist"></ul><p><small id="encs"></small></p>
 
 <p><button onclick="save()">Salvar</button></p>
@@ -175,6 +177,10 @@ function ppick(n) {
 function psave() {
   if (pshot === null || !rect) { $('msg').textContent = 'Escolha um quadro e arraste um retângulo em volta do aviso.'; return; }
   post('/api/pubg/template', { shot: pshot, x: rect.x, y: rect.y, w: rect.w, h: rect.h, kind: $('p_kind').value, threshold: $('p_thr').value / 100 });
+}
+function cs2install() {
+  fetch('/api/cs2/install', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+    .then(r => r.json()).then(j => { $('cs2msg').textContent = j.ok ? 'Gravado em ' + j.path : j.error; });
 }
 function pdel(id) { post('/api/pubg/template/delete', { id: id }); }
 function save() {
