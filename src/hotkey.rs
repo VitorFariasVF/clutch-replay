@@ -1,24 +1,57 @@
-//! Atalho global do clip manual via `RegisterHotKey`, a API do Windows feita para isso.
-//! O sistema avisa quando a tecla é pressionada; o app não lê o teclado nem consulta
-//! o estado das teclas (como faria um keylogger). Efeito: a tecla escolhida deixa de
-//! chegar ao jogo/outros apps enquanto o atalho estiver ativo.
+//! Atalho global do clip manual, com dois modos escolhidos na tela de configuração:
+//!
+//! - "sistema": `RegisterHotKey`, a API do Windows feita para atalhos. O app não lê o
+//!   teclado; o sistema avisa. Mais discreto para anticheat, mas a tecla escolhida
+//!   deixa de chegar ao jogo enquanto o atalho estiver ativo.
+//! - "leitura": consulta `GetAsyncKeyState` a cada 30 ms. A tecla continua chegando ao
+//!   jogo, mas é o mesmo padrão de leitura de teclado que keyloggers usam.
 use crate::{config::SharedCfg, events::{SharedGame, TriggerEvent}};
 use std::sync::mpsc::Sender;
 
+/// (tecla, atalho ligado, modo "sistema"?) lidos da configuração atual.
+fn settings(cfg: &SharedCfg) -> (i32, bool, bool) {
+    let c = cfg.read().unwrap();
+    (c.hotkey_vk, c.manual_enabled, c.hotkey_mode == "sistema")
+}
+
 #[cfg(windows)]
 pub fn run(cfg: SharedCfg, game: SharedGame, tx: Sender<TriggerEvent>) {
+    // Cada modo roda até a configuração pedir o outro; aí voltamos para cá e trocamos.
+    loop {
+        if settings(&cfg).2 {
+            run_system(&cfg, &game, &tx);
+        } else {
+            run_polling(&cfg, &game, &tx);
+        }
+    }
+}
+
+#[cfg(windows)]
+fn fire(game: &SharedGame, tx: &Sender<TriggerEvent>) {
     use crate::events::{Game, Kind};
+    // O clip manual vai para a pasta do jogo que estiver aberto.
+    let g = game.lock().unwrap().unwrap_or(Game::Manual);
+    let _ = tx.send(TriggerEvent::now(g, Kind::Manual));
+}
+
+/// Modo "sistema": RegisterHotKey + loop de mensagens. Retorna quando o modo muda.
+#[cfg(windows)]
+fn run_system(cfg: &SharedCfg, game: &SharedGame, tx: &Sender<TriggerEvent>) {
     use windows::Win32::UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*};
     const ID: i32 = 1;
     unsafe {
         // Acorda a cada 0,5 s para reaplicar mudanças da tela de configuração;
         // fora isso a thread dorme esperando mensagens.
-        SetTimer(None, 0, 500, None);
+        let timer = SetTimer(None, 0, 500, None);
         let mut attempted: Option<i32> = None; // última tecla que tentamos registrar
         let mut registered = false;
         let mut msg = MSG::default();
         loop {
-            let want = { let c = cfg.read().unwrap(); c.manual_enabled.then_some(c.hotkey_vk) };
+            let (vk, enabled, system) = settings(cfg);
+            if !system {
+                break;
+            }
+            let want = enabled.then_some(vk);
             if want != attempted {
                 if registered {
                     let _ = UnregisterHotKey(None, ID);
@@ -36,15 +69,38 @@ pub fn run(cfg: SharedCfg, game: SharedGame, tx: Sender<TriggerEvent>) {
                 break;
             }
             if msg.message == WM_HOTKEY {
-                // O clip manual vai para a pasta do jogo que estiver aberto.
-                let g = game.lock().unwrap().unwrap_or(Game::Manual);
-                let _ = tx.send(TriggerEvent::now(g, Kind::Manual));
+                fire(game, tx);
             }
         }
+        if registered {
+            let _ = UnregisterHotKey(None, ID);
+        }
+        let _ = KillTimer(None, timer);
+    }
+}
+
+/// Modo "leitura": consulta o estado da tecla. Retorna quando o modo muda.
+#[cfg(windows)]
+fn run_polling(cfg: &SharedCfg, game: &SharedGame, tx: &Sender<TriggerEvent>) {
+    use std::{thread::sleep, time::Duration};
+    use windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
+    let mut down = false;
+    loop {
+        let (vk, enabled, system) = settings(cfg);
+        if system {
+            return;
+        }
+        let pressed = enabled && unsafe { GetAsyncKeyState(vk) } as u16 & 0x8000 != 0;
+        if pressed && !down {
+            fire(game, tx);
+        }
+        down = pressed;
+        sleep(Duration::from_millis(30));
     }
 }
 
 #[cfg(not(windows))]
-pub fn run(_: SharedCfg, _: SharedGame, _: Sender<TriggerEvent>) {
+pub fn run(cfg: SharedCfg, _: SharedGame, _: Sender<TriggerEvent>) {
+    let _ = settings(&cfg);
     eprintln!("[hotkey] só disponível no Windows");
 }

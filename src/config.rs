@@ -117,6 +117,9 @@ pub struct Config {
     pub clip_deaths: bool,
     /// Tecla do clip manual (código VK do Windows). 0x77 = F8.
     pub hotkey_vk: i32,
+    /// "sistema": atalho registrado no Windows (mais discreto; a tecla NÃO chega ao jogo).
+    /// "leitura": consulta o teclado a cada 30 ms (a tecla continua chegando ao jogo).
+    pub hotkey_mode: String,
     /// "auto", "nvidia", "amd" ou "intel".
     pub gpu: String,
     pub cs2_port: u16,
@@ -136,6 +139,7 @@ impl Default for Config {
             auto_enabled: true,
             clip_deaths: false,
             hotkey_vk: 0x77,
+            hotkey_mode: "sistema".into(),
             gpu: "auto".into(),
             cs2_port: 3000,
             ui_port: 7878,
@@ -247,6 +251,9 @@ impl Config {
         if self.cs2_port < 1024 || self.ui_port < 1024 || self.cs2_port == self.ui_port {
             e.push("Portas devem ser ≥ 1024 e diferentes entre si.".into());
         }
+        if !matches!(self.hotkey_mode.as_str(), "sistema" | "leitura") {
+            e.push("Modo do atalho deve ser sistema ou leitura.".into());
+        }
         if !(1..=254).contains(&self.hotkey_vk) {
             e.push("Tecla de atalho inválida.".into());
         }
@@ -355,6 +362,16 @@ mod tests {
         assert!(c.validate().iter().any(|m| m.contains("Mixer sem nenhuma fonte")));
         c.audio.mode = "none".into(); c.audio.bitrate_kbps = 100;
         assert!(c.validate().iter().any(|m| m.contains("Bitrate de áudio")));
+    }
+
+    #[test]
+    fn hotkey_mode_validation() {
+        let mut c = Config::default();
+        assert_eq!(c.hotkey_mode, "sistema", "padrão é o modo mais discreto");
+        c.hotkey_mode = "leitura".into();
+        assert!(c.validate().is_empty());
+        c.hotkey_mode = "outro".into();
+        assert!(c.validate().iter().any(|m| m.contains("Modo do atalho")));
     }
 
     #[test]

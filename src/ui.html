@@ -27,7 +27,12 @@
 <p><label><input id="auto_enabled" type="checkbox"> Automáticos (kills, multikills, objetivos)</label></p>
 <p><label><input id="clip_deaths" type="checkbox"> Clipar também as minhas mortes</label></p>
 <p><label><input id="manual_enabled" type="checkbox"> Manual (tecla de atalho)</label>
- Tecla: <select id="hotkey_vk"></select><br><small>A tecla escolhida vira atalho do sistema e deixa de chegar ao jogo. Use uma que o jogo não usa.</small></p>
+ Tecla: <select id="hotkey_vk"></select></p>
+<p>Como captar a tecla:
+ <select id="hotkey_mode">
+  <option value="sistema">Atalho do sistema (mais discreto; a tecla NÃO chega ao jogo)</option>
+  <option value="leitura">Leitura de teclado (a tecla continua chegando ao jogo)</option>
+ </select></p>
 
 <h2>Áudio</h2>
 <p>Modo:
@@ -78,7 +83,7 @@ function show(s) {
   $('a_mic_dev').innerHTML = '<option value="">Padrão do Windows</option>' + s.audio_devices.map(d => '<option value="' + d.id.replace(/"/g, '&quot;') + '">' + d.name + '</option>').join('');
   $('a_mic_dev').value = a.mic.device;
   $('mixer').style.display = a.mode === 'mixer' ? '' : 'none';
-  $('hotkey_vk').value = c.hotkey_vk; $('gpu').value = c.gpu;
+  $('hotkey_vk').value = c.hotkey_vk; $('hotkey_mode').value = c.hotkey_mode; $('gpu').value = c.gpu;
   $('ram').textContent = '≈ ' + s.buffer_mb + ' MB de RAM';
   $('effmax').textContent = '(efetivo: ' + s.effective_max_clip + ' s)';
   for (const [k, v] of Object.entries(s.example_paths)) $('p_' + k).textContent = v;
@@ -105,7 +110,7 @@ function save() {
   c.audio.system.enabled = $('a_sys_en').checked; c.audio.system.volume = Number($('a_sys_vol').value);
   c.audio.mic.enabled = $('a_mic_en').checked; c.audio.mic.volume = Number($('a_mic_vol').value);
   c.audio.mic.device = $('a_mic_dev').value;
-  c.hotkey_vk = Number($('hotkey_vk').value); c.gpu = $('gpu').value; c.preset = 'personalizado';
+  c.hotkey_vk = Number($('hotkey_vk').value); c.hotkey_mode = $('hotkey_mode').value; c.gpu = $('gpu').value; c.preset = 'personalizado';
   post('/api/config', c);
 }
 $('a_mode').onchange = () => $('mixer').style.display = $('a_mode').value === 'mixer' ? '' : 'none';

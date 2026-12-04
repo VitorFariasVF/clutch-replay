@@ -35,7 +35,9 @@ Windows (captura de tela, áudio por processo), as APIs que os próprios jogos e
 (CS2 GSI, LoL Live Client Data) e:
 
 - lista de processos por snapshot do Toolhelp, sem abrir o processo do jogo;
-- atalho do clip manual por `RegisterHotKey` (sem ler o estado do teclado).
+- atalho do clip manual por `RegisterHotKey` por padrão (sem ler o estado do teclado). Há um
+  segundo modo, "leitura de teclado", em que a tecla continua chegando ao jogo, escolhido
+  na tela de configuração.
 
 Não há garantia contra nenhum anticheat; confira a política de terceiros de cada jogo.
 
