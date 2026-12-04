@@ -131,7 +131,7 @@ fn handle(ctx: &Ctx, port: u16, mut req: Request) {
         (Method::Get, "/api/state") => json_resp(200, state(ctx, vec![])),
         (Method::Post, "/api/cs2/install") => {
             let port = ctx.cfg.read().unwrap().cs2_port;
-            match crate::triggers::cs2::install_cfg(&crate::triggers::cs2::default_steam_roots(), port) {
+            match cep::cs2::install_cfg(&cep::cs2::default_steam_roots(), port) {
                 Ok(p) => json_resp(200, serde_json::json!({"ok": true, "path": p.display().to_string()})),
                 Err(e) => json_resp(400, serde_json::json!({"ok": false, "error": e})),
             }

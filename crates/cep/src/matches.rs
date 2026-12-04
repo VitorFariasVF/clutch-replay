@@ -2,15 +2,12 @@
 //! termina ou passa tempo demais sem eventos, o app fecha a anterior e abre
 //! outra. Cada partida vira uma pasta com seus clips, `timeline.jsonl` e
 //! `match.json`.
-use crate::{
-    base::config::{clip_dir, Config},
-    base::events::{Game, Kind, TriggerEvent},
-};
+use crate::event::{take_info, Game, Kind, TriggerEvent};
 use chrono::{DateTime, Local};
 use std::{
     collections::HashMap,
     fs,
-    path::PathBuf,
+    path::{Path, PathBuf},
     time::{Duration, Instant},
 };
 
@@ -55,16 +52,19 @@ pub struct Matches {
 }
 
 impl Matches {
-    /// Processa um evento. Devolve a partida em que ele caiu (None se desligado
-    /// nas configurações, jogo "Manual"/desktop, ou evento só de fronteira).
-    pub fn handle(&mut self, c: &Config, ev: &TriggerEvent, wall: DateTime<Local>) -> Option<Ctx> {
-        if !c.separate_matches || ev.game == Game::Manual {
+    /// Processa um evento. Devolve a partida em que ele caiu (None se desligado,
+    /// jogo `Manual`/desktop, ou evento só de fronteira).
+    ///
+    /// - `enabled`: false = não separa por partida.
+    /// - `day_dir`: pasta do dia desse jogo; as pastas `partida-NN_...` nascem dentro dela.
+    pub fn handle(&mut self, enabled: bool, day_dir: &Path, ev: &TriggerEvent, wall: DateTime<Local>) -> Option<Ctx> {
+        if !enabled || ev.game == Game::Manual {
             return None;
         }
         match ev.kind {
             Kind::MatchStart => {
                 self.close(ev.game, wall, "new_match");
-                self.open(c, ev, wall, false);
+                self.open(day_dir, ev, wall, false);
                 return self.ctx(ev);
             }
             Kind::MatchEnd => {
@@ -77,7 +77,7 @@ impl Matches {
             self.close(ev.game, wall, "gap");
         }
         if !self.open.contains_key(&ev.game) {
-            self.open(c, ev, wall, true);
+            self.open(day_dir, ev, wall, true);
         }
         if let Some(s) = self.open.get_mut(&ev.game) {
             s.last_i = s.last_i.max(ev.at);
@@ -102,27 +102,24 @@ impl Matches {
         }
     }
 
-    fn open(&mut self, c: &Config, ev: &TriggerEvent, wall: DateTime<Local>, implicit: bool) {
-        let day = clip_dir(c, ev.game, wall.date_naive());
-        let n = fs::read_dir(&day)
+    fn open(&mut self, day: &Path, ev: &TriggerEvent, wall: DateTime<Local>, implicit: bool) {
+        let n = fs::read_dir(day)
             .map(|d| d.filter_map(Result::ok).filter(|e| e.file_name().to_string_lossy().starts_with("partida-")).count() as u32)
             .unwrap_or(0)
             + 1;
         let id = format!("partida-{n:02}_{}", wall.format("%H-%M-%S"));
         let dir = day.join(&id);
-        if let Err(e) = fs::create_dir_all(&dir) {
-            return eprintln!("[partida] não consegui criar {}: {e}", dir.display());
+        if fs::create_dir_all(&dir).is_err() {
+            return; // sem pasta, sem partida: os eventos caem na pasta do dia
         }
-        let s = State { dir, id, n, started: wall, start_i: ev.at, last_i: ev.at, clips: 0, events: 0, implicit, counts: Default::default(), clip_list: vec![], info: crate::base::events::take_info(ev.game) };
+        let s = State { dir, id, n, started: wall, start_i: ev.at, last_i: ev.at, clips: 0, events: 0, implicit, counts: Default::default(), clip_list: vec![], info: take_info(ev.game) };
         write_json(&s, ev.game, wall, None);
-        println!("[partida] {} aberta ({:?}{})", s.id, ev.game, if implicit { ", inferida" } else { "" });
         self.open.insert(ev.game, s);
     }
 
     fn close(&mut self, game: Game, wall: DateTime<Local>, why: &str) {
         if let Some(s) = self.open.remove(&game) {
             write_json(&s, game, wall, Some(why));
-            println!("[partida] {} fechada ({why}): {} clips, {} eventos", s.id, s.clips, s.events);
         }
     }
 }
@@ -150,11 +147,6 @@ fn write_json(s: &State, game: Game, now: DateTime<Local>, ended_by: Option<&str
 mod tests {
     use super::*;
 
-    fn cfg(dir: &std::path::Path) -> Config {
-        let mut c = Config::default();
-        c.output_dir = dir.to_path_buf();
-        c
-    }
     fn ev(g: Game, k: Kind, at: Instant) -> TriggerEvent {
         TriggerEvent::now(g, k).at(at)
     }
@@ -163,43 +155,42 @@ mod tests {
     fn splits_matches_by_start_end_and_gap() {
         let tmp = std::env::temp_dir().join(format!("cr-match-{}", std::process::id()));
         let _ = fs::remove_dir_all(&tmp);
-        let c = cfg(&tmp);
+        let day = tmp.join("CS2-dia");
         let (mut m, t0, w) = (Matches::default(), Instant::now(), Local::now());
 
-        let a = m.handle(&c, &ev(Game::Lol, Kind::MatchStart, t0), w).unwrap();
-        let k = m.handle(&c, &ev(Game::Lol, Kind::Kill, t0 + Duration::from_secs(90)), w).unwrap();
+        let a = m.handle(true, &day, &ev(Game::Lol, Kind::MatchStart, t0), w).unwrap();
+        let k = m.handle(true, &day, &ev(Game::Lol, Kind::Kill, t0 + Duration::from_secs(90)), w).unwrap();
         assert_eq!(a.id, k.id, "mesma partida");
         assert!((k.t - 90.0).abs() < 0.01);
         assert!(a.id.starts_with("partida-01_"));
         m.clip_saved(Game::Lol, w, ClipInfo { file: "a.mp4".into(), start_t: 79.0, secs: 14.0, kinds: vec!["kill".into()] });
 
-        assert!(m.handle(&c, &ev(Game::Lol, Kind::MatchEnd, t0 + Duration::from_secs(120)), w).is_none());
+        assert!(m.handle(true, &day, &ev(Game::Lol, Kind::MatchEnd, t0 + Duration::from_secs(120)), w).is_none());
         let j: serde_json::Value = serde_json::from_str(&fs::read_to_string(a.dir.join("match.json")).unwrap()).unwrap();
         assert_eq!((j["ended_by"].as_str(), j["clips"].as_u64()), (Some("end_event"), Some(1)));
         assert_eq!(j["clip_files"][0]["file"], "a.mp4");
         assert_eq!(j["events_by_kind"]["kill"], 1);
 
         // sem MatchStart: abre inferida, e é outra partida
-        let b = m.handle(&c, &ev(Game::Lol, Kind::Kill, t0 + Duration::from_secs(200)), w).unwrap();
+        let b = m.handle(true, &day, &ev(Game::Lol, Kind::Kill, t0 + Duration::from_secs(200)), w).unwrap();
         assert!(b.id.starts_with("partida-02_"));
         // longo silêncio fecha por "gap" e abre a 03
-        let d = m.handle(&c, &ev(Game::Lol, Kind::Kill, t0 + Duration::from_secs(200) + GAP + Duration::from_secs(5)), w).unwrap();
+        let d = m.handle(true, &day, &ev(Game::Lol, Kind::Kill, t0 + Duration::from_secs(200) + GAP + Duration::from_secs(5)), w).unwrap();
         assert!(d.id.starts_with("partida-03_"));
         let jb: serde_json::Value = serde_json::from_str(&fs::read_to_string(b.dir.join("match.json")).unwrap()).unwrap();
         assert_eq!(jb["ended_by"], "gap");
         // jogos independentes
-        let o = m.handle(&c, &ev(Game::Cs2, Kind::Kill, t0), w).unwrap();
-        assert!(o.dir.starts_with(tmp.join("CS2")) || o.dir != d.dir);
+        let other = tmp.join("outro-jogo");
+        let o = m.handle(true, &other, &ev(Game::Cs2, Kind::Kill, t0), w).unwrap();
+        assert!(o.dir.starts_with(&other) && o.dir != d.dir);
         let _ = fs::remove_dir_all(&tmp);
     }
 
     #[test]
     fn off_or_desktop_gives_no_match() {
-        let tmp = std::env::temp_dir().join("cr-match-off");
-        let mut c = cfg(&tmp);
+        let day = std::env::temp_dir().join("cr-match-off");
         let (mut m, t0, w) = (Matches::default(), Instant::now(), Local::now());
-        assert!(m.handle(&c, &ev(Game::Manual, Kind::Manual, t0), w).is_none());
-        c.separate_matches = false;
-        assert!(m.handle(&c, &ev(Game::Lol, Kind::Kill, t0), w).is_none());
+        assert!(m.handle(true, &day, &ev(Game::Manual, Kind::Manual, t0), w).is_none());
+        assert!(m.handle(false, &day, &ev(Game::Lol, Kind::Kill, t0), w).is_none());
     }
 }

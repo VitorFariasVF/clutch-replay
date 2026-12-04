@@ -6,7 +6,9 @@ mod triggers;
 mod ui;
 
 use base::{config, events};
-use capture::{detect, gpu};
+use capture::detect;
+#[cfg(windows)]
+use capture::gpu;
 use clips::{ring, saver};
 #[cfg(windows)]
 use audio::win as win_audio;
@@ -24,15 +26,15 @@ fn main() -> anyhow::Result<()> {
     let cfg0 = Config::load(&path)?;
     if args.get(1).map(String::as_str) == Some("--install-cs2-cfg") {
         // Opcional: pasta do Steam como 2º argumento.
-        let roots = args.get(2).map(|p| vec![std::path::PathBuf::from(p)]).unwrap_or_else(triggers::cs2::default_steam_roots);
-        match triggers::cs2::install_cfg(&roots, cfg0.cs2_port) {
+        let roots = args.get(2).map(|p| vec![std::path::PathBuf::from(p)]).unwrap_or_else(cep::cs2::default_steam_roots);
+        match cep::cs2::install_cfg(&roots, cfg0.cs2_port) {
             Ok(p) => println!("Integração do CS2 gravada em {}. Reinicie o CS2.", p.display()),
             Err(e) => eprintln!("{e}"),
         }
         return Ok(());
     }
     if args.get(1).map(String::as_str) == Some("--print-cs2-cfg") {
-        print!("{}", triggers::cs2::GSI_CFG.replace("{PORT}", &cfg0.cs2_port.to_string()));
+        print!("{}", cep::cs2::GSI_CFG.replace("{PORT}", &cfg0.cs2_port.to_string()));
         return Ok(());
     }
     if let Some(e) = cfg0.validate().first() {

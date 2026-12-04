@@ -14,7 +14,7 @@ Visão geral do código (Rust, Windows). Para escrever uma fonte de eventos nova
  │ triggers/voice  frase fixa    │              clips/ring (RAM)
  └───────────────┬───────────────┘                     │
                  ▼  TriggerEvent                       │
-          clips/saver ── clips/matches (partidas)      │
+          clips/saver ── cep::matches (partidas)       │
                  │ janela [evento−antes, +depois] ◄────┘
                  ▼
           clips/mux → <pasta da partida>/<hora>_<tipo>.mp4 + .json
@@ -27,9 +27,10 @@ thread que decide o que vira clip e onde o arquivo é gravado.
 
 | Pasta | O que tem |
 |---|---|
-| `src/base/` | `events` (o modelo do CEP), `config` (configuração, presets, filtros por jogo), `clock` |
-| `src/triggers/` | fontes de eventos: `lol`, `cs2`, `pubg`, `hotkey`, `voice` |
-| `src/clips/` | `saver` (funde eventos, janelas), `matches` (partidas), `ring` (buffer em RAM), `mux` (MP4) |
+| `crates/cep/` | **crate `clutch-cep`**: modelo de evento, trackers de LoL e CS2, partidas, formato dos arquivos. Sem rede, sem vídeo, sem Windows |
+| `src/base/` | `events` (reexporta a `cep`), `config` (configuração, presets, filtros por jogo), `clock` |
+| `src/triggers/` | fontes de eventos com I/O: `lol` e `cs2` (rede, usam os trackers da `cep`), `pubg` (tela), `hotkey`, `voice` |
+| `src/clips/` | `saver` (funde eventos, janelas, usa `cep::matches`), `ring` (buffer em RAM), `mux` (MP4) |
 | `src/capture/` | `win` (captura + encoder), `gpu` (detecção AMD/NVIDIA/Intel), `detect` (qual jogo está aberto) |
 | `src/audio/` | `win` (WASAPI), `mixer` (mistura com volume por fonte), `mod` (lista de dispositivos) |
 | `src/ui/` | tela de configuração local (`mod.rs` = servidor, `ui.html` = página) |
@@ -56,5 +57,5 @@ Servidor HTTP em `127.0.0.1` (porta `ui_port`), com checagem de `Host`/`Origin` 
 
 ## Testes
 
-`cargo test` (Linux ou Windows). Cobrem os trackers (LoL, CS2), partidas, o saver, o buffer,
+`cargo test --workspace` (Linux ou Windows). Cobrem os trackers (LoL, CS2), partidas, o saver, o buffer,
 o PUBG por tela, a configuração. Não cobrem captura, encoder, áudio nem teclado: isso exige Windows com jogo.

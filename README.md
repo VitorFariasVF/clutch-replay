@@ -9,6 +9,7 @@ e salva os últimos segundos quando algo acontece, como o Outplayed, sem o Overw
 
 - [Arquitetura](docs/ARQUITETURA.md): fluxo, pastas, princípios.
 - [CEP](docs/CEP.md): o provedor de eventos, formatos dos arquivos, como escrever uma fonte nova.
+- [Crate `clutch-cep`](crates/cep/README.md): o CEP como biblioteca Rust para outros projetos.
 
 ## Como funciona
 

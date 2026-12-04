@@ -1,0 +1,17 @@
+[package]
+name = "clutch-cep"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "CEP (Clutch Event Provider): eventos padronizados de jogos (LoL, CS2, PUBG), partidas e linha do tempo. Sem captura de vídeo."
+repository = "https://github.com/VitorFariasVF/clutch-replay"
+readme = "README.md"
+keywords = ["games", "events", "clips", "lol", "cs2"]
+categories = ["games"]
+
+[lib]
+name = "cep"
+
+[dependencies]
+serde_json = "1"
+chrono = { version = "0.4.45", default-features = false, features = ["clock"] }

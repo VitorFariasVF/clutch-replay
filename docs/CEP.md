@@ -4,8 +4,9 @@ O CEP é a camada que transforma o que cada jogo expõe (API local, tela, teclad
 **eventos padronizados** e organiza esses eventos em **partidas**. Ele é independente de
 vídeo: quem consome só precisa do evento e do instante em que aconteceu.
 
-> Estado atual: o CEP vive dentro do app (`src/base/events.rs`, `src/triggers/*`,
-> `src/clips/matches.rs`). Ainda **não** é uma biblioteca separada publicada. Veja "Uso em outros projetos".
+> O CEP é a crate `clutch-cep` (pasta `crates/cep`, `use cep::...`), usada pelo app e utilizável
+> por outros projetos Rust. Ela só interpreta JSON e organiza partidas; as fontes que fazem rede
+> ou leem a tela ficam no app (`src/triggers/`). Ainda não está publicada no crates.io.
 
 ## Modelo de evento
 
@@ -35,7 +36,7 @@ Quais tipos cada jogo oferece: `available_triggers()` em `src/base/config.rs`.
 
 ## Partidas
 
-Cada jogo tem no máximo uma partida aberta. O módulo `clips/matches.rs`:
+Cada jogo tem no máximo uma partida aberta. O módulo `cep::matches` (`Matches::handle`):
 
 - `MatchStart`: fecha a anterior (`ended_by: "new_match"`) e abre uma nova.
 - `MatchEnd`: fecha (`"end_event"`).
@@ -88,14 +89,14 @@ Os formatos ainda não têm campo de versão; mudanças futuras serão avisadas 
 
 Uma fonte é uma função que roda numa thread e envia `TriggerEvent` por um `Sender`.
 
-1. Crie `src/triggers/<jogo>.rs`. Separe o **tracker** (puro: recebe dados, devolve eventos,
-   testável sem rede) do **`run`** (I/O: HTTP, tela).
+1. Separe o **tracker** (puro: recebe dados, devolve eventos, testável sem rede) do **`run`** (I/O).
+   O tracker vai em `crates/cep/src/<jogo>.rs` (como `lol.rs` e `cs2.rs`); o `run` em `src/triggers/<jogo>.rs`.
 2. No `run`: se o jogo tem início identificável, chame `set_info(...)` e envie `MatchStart`.
    Envie `MatchEnd` quando acabar. Use `.at(instante)` se o jogo informa quando o evento ocorreu
    (o clip fica centrado no momento certo) e `.clock()` / `.round()` quando houver.
-3. Registre o jogo: `Game` em `base/events.rs`, `available_triggers()` e `TriggerSet` em
+3. Registre o jogo: `Game` em `crates/cep/src/event.rs`, `available_triggers()` e `TriggerSet` em
    `base/config.rs`, o processo em `capture/detect.rs`, e a thread em `main.rs`.
-4. Teste o tracker com JSON de exemplo (veja os testes em `triggers/lol.rs` e `triggers/cs2.rs`).
+4. Teste o tracker com JSON de exemplo (veja os testes em `crates/cep/src/lol.rs` e `cs2.rs`).
 
 Regras de ouro: nunca injete no jogo nem leia memória; ignore dados que não são do jogador local
 (espectando); evite emitir o mesmo evento duas vezes; um evento que chega depois do `MatchEnd`
@@ -113,9 +114,19 @@ CS2: kills no aquecimento são ignoradas. LoL: `EventTime` da API corrige o inst
 
 ## Uso em outros projetos
 
-Hoje, para reaproveitar: copie `src/base/events.rs`, `src/clips/matches.rs` (depende de
-`Config` só para o caminho da pasta) e os trackers puros `LolTracker` / `Cs2Tracker`
-(`feed(&json) -> eventos`), que não dependem de captura de vídeo.
+```toml
+[dependencies]
+clutch-cep = { git = "https://github.com/VitorFariasVF/clutch-replay", package = "clutch-cep" }
+```
 
-Plano: extrair uma crate `cep` (modelo de evento, trackers, partidas, esquema dos arquivos) num
-workspace, para outros projetos Rust a usarem por `cargo add`. Isso **ainda não foi feito**.
+```rust
+use cep::{lol::LolTracker, matches::Matches, Game, Kind, TriggerEvent};
+```
+
+1. Crie um `LolTracker::new("SeuNome#TAG")` ou `Cs2Tracker::default()`.
+2. A cada resposta da API (`/eventlist` no LoL, POST do GSI no CS2), chame `feed_timed(&json)` / `feed(&json)`.
+3. Para cada evento, monte um `TriggerEvent` e passe por `Matches::handle(...)` para saber a partida.
+4. Grave onde quiser; `cep::files` tem o formato da timeline e dos metadados.
+
+Exemplo executável: `cargo run -p clutch-cep --example lol_partida`.
+A crate não imprime nada, não faz rede e não depende de Windows.

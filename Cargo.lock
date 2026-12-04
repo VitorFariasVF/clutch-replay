@@ -292,11 +292,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "clutch-cep"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "serde_json",
+]
+
+[[package]]
 name = "clutch-replay"
 version = "0.2.0"
 dependencies = [
  "anyhow",
  "chrono",
+ "clutch-cep",
  "mp4",
  "rustpotter",
  "serde",
