@@ -5,6 +5,11 @@ e salva os últimos segundos quando algo acontece, como o Outplayed, sem o Overw
 
 > Versão 0.2.0 (pré-lançamento): ainda não foi testado em Windows real.
 
+## Documentação
+
+- [Arquitetura](docs/ARQUITETURA.md): fluxo, pastas, princípios.
+- [CEP](docs/CEP.md): o provedor de eventos, formatos dos arquivos, como escrever uma fonte nova.
+
 ## Como funciona
 
 - Detecta o jogo pelo processo (`cs2.exe`, `League of Legends.exe`, `TslGame.exe`).

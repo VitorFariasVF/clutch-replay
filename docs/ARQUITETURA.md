@@ -1,0 +1,60 @@
+# Arquitetura do Clutch Replay
+
+Visão geral do código (Rust, Windows). Para escrever uma fonte de eventos nova, veja [CEP.md](CEP.md).
+
+## Fluxo
+
+```
+ fontes de eventos (uma thread cada)          vídeo / áudio
+ ┌───────────────────────────────┐        ┌──────────────────────────┐
+ │ triggers/lol    Live Client   │        │ capture/win  captura+H.264│
+ │ triggers/cs2    GSI (HTTP)    │        │ audio/win    WASAPI → AAC │
+ │ triggers/pubg   tela (NCC)    │        └────────────┬─────────────┘
+ │ triggers/hotkey tecla manual  │                     ▼
+ │ triggers/voice  frase fixa    │              clips/ring (RAM)
+ └───────────────┬───────────────┘                     │
+                 ▼  TriggerEvent                       │
+          clips/saver ── clips/matches (partidas)      │
+                 │ janela [evento−antes, +depois] ◄────┘
+                 ▼
+          clips/mux → <pasta da partida>/<hora>_<tipo>.mp4 + .json
+```
+
+Os eventos viajam por um `mpsc::channel<TriggerEvent>` até o `saver`, que é a única
+thread que decide o que vira clip e onde o arquivo é gravado.
+
+## Pastas
+
+| Pasta | O que tem |
+|---|---|
+| `src/base/` | `events` (o modelo do CEP), `config` (configuração, presets, filtros por jogo), `clock` |
+| `src/triggers/` | fontes de eventos: `lol`, `cs2`, `pubg`, `hotkey`, `voice` |
+| `src/clips/` | `saver` (funde eventos, janelas), `matches` (partidas), `ring` (buffer em RAM), `mux` (MP4) |
+| `src/capture/` | `win` (captura + encoder), `gpu` (detecção AMD/NVIDIA/Intel), `detect` (qual jogo está aberto) |
+| `src/audio/` | `win` (WASAPI), `mixer` (mistura com volume por fonte), `mod` (lista de dispositivos) |
+| `src/ui/` | tela de configuração local (`mod.rs` = servidor, `ui.html` = página) |
+| `docs/` | esta documentação |
+
+Código que só existe no Windows fica sob `#[cfg(windows)]` (`capture/win`, `audio/win`).
+Em Linux o projeto compila e roda os testes; capturar e codificar não.
+
+## Princípios
+
+1. **Sem injeção.** Nada de hook em DirectX, nem leitura de memória do jogo. Só API
+   oficial do jogo (LoL, CS2), tela e teclado. É isso que mantém o app seguro com anticheat.
+2. **Leve.** Vídeo já sai codificado pelo hardware e fica comprimido na RAM; o clip é
+   cortado sem recodificar. Eventos custam bytes.
+3. **Uma thread por fonte.** Uma fonte que cai não derruba as outras.
+4. **Configuração só pelo arquivo/tela.** `%APPDATA%\clutch-replay\config.toml`, tela em `127.0.0.1:7878`.
+
+## Tela de configuração (API local)
+
+Servidor HTTP em `127.0.0.1` (porta `ui_port`), com checagem de `Host`/`Origin` (403) e
+`Content-Type` (415). Rotas: `GET /api/state`, `POST /api/config`, `POST /api/preset/<nome>`,
+`POST /api/gpu/refresh`, `POST /api/voice/{record,train,clear}`, `POST /api/cs2/install`,
+`POST /api/pubg/template`, `POST /api/pubg/template/delete`, `GET /pubg/shot/<n>.bmp`.
+
+## Testes
+
+`cargo test` (Linux ou Windows). Cobrem os trackers (LoL, CS2), partidas, o saver, o buffer,
+o PUBG por tela, a configuração. Não cobrem captura, encoder, áudio nem teclado: isso exige Windows com jogo.
