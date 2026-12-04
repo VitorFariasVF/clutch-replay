@@ -45,6 +45,7 @@ impl Engine {
         let (samples, trained) = voice::status(&voice::voice_dir());
         json!({
             "config": cfg,
+            "game": self.current_game().map(crate::overlay::game_label),
             "presets": presets(),
             "gpu": report,
             "trigger_available": {
@@ -90,8 +91,8 @@ impl Engine {
         audio::list_capture_devices()
     }
 
-    /// Valida, salva e aplica a configuração (buffer, dados crus e o resto valem na hora; GPU, fps e
-    /// bitrate valem na próxima abertura do jogo). Se algo estiver errado, nada muda e voltam os motivos.
+    /// Valida, salva e aplica a configuração (buffer, dados crus e o resto valem na hora; vídeo e áudio
+    /// reabrem sozinhos). Se algo estiver errado, nada muda e voltam os motivos.
     pub fn set_config(&self, new: Config) -> Result<(), Vec<String>> {
         let errs = new.validate();
         if !errs.is_empty() {

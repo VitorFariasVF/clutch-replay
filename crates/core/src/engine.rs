@@ -22,6 +22,8 @@ pub enum Notice {
     ClipSaved { game: Game, path: PathBuf, kinds: Vec<Kind> },
     /// Começou uma partida (o jogo avisou, ou a primeira ação foi vista, como no PUBG).
     MatchStarted { game: Game },
+    /// Um clip pedido por você (tecla ou voz) foi aceito e está sendo gravado.
+    ClipSaving { game: Game },
     /// A partida acabou. `clips` são os nomes dos arquivos gravados nela, na ordem.
     MatchEnded { game: Game, clips: Vec<String> },
     /// O jogo detectado mudou (`None` = nenhum jogo aberto).
@@ -262,8 +264,16 @@ fn start_recorder(cfg: &SharedCfg, ring: ring::SharedRing, stop: Arc<AtomicBool>
                 continue;
             };
             let vendor = report.adapters.iter().find(|v| v.adapter.index == idx).map(|v| v.adapter.vendor).unwrap_or(gpu::Vendor::Other);
-            let s = win::Settings { fps: c.fps, bitrate_bps: c.bitrate_kbps * 1000, adapter: Some(idx), vendor_kw: vendor.keyword(), pid };
-            if let Err(e) = win::run(s, ring.clone(), &stop, sink.clone()) {
+            let s = win::Settings { fps: c.fps, bitrate_bps: c.bitrate_kbps * 1000, resolution: c.resolution, encoder: c.encoder.clone(), adapter: Some(idx), vendor_kw: vendor.keyword(), pid };
+            let video = |c: &Config| (c.fps, c.bitrate_kbps, c.resolution, c.gpu.clone(), c.encoder.clone());
+            let used = video(&c);
+            let changed = || video(&cfg.read().unwrap()) != used;
+            let result = win::run(s, ring.clone(), &stop, sink.clone(), &changed);
+            if changed() {
+                crate::clog!("[rec] vídeo reconfigurado; reabrindo a captura");
+                ring.lock().unwrap().clear_video();
+            }
+            if let Err(e) = result {
                 crate::clog!("[rec] erro na captura: {e}; tentando de novo em 5 s");
                 triggers::lol::nap(&stop, Duration::from_secs(5));
             }

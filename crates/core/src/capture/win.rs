@@ -16,10 +16,14 @@ use windows::{
     },
 };
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct Settings {
+    /// Encoder pedido pelo nome; vazio ou ausente = o do fabricante da GPU.
+    pub encoder: String,
     pub fps: u32,
     pub bitrate_bps: u32,
+    /// Altura de saída (0 = a do jogo).
+    pub resolution: u32,
     pub adapter: Option<usize>,
     pub vendor_kw: &'static str,
     /// Processo do jogo: a gravação recorta a área da janela dele (sem o desktop em volta).
@@ -40,7 +44,7 @@ fn pack(w: u32, h: u32) -> u64 { ((w as u64) << 32) | h as u64 }
 
 /// Roda para sempre (ou até erro): captura o monitor principal e empurra
 /// pacotes H.264 em `ring`. `stop` encerra o laço.
-pub fn run(s: Settings, ring: SharedRing, stop: &std::sync::atomic::AtomicBool, sink: crate::triggers::pubg::SmallSink) -> Result<()> {
+pub fn run(s: Settings, ring: SharedRing, stop: &std::sync::atomic::AtomicBool, sink: crate::triggers::pubg::SmallSink, changed: &dyn Fn() -> bool) -> Result<()> {
     use std::sync::atomic::Ordering::Relaxed;
     unsafe {
         CoInitializeEx(None, COINIT_MULTITHREADED).ok()?;
@@ -83,6 +87,8 @@ pub fn run(s: Settings, ring: SharedRing, stop: &std::sync::atomic::AtomicBool, 
             Some([l, t, r, b]) => (((r - l) as u32) & !1, ((b - t) as u32) & !1),
             None => ((size.Width as u32) & !1, (size.Height as u32) & !1), // NV12 exige par
         };
+        let (ow, oh) = crate::capture::output_size(w, h, s.resolution);
+        crate::clog!("[rec] saída do vídeo: {ow}x{oh}");
         crate::clog!("[rec] área gravada: {w}x{h} (monitor {}x{}, recorte {:?})", size.Width, size.Height, crop);
         let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(&winrt_dev, DirectXPixelFormat::B8G8R8A8UIntNormalized, 2, size)?;
         let session = pool.CreateCaptureSession(&item)?;
@@ -95,7 +101,7 @@ pub fn run(s: Settings, ring: SharedRing, stop: &std::sync::atomic::AtomicBool, 
         let desc = D3D11_VIDEO_PROCESSOR_CONTENT_DESC {
             InputFrameFormat: D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE,
             InputWidth: size.Width as u32, InputHeight: size.Height as u32,
-            OutputWidth: w, OutputHeight: h,
+            OutputWidth: ow, OutputHeight: oh,
             Usage: D3D11_VIDEO_USAGE_OPTIMAL_SPEED, ..Default::default()
         };
         let venum = vdev.CreateVideoProcessorEnumerator(&desc)?;
@@ -103,7 +109,7 @@ pub fn run(s: Settings, ring: SharedRing, stop: &std::sync::atomic::AtomicBool, 
         set_crop(&vctx, &vproc, crop);
         let mut nv12 = None;
         dev.CreateTexture2D(&D3D11_TEXTURE2D_DESC {
-            Width: w, Height: h, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_NV12,
+            Width: ow, Height: oh, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_NV12,
             SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
             Usage: D3D11_USAGE_DEFAULT, BindFlags: D3D11_BIND_RENDER_TARGET.0 as u32, ..Default::default()
         }, None, Some(&mut nv12))?;
@@ -118,9 +124,11 @@ pub fn run(s: Settings, ring: SharedRing, stop: &std::sync::atomic::AtomicBool, 
         // Usa o encoder do mesmo fabricante da GPU escolhida (importante em notebooks com 2 GPUs).
         let encoders = crate::capture::gpu::enum_encoders();
         let kw = s.vendor_kw;
-        let (_, act) = encoders.iter().find(|(n, _)| !kw.is_empty() && n.to_lowercase().contains(kw))
+        let (name, act) = encoders.iter().find(|(n, _)| *n == s.encoder)
+            .or_else(|| encoders.iter().find(|(n, _)| !kw.is_empty() && n.to_lowercase().contains(kw)))
             .or(encoders.first())
             .ok_or_else(|| anyhow!("nenhum encoder H.264 de hardware encontrado"))?;
+        crate::clog!("[rec] encoder: {name}");
         let mft: IMFTransform = act.ActivateObject()?;
 
         let attrs = mft.GetAttributes()?;
@@ -143,7 +151,7 @@ pub fn run(s: Settings, ring: SharedRing, stop: &std::sync::atomic::AtomicBool, 
         out_t.SetUINT32(&MF_MT_AVG_BITRATE, s.bitrate_bps)?;
         out_t.SetUINT32(&MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive.0 as u32)?;
         out_t.SetUINT32(&MF_MT_MPEG2_PROFILE, eAVEncH264VProfile_High.0 as u32)?;
-        out_t.SetUINT64(&MF_MT_FRAME_SIZE, pack(w, h))?;
+        out_t.SetUINT64(&MF_MT_FRAME_SIZE, pack(ow, oh))?;
         out_t.SetUINT64(&MF_MT_FRAME_RATE, pack(s.fps, 1))?;
         out_t.SetUINT64(&MF_MT_PIXEL_ASPECT_RATIO, pack(1, 1))?;
         mft.SetOutputType(0, &out_t, 0)?;
@@ -151,7 +159,7 @@ pub fn run(s: Settings, ring: SharedRing, stop: &std::sync::atomic::AtomicBool, 
         in_t.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video)?;
         in_t.SetGUID(&MF_MT_SUBTYPE, &MFVideoFormat_NV12)?;
         in_t.SetUINT32(&MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive.0 as u32)?;
-        in_t.SetUINT64(&MF_MT_FRAME_SIZE, pack(w, h))?;
+        in_t.SetUINT64(&MF_MT_FRAME_SIZE, pack(ow, oh))?;
         in_t.SetUINT64(&MF_MT_FRAME_RATE, pack(s.fps, 1))?;
         in_t.SetUINT64(&MF_MT_PIXEL_ASPECT_RATIO, pack(1, 1))?;
         mft.SetInputType(0, &in_t, 0)?;
@@ -192,6 +200,8 @@ pub fn run(s: Settings, ring: SharedRing, stop: &std::sync::atomic::AtomicBool, 
         // Medição para o log: quadros por segundo entregues ao encoder e tempo de espera por quadro.
         let (mut stat_t, mut stat_n, mut stat_wait) = (std::time::Instant::now(), 0u32, std::time::Duration::ZERO);
         crate::clog!("[rec] captura iniciada: {} fps pedidos, {} kbps", s.fps, s.bitrate_bps / 1000);
+        let mut next_due = 0i64;
+        let mut last_check = std::time::Instant::now();
         while !stop.load(Relaxed) {
             let ev = events.GetEvent(MF_EVENT_FLAG_NONE)?;
             match MF_EVENT_TYPE(ev.GetType()? as i32) {
@@ -200,7 +210,16 @@ pub fn run(s: Settings, ring: SharedRing, stop: &std::sync::atomic::AtomicBool, 
                     let wait_start = std::time::Instant::now();
                     let frame = loop {
                         if stop.load(Relaxed) { return Ok(()); }
-                        if let Ok(f) = pool.TryGetNextFrame() { break f; }
+                        // Vídeo mudou na configuração: sai para o chamador reabrir com os valores novos.
+                        if last_check.elapsed() >= std::time::Duration::from_secs(1) {
+                            last_check = std::time::Instant::now();
+                            if changed() { let _ = session.Close(); return Ok(()); }
+                        }
+                        if let Ok(f) = pool.TryGetNextFrame() {
+                            // A captura segue o monitor; descarta o que passa do FPS pedido.
+                            if crate::capture::take_frame(f.SystemRelativeTime()?.Duration, &mut next_due, s.fps) { break f; }
+                            continue;
+                        }
                         std::thread::sleep(std::time::Duration::from_millis(2));
                     };
                     stat_wait += wait_start.elapsed();

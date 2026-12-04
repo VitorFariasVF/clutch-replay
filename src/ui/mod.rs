@@ -9,6 +9,8 @@ const PAGE: &str = include_str!("ui.html");
 const LIBRARY: &str = include_str!("library.html");
 const THEME_CSS: &str = include_str!("theme.css");
 
+mod autostart;
+
 struct Ctx { engine: Arc<Engine> }
 
 pub fn run(engine: Arc<Engine>) {
@@ -131,6 +133,22 @@ fn handle(ctx: &Ctx, port: u16, mut req: Request) {
             let _ = req.respond(r);
             return;
         }
+        (Method::Get, "/api/autostart") => json_resp(200, json!({"on": autostart::enabled()})),
+        (Method::Post, "/api/autostart") => {
+            let on = serde_json::from_str::<serde_json::Value>(&body).ok().and_then(|v| v["on"].as_bool());
+            let err = match on {
+                Some(on) => autostart::set(on).err(),
+                None => Some("Pedido inválido.".into()),
+            };
+            json_resp(if err.is_none() { 200 } else { 400 }, json!({"on": autostart::enabled(), "error": err}))
+        }
+        (Method::Post, "/api/quit") => {
+            // Responde antes de parar: depois do shutdown o processo sai.
+            let _ = req.respond(json_resp(200, json!({"ok": true})));
+            ctx.engine.shutdown();
+            return;
+        }
+        (Method::Get, "/api/levels") => json_resp(200, json!(clutch_core::base::health::levels())),
         (Method::Get, "/api/state") => json_resp(200, state(ctx, vec![])),
         (Method::Post, "/api/cs2/install") => match ctx.engine.install_cs2_integration() {
             Ok(p) => json_resp(200, json!({"ok": true, "path": p.display().to_string()})),

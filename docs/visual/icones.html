@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Clutch Replay — Ícones</title>
+<style>
+body{margin:0;padding:20px;background:#07131f;color:#dff2fb;font:14px/1.5 "Segoe UI",sans-serif}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+figure{margin:0;padding:16px;background:#0d1c2b;border:1px solid #24405a;border-radius:12px;display:grid;gap:12px;justify-items:center}
+.sizes{display:flex;gap:12px;align-items:center}
+svg{border-radius:22%;background:#4fd6fb;color:#04121d}
+.alt svg{background:#b0232a;color:#fff}
+svg *{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+svg .f{fill:currentColor}
+figcaption{text-align:center}
+</style></head><body>
+<h1>Ícones com C e R</h1>
+<p>Cada um em tamanho grande, médio e de bandeja (16 px), em duas cores de tema.</p>
+<svg style="display:none">
+<symbol id="i1" viewBox="-3 -3 30 30"><path d="M9.6 7.8A5.6 5.6 0 1 0 9.6 16.2"/><path d="M10.4 4.6v3.8H6.6"/><path d="M14 5.5v13M15.5 12.5L21 18.5"/><path class="f" d="M14 5.5l8 3.8-8 3.8z"/></symbol>
+<symbol id="i2" viewBox="-3 -3 30 30"><path d="M17.5 4.8A9 9 0 1 0 17.5 19.2"/><path d="M18.4 1.6v4h-4"/><path d="M10 7.5v9M11.5 13l4 3.5"/><path class="f" d="M10 7.5l8 2.8-8 2.8z"/></symbol>
+<symbol id="i3" viewBox="-3 -3 30 30"><path class="f" d="M7 6.5L1.5 12 7 17.5zM12 6.5L6.5 12l5.500 5.500z"/><path d="M15 6v12M16.5 12.500L21 18"/><path class="f" d="M15 6l7.500 3.500-7.500 3.500z"/></symbol>
+<symbol id="i4" viewBox="-3 -3 30 30"><path d="M13 6.2A7 7 0 1 0 13 17.8"/><path d="M14 2.8v4h-4"/><path d="M11 8v13M13 15l6 6"/><path class="f" d="M11 8l10 4-10 4z"/></symbol>
+</svg>
+<main></main>
+<script>
+const nomes = {"i1":"1 — C de voltar ao lado do R de play","i2":"2 — R de play dentro do C","i3":"3 — Duplo voltar formando o C","i4":"4 — C e R entrelaçados"};
+for (const [id, nome] of Object.entries(nomes)) {
+  const s = n => `<svg width="${n}" height="${n}" role="img" aria-label="${nome} em ${n} px"><use href="#${id}"/></svg>`;
+  document.querySelector('main').insertAdjacentHTML('beforeend',
+    `<figure>${s(96)}<div class="sizes">${s(40)}${s(24)}${s(16)}</div><div class="sizes alt">${s(40)}${s(24)}${s(16)}</div><figcaption><strong>${nome}</strong></figcaption></figure>`);
+}
+</script>
+</body></html>
