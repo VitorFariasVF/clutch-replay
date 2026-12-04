@@ -221,6 +221,8 @@ pub struct Config {
     pub bitrate_kbps: u32,
     pub manual_enabled: bool,
     pub auto_enabled: bool,
+    /// Visual da tela de configuração (um dos de `THEMES`).
+    pub theme: String,
     /// Grava os dados crus do LoL e do CS2 em %APPDATA%\clutch-replay\raw (depuração).
     pub record_raw: bool,
     /// Uma subpasta por partida (clips + timeline + match.json).
@@ -250,6 +252,7 @@ impl Default for Config {
             max_clip_secs: 0, fps: 0, bitrate_kbps: 0,
             manual_enabled: true,
             auto_enabled: true,
+            theme: "carta-registro".into(),
             record_raw: false,
             separate_matches: true,
             hotkey_vk: 0x77,
@@ -284,6 +287,9 @@ pub struct Preset {
     pub manual_post_secs: u64,
     pub max_clip_secs: u64,
 }
+
+/// Temas da tela de configuração, na ordem do seletor.
+pub const THEMES: [&str; 10] = ["instrumentacao", "carta-registro", "avionica", "rack-audio", "cartao-perfurado", "suico", "brutalista", "carta-nautica", "lcd", "prancha"];
 
 pub fn presets() -> Vec<Preset> {
     vec![
@@ -332,6 +338,9 @@ impl Config {
             if !valid_folder_name(name) {
                 e.push(format!("Nome de pasta inválido para {label}: use um nome simples, sem / \\ : * ? \" < > | nem \"..\"."));
             }
+        }
+        if !THEMES.contains(&self.theme.as_str()) {
+            e.push("Tema desconhecido.".into());
         }
         let range = |v: u64, lo: u64, hi: u64, what: &str, e: &mut Vec<String>| {
             if !(lo..=hi).contains(&v) { e.push(format!("{what} deve estar entre {lo} e {hi}.")); }

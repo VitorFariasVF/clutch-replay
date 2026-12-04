@@ -74,6 +74,10 @@ Como cada jogo decide "é outra partida":
 - **PUBG:** não há aviso de início; a partida é inferida no primeiro evento. Termina na "vitória" calibrada ou depois de 45 min sem eventos.
 - Eventos fora de partida (ex.: clip manual na área de trabalho) vão para a pasta do dia.
 
+### Temas
+
+A tela de configuração tem 10 temas (seletor no topo; o padrão é "Carta de registro"): Instrumentação, Carta de registro, Aviônica, Rack de áudio, Cartão perfurado, Suíço, Brutalista, Carta náutica, LCD portátil e Prancha de engenharia. São só CSS dentro da própria página, sem imagens nem fontes externas. Comparação lado a lado: `docs/visual/opcoes.html`.
+
 ### Saúde das fontes e dados crus
 
 Na tela de configuração, "Fontes de eventos" mostra, por jogo, o que a fonte está fazendo, há quanto tempo chegou o último dado e o último evento. Com "Gravar os dados crus" ligado, o que o LoL e o CS2 mandam é salvo em `%APPDATA%\clutch-replay\raw\<fonte>-<data>.jsonl` (até 20 MB por arquivo): é com esses arquivos que dá para criar testes com partidas reais.
