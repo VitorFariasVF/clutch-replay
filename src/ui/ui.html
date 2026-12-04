@@ -1,12 +1,151 @@
 <!DOCTYPE html>
-<html lang="pt-BR"><head><meta charset="utf-8"><title>Clutch Replay — Configuração</title></head>
+<html lang="pt-BR" data-theme="carta-registro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Clutch Replay — Configuração</title>
+<style>
+:root{--bg:#ddd;--fg:#222;--panel:#eee;--line:#888;--acc:#06c;--muted:#666;--font:system-ui,sans-serif;--mono:ui-monospace,Consolas,monospace;--r:0;--inbg:#fff;--btn:var(--panel);--ob:#fff;--oc:#000}
+html{background:var(--bg);color:var(--fg);font:14px/1.5 var(--font)}
+body{max-width:940px;margin:0 auto;padding:22px 20px 60px;position:relative}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.top label{display:flex;align-items:center;gap:6px}
+h1{margin:0;font-size:22px}
+h2{margin:0 0 8px;font-size:15px}
+#msg{min-height:1.4em;margin:0 0 10px}
+section.blk{background:var(--panel);border:1px solid var(--line);padding:14px 16px;margin-bottom:18px;border-radius:var(--r)}
+p{margin:6px 0}
+small{color:var(--muted)}
+table{border-collapse:collapse}
+th,td{padding:4px 8px;text-align:left;font-weight:normal;vertical-align:middle}
+#trig{display:block;overflow-x:auto;max-width:100%}
+input,select,button{font:inherit;color:inherit}
+input:not([type=checkbox]):not([type=range]),select{background:var(--inbg);border:1px solid var(--line);padding:3px 6px;border-radius:var(--r)}
+input[type=checkbox],input[type=range]{accent-color:var(--acc)}
+select option{background:var(--ob);color:var(--oc)}
+button{background:var(--btn);border:1px solid var(--line);padding:5px 14px;cursor:pointer;border-radius:var(--r)}
+button:hover{filter:brightness(1.08)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#p_canvas{max-width:100%;height:auto}
+footer#ver{margin-top:8px;font-size:12px;color:var(--muted)}
+.savebar{position:sticky;bottom:0;padding:10px 0;margin:0}
+@media (prefers-reduced-motion:no-preference){button{transition:filter .12s}}
+
+/* 1 Instrumentação */
+html[data-theme=instrumentacao]{--bg:#80877a;--fg:#262a20;--panel:#a9b09b;--line:#4d5343;--acc:#b97d00;--muted:#454b3b;--font:"Arial Narrow","Helvetica Neue",Arial,sans-serif;--mono:"Lucida Console","Courier New",monospace;--r:3px;--btn:linear-gradient(#c3c9b6,#9aa18b);--inbg:#1a1307;--ob:#1a1307;--oc:#ffb000}
+[data-theme=instrumentacao] h1{letter-spacing:.06em;text-shadow:0 1px 0 rgba(255,255,255,.45)}
+[data-theme=instrumentacao] section.blk{position:relative;padding-top:22px;box-shadow:inset 0 1px 0 #cfd5c3,0 2px 0 #6c7360;margin-bottom:26px}
+[data-theme=instrumentacao] h2{position:absolute;top:-11px;left:12px;background:var(--panel);padding:0 6px;letter-spacing:.08em;text-shadow:0 1px 0 rgba(255,255,255,.4)}
+[data-theme=instrumentacao] input:not([type=checkbox]):not([type=range]),[data-theme=instrumentacao] select{color:#ffb000;font-family:var(--mono);text-shadow:0 0 4px rgba(255,176,0,.5)}
+[data-theme=instrumentacao] #sources,[data-theme=instrumentacao] #trig{background:#1a1307;color:#ffb000;font:12px var(--mono);text-shadow:0 0 5px rgba(255,176,0,.55)}
+[data-theme=instrumentacao] #sources th,[data-theme=instrumentacao] #trig th{color:#c98a00;border-bottom:1px solid #6a4a00}
+[data-theme=instrumentacao] button{box-shadow:0 2px 0 #5c6350;font-weight:700;letter-spacing:.04em}
+[data-theme=instrumentacao] .savebar{background:linear-gradient(transparent,#80877a 40%)}
+
+/* 2 Carta de registro */
+html[data-theme=carta-registro]{--bg:#f3f6f1;--fg:#0f2a3a;--panel:rgba(243,246,241,.9);--line:#0f2a3a;--acc:#c0262d;--muted:#2d5a66;--font:"Courier New",Courier,monospace;--mono:"Courier New",monospace;--inbg:#fff;background-image:linear-gradient(#a9cfc9 1px,transparent 1px),linear-gradient(90deg,#a9cfc9 1px,transparent 1px),linear-gradient(#d3e7e3 1px,transparent 1px),linear-gradient(90deg,#d3e7e3 1px,transparent 1px);background-size:50px 50px,50px 50px,10px 10px,10px 10px}
+[data-theme=carta-registro] section.blk{border:0;border-left:3px solid #0f2a3a}
+[data-theme=carta-registro] h2{text-decoration:underline;text-decoration-color:#c0262d;text-underline-offset:4px}
+[data-theme=carta-registro] th{border-bottom:1px dashed #0f2a3a}
+[data-theme=carta-registro] button{background:transparent;border:2px solid #c0262d;color:#c0262d;font-weight:700}
+[data-theme=carta-registro] .top{border-bottom:14px solid transparent;border-image:linear-gradient(135deg,transparent 45%,#c0262d 46% 54%,transparent 55%) 0 0 14 0/0 0 14px 0 round;padding-bottom:6px}
+
+/* 3 Aviônica */
+html[data-theme=avionica]{--bg:#06111d;--fg:#dff2fb;--panel:#0a1826;--line:#1f3a52;--acc:#29d3ff;--muted:#7fa6bd;--font:"Bahnschrift","DIN Alternate","Arial Narrow","Segoe UI",sans-serif;--r:2px;--inbg:#0d1d2c;--btn:#0d1d2c;--ob:#0d1d2c;--oc:#29d3ff}
+[data-theme=avionica] h1{color:#29d3ff;font-weight:500;letter-spacing:.04em}
+[data-theme=avionica] section.blk{border:1px solid #3b4d60;outline:1px solid #1a2531;outline-offset:3px}
+[data-theme=avionica] h2{display:inline-block;font-weight:500;color:#fff;border-bottom:1px solid #29d3ff;padding-bottom:2px}
+[data-theme=avionica] input:not([type=checkbox]):not([type=range]),[data-theme=avionica] select{color:#29d3ff;border-color:#3b4d60}
+[data-theme=avionica] th{color:#7fa6bd;border-bottom:1px solid #1f3a52;font-size:12px}
+[data-theme=avionica] td{border-bottom:1px solid #12293c}
+[data-theme=avionica] button{border-color:#29d3ff;color:#29d3ff}
+[data-theme=avionica] .savebar{background:linear-gradient(transparent,#06111d 40%)}
+
+/* 4 Rack de áudio */
+html[data-theme=rack-audio]{--bg:#2a2a2a;--fg:#141414;--panel:transparent;--line:#141414;--acc:#e11d2e;--muted:#4a4a46;--font:"Helvetica Neue",Helvetica,Arial,sans-serif;--r:2px;--inbg:#f3f3ef;--btn:linear-gradient(#f2f2ef,#b9b9b4)}
+[data-theme=rack-audio] body{background:repeating-linear-gradient(90deg,rgba(255,255,255,.18) 0 1px,transparent 1px 3px),linear-gradient(#dcdcd8,#bfbfba);border-left:26px solid #1a1a1a;border-right:26px solid #1a1a1a;min-height:100vh}
+[data-theme=rack-audio] h1{font-weight:800;letter-spacing:-.01em}
+[data-theme=rack-audio] section.blk{border:0;border-bottom:2px solid #141414;padding-left:0;padding-right:0}
+[data-theme=rack-audio] h2{font-weight:800}
+[data-theme=rack-audio] td{border-top:1px solid rgba(0,0,0,.25)}
+[data-theme=rack-audio] button{box-shadow:0 2px 0 #6e6e69}
+[data-theme=rack-audio] #savebtn{background:#e11d2e;color:#fff;border:2px solid #141414;font-weight:800;box-shadow:0 3px 0 #7d0f19}
+[data-theme=rack-audio] .savebar{background:linear-gradient(transparent,#bfbfba 40%)}
+
+/* 5 Cartão perfurado */
+html[data-theme=cartao-perfurado]{--bg:#cdb683;--fg:#1d3a8a;--panel:transparent;--line:#1d3a8a;--acc:#1d3a8a;--muted:#6b5a30;--font:"Courier New",Courier,monospace;--mono:"Courier New",monospace;--inbg:#f2e1b8}
+[data-theme=cartao-perfurado] body{background:#e9d2a0;margin-top:20px;padding-top:42px;clip-path:polygon(0 0,calc(100% - 34px) 0,100% 34px,100% 100%,0 100%);border:1px solid #b79a5d}
+[data-theme=cartao-perfurado] body::before{content:"";position:absolute;left:14px;right:46px;top:14px;height:10px;background:repeating-linear-gradient(90deg,#5c4a22 0 6px,transparent 6px 14px)}
+[data-theme=cartao-perfurado] h1{letter-spacing:.05em}
+[data-theme=cartao-perfurado] section.blk{border:0;padding-left:0;padding-right:0}
+[data-theme=cartao-perfurado] h2{display:inline-block;background:#1d3a8a;color:#e9d2a0;padding:0 8px}
+[data-theme=cartao-perfurado] td,[data-theme=cartao-perfurado] th{border-left:1px dotted #1d3a8a;border-bottom:1px dotted #1d3a8a}
+[data-theme=cartao-perfurado] button{background:transparent;border:2px solid #1d3a8a;font-weight:700;letter-spacing:.06em}
+[data-theme=cartao-perfurado] .savebar{background:linear-gradient(transparent,#e9d2a0 40%)}
+
+/* 6 Suíço */
+html[data-theme=suico]{--bg:#fff;--fg:#111;--panel:transparent;--line:#111;--acc:#e4002b;--muted:#777;--font:"Helvetica Neue",Helvetica,Arial,sans-serif;--inbg:#f4f4f4;--btn:#111}
+[data-theme=suico] h1{font-size:34px;line-height:1;letter-spacing:-.03em;font-weight:700;border-top:6px solid #111;padding-top:10px;width:100%}
+[data-theme=suico] section.blk{border:0;border-top:2px solid #111;padding:10px 0 0}
+[data-theme=suico] h2{font-size:14px;font-weight:700}
+[data-theme=suico] th{font-weight:700;font-size:12px;color:#777}
+[data-theme=suico] td{border-top:1px solid #ddd}
+[data-theme=suico] input:not([type=checkbox]):not([type=range]),[data-theme=suico] select{border:0;border-bottom:2px solid #111}
+[data-theme=suico] button{background:#111;color:#fff;border:0;font-weight:700}
+[data-theme=suico] #msg{color:#e4002b;font-weight:700}
+
+/* 7 Brutalista */
+html[data-theme=brutalista]{--bg:#ffe600;--fg:#000;--panel:#fff;--line:#000;--acc:#e0001a;--muted:#222;--font:"Helvetica Neue",Arial,sans-serif;--inbg:#fff;--btn:#000}
+[data-theme=brutalista] h1{display:inline-block;background:#000;color:#ffe600;padding:2px 10px;font:900 24px "Arial Black",Arial,sans-serif}
+[data-theme=brutalista] section.blk{border:3px solid #000;box-shadow:6px 6px 0 #000;margin-bottom:26px}
+[data-theme=brutalista] h2{display:inline-block;border-bottom:5px solid #ff6fc8;font:900 15px "Arial Black",Arial,sans-serif}
+[data-theme=brutalista] td,[data-theme=brutalista] th{border:2px solid #000}
+[data-theme=brutalista] th{background:#000;color:#ffe600}
+[data-theme=brutalista] input:not([type=checkbox]):not([type=range]),[data-theme=brutalista] select{border:3px solid #000}
+[data-theme=brutalista] button{background:#000;color:#ffe600;border:3px solid #000;font-weight:900;box-shadow:4px 4px 0 #ff6fc8}
+[data-theme=brutalista] .savebar{background:linear-gradient(transparent,#ffe600 40%)}
+
+/* 8 Carta náutica */
+html[data-theme=carta-nautica]{--bg:#dce9ec;--fg:#15304f;--panel:transparent;--line:#15304f;--acc:#c43b3b;--muted:#4d6d85;--font:Palatino,"Palatino Linotype",Georgia,serif;--mono:Palatino,Georgia,serif;--inbg:transparent;background-image:repeating-radial-gradient(circle at 100% 0,transparent 0 26px,rgba(88,140,160,.22) 26px 27px)}
+[data-theme=carta-nautica] h1,[data-theme=carta-nautica] h2{font-style:italic}
+[data-theme=carta-nautica] section.blk{border:0;border-top:2px dashed #c43b3b;padding-left:0;padding-right:0}
+[data-theme=carta-nautica] th{font-style:italic;border-bottom:1px solid #15304f}
+[data-theme=carta-nautica] td{border-bottom:1px solid rgba(21,48,79,.25)}
+[data-theme=carta-nautica] input:not([type=checkbox]):not([type=range]),[data-theme=carta-nautica] select{border:0;border-bottom:1px solid #15304f}
+[data-theme=carta-nautica] button{background:transparent;border:1.5px solid #c43b3b;color:#c43b3b;border-radius:50%/60%;padding:5px 18px;font-style:italic}
+[data-theme=carta-nautica] #savebtn{background:#c43b3b;color:#fff;font-weight:700;box-shadow:0 0 0 3px #dce9ec,0 0 0 4px #c43b3b}
+
+/* 9 LCD portátil */
+html[data-theme=lcd]{--bg:#306230;--fg:#0f380f;--panel:transparent;--line:#0f380f;--acc:#0f380f;--muted:#306230;--font:"Courier New",monospace;--mono:"Courier New",monospace;--inbg:#8bac0f;--btn:#0f380f;--ob:#9bbc0f;--oc:#0f380f}
+html[data-theme=lcd]{font-weight:700;font-size:13px}
+[data-theme=lcd] body{background:#9bbc0f;border:4px solid #0f380f;margin-top:16px;min-height:100vh}
+[data-theme=lcd] h1{text-shadow:1px 1px 0 #8bac0f}
+[data-theme=lcd] section.blk{border:0;border-top:2px solid #0f380f;padding-left:0;padding-right:0}
+[data-theme=lcd] td,[data-theme=lcd] th{border-bottom:1px dotted #306230}
+[data-theme=lcd] input:not([type=checkbox]):not([type=range]),[data-theme=lcd] select{border:2px solid #0f380f}
+[data-theme=lcd] button{background:#0f380f;color:#9bbc0f;border:0;box-shadow:3px 3px 0 #306230}
+[data-theme=lcd] .savebar{background:linear-gradient(transparent,#9bbc0f 40%)}
+
+/* 10 Prancha de engenharia */
+html[data-theme=prancha]{--bg:#1b4fa3;--fg:#eaf2ff;--panel:transparent;--line:#eaf2ff;--acc:#ffd23f;--muted:#b9d0f5;--font:"Lucida Sans Typewriter",Consolas,"Courier New",monospace;--mono:Consolas,monospace;--inbg:transparent;--btn:transparent;--ob:#1b4fa3;--oc:#eaf2ff;background-image:linear-gradient(rgba(255,255,255,.1) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.1) 1px,transparent 1px);background-size:20px 20px}
+[data-theme=prancha] h1{font-weight:400;letter-spacing:.04em}
+[data-theme=prancha] section.blk{border:1px solid #eaf2ff;outline:1px solid rgba(234,242,255,.5);outline-offset:3px}
+[data-theme=prancha] h2{display:inline-block;font-weight:400;border:1px solid #eaf2ff;padding:0 8px}
+[data-theme=prancha] th{border-bottom:1px solid #eaf2ff;font-size:12px;opacity:.85}
+[data-theme=prancha] td{border-bottom:1px solid rgba(234,242,255,.3)}
+[data-theme=prancha] footer#ver{border:1px solid #eaf2ff;padding:4px 10px;width:max-content;margin-left:auto}
+[data-theme=prancha] .savebar{background:linear-gradient(transparent,#1b4fa3 40%)}
+</style></head>
 <body>
-<h1>Clutch Replay — Configuração</h1>
+<header class="top"><h1>Clutch Replay</h1>
+<label>Tema <select id="theme">
+<option value="instrumentacao">Instrumentação</option><option value="carta-registro">Carta de registro</option><option value="avionica">Aviônica</option>
+<option value="rack-audio">Rack de áudio</option><option value="cartao-perfurado">Cartão perfurado</option><option value="suico">Suíço</option>
+<option value="brutalista">Brutalista</option><option value="carta-nautica">Carta náutica</option><option value="lcd">LCD portátil</option><option value="prancha">Prancha de engenharia</option>
+</select></label></header>
 <p id="msg"></p>
 
+<section class="blk">
 <h2>Preset</h2>
 <p id="presets"></p>
-
+</section>
+<section class="blk">
 <h2>Pastas</h2>
 <p>Pasta base: <input id="output_dir" size="50"></p>
 <p>Pasta de cada jogo (criada dentro da base, com uma subpasta por dia):</p>
@@ -16,7 +155,8 @@
 <tr><td>PUBG</td><td><input id="f_pubg"></td><td id="p_pubg"></td></tr>
 <tr><td>Outros / sem jogo</td><td><input id="f_other"></td><td id="p_outros"></td></tr>
 </table>
-
+</section>
+<section class="blk">
 <h2>Tempos (segundos)</h2>
 <p>Buffer (vídeo guardado na RAM): <input id="buffer_secs" type="number" min="10" max="600"> <span id="ram"></span></p>
 <p>Gatilho automático — antes: <input id="pre_secs" type="number" min="1"> depois: <input id="post_secs" type="number" min="1"></p>
@@ -24,12 +164,14 @@
 <p>Duração máxima ao fundir eventos próximos: <input id="max_clip_secs" type="number" min="5"> <span id="effmax"></span></p>
 
 <p><label><input id="separate_matches" type="checkbox"> Separar por partida (uma subpasta por partida, com os clips, a linha do tempo e um resumo)</label></p>
-
+</section>
+<section class="blk">
 <h2>Fontes de eventos</h2>
 <table id="sources"></table>
 <p><label><input id="record_raw" type="checkbox"> Gravar os dados crus do LoL e do CS2 (depuração: vira material de teste com partidas reais)</label></p>
 <p><small>Se uma fonte diz "Aguardando" com o jogo aberto, ela não está recebendo dados: veja a mensagem. Atualiza a cada 5 s.</small></p>
-
+</section>
+<section class="blk">
 <h2>Gatilhos</h2>
 <p><label><input id="auto_enabled" type="checkbox"> Automáticos (kills, multikills, objetivos)</label></p>
 <p>Gatilhos automáticos por jogo (campos cinza = o app não detecta nesse jogo):</p>
@@ -41,7 +183,8 @@
   <option value="sistema">Atalho do sistema (mais discreto; a tecla NÃO chega ao jogo)</option>
   <option value="leitura">Leitura de teclado (a tecla continua chegando ao jogo)</option>
  </select></p>
-
+</section>
+<section class="blk">
 <h2>Áudio</h2>
 <p>Modo:
  <select id="a_mode">
@@ -59,7 +202,8 @@
 <p><small>Volume 0 = mudo. No modo "Só o áudio do jogo" vale o volume do jogo. Volumes mudam ao vivo; ligar/desligar fontes vale na próxima vez que o jogo abrir.</small></p>
 </div>
 <p>Qualidade do áudio (kbps): <select id="a_kbps"><option>96</option><option>128</option><option>160</option><option>192</option></select></p>
-
+</section>
+<section class="blk">
 <h2>Gatilho por voz</h2>
 <p><label><input id="v_enabled" type="checkbox"> Ativar (escuta o microfone só com um jogo aberto)</label></p>
 <p>Frase: <input id="v_phrase" size="24"> <small>(só um lembrete; vale o que você gravar abaixo)</small></p>
@@ -73,7 +217,8 @@
 <p><small>Grave de 3 a 10 amostras falando a frase do jeito normal de jogo. O áudio é processado só no seu PC,
  na memória; só as amostras que você grava aqui ficam salvas, e dá para apagá-las. Ligar/desligar vale na hora;
  depois de gravar amostras novas, clique em Treinar.</small></p>
-
+</section>
+<section class="blk">
 <h2>PUBG: reconhecimento do aviso na tela</h2>
 <p><label><input id="p_enabled" type="checkbox"> Ativar (lê uma imagem pequena da tela 4x por segundo, só com o PUBG aberto)</label></p>
 <p><small>Calibrar, uma vez por tipo de aviso: (1) em partida, quando o aviso aparecer na tela (kill, morte ou vitória),
@@ -89,22 +234,29 @@
 </div>
 <p id="p_status"></p>
 <ul id="p_templates"></ul>
-
+</section>
+<section class="blk">
 <h2>Vídeo</h2>
 <p>FPS: <input id="fps" type="number" min="15" max="144"> Bitrate (kbps): <input id="bitrate_kbps" type="number" min="1000"></p>
 <p><small>FPS, bitrate e GPU valem na próxima vez que um jogo for aberto. Portas exigem reiniciar o app.</small></p>
-
+</section>
+<section class="blk">
 <h2>Placa de vídeo</h2>
 <p>Preferência: <select id="gpu"><option>auto</option><option>nvidia</option><option>amd</option><option>intel</option></select>
  <button onclick="post('/api/gpu/refresh')">Detectar de novo</button></p>
+<p id="gpusum"></p><ul id="gpulist"></ul><p><small id="encs"></small></p>
+</section>
+<section class="blk">
 <h2>CS2</h2>
 <p><button onclick="cs2install()">Instalar integração do CS2</button> <span id="cs2msg"></span> <small>(grava o arquivo que faz o CS2 enviar kills, mapa e round; reinicie o CS2 depois)</small></p>
-<p id="gpusum"></p><ul id="gpulist"></ul><p><small id="encs"></small></p>
-
-<p><button onclick="save()">Salvar</button></p>
+</section>
+<p class="savebar"><button id="savebtn" onclick="save()">Salvar</button></p>
+<footer id="ver"></footer>
 <script>
 const $ = id => document.getElementById(id);
 const NUM = ['buffer_secs','pre_secs','post_secs','manual_pre_secs','manual_post_secs','max_clip_secs','fps','bitrate_kbps'];
+const THEMES = ['instrumentacao','carta-registro','avionica','rack-audio','cartao-perfurado','suico','brutalista','carta-nautica','lcd','prancha'];
+function setTheme(t) { if (THEMES.includes(t)) { document.documentElement.dataset.theme = t; $('theme').value = t; } }
 const CHK = ['auto_enabled','manual_enabled','separate_matches','record_raw'];
 const GAMES = [['cs2','Counter-Strike 2'],['lol','League of Legends'],['pubg','PUBG']];
 const KINDS = [['kill','Kill'],['multikill','Multikill'],['assist','Assistência'],['death','Morte'],['objective','Objetivo'],['knockout','Derrubou'],['headshot','Headshot'],['knocked','Foi derrubado'],['first_blood','First blood'],['ace','Ace'],['victory','Vitória'],['defeat','Derrota']];
@@ -138,6 +290,8 @@ function show(s) {
   $('v_dev').value = vc.device;
   $('v_status').textContent = 'Amostras: ' + vs.samples + '/' + vs.max_samples + ' (mínimo ' + vs.min_samples + ') | Modelo treinado: ' + (vs.trained ? 'sim' : 'não');
   renderSources(s.sources);
+  setTheme(c.theme);
+  $('ver').textContent = 'Clutch Replay ' + s.version;
   $('p_enabled').checked = c.pubg.enabled;
   const ps = s.pubg_status;
   $('p_status').textContent = 'Quadros guardados: ' + ps.shots + ' | Modelos: ' + ps.templates.length + '/' + ps.max_templates;
@@ -209,9 +363,11 @@ function save() {
   c.audio.mic.device = $('a_mic_dev').value;
   c.voice.enabled = $('v_enabled').checked; c.voice.phrase = $('v_phrase').value; c.voice.sensitivity = Number($('v_sens').value); c.voice.device = $('v_dev').value;
   c.pubg.enabled = $('p_enabled').checked;
+  c.theme = $('theme').value;
   c.hotkey_vk = Number($('hotkey_vk').value); c.hotkey_mode = $('hotkey_mode').value; c.gpu = $('gpu').value; c.preset = 'personalizado';
   post('/api/config', c);
 }
+$('theme').onchange = () => { setTheme($('theme').value); save(); };
 $('a_mode').onchange = () => $('mixer').style.display = $('a_mode').value === 'mixer' ? '' : 'none';
 fetch('/api/state').then(r => r.json()).then(show);
 </script>
