@@ -137,6 +137,15 @@ cargo test
 
 A crate `clutch-core` (`crates/core`) tem tudo menos a interface: captura, buffer, áudio, gatilhos, partidas, clips e biblioteca. O passo a passo está em [docs/EMBUTIR.md](docs/EMBUTIR.md). Só o modelo de eventos e as partidas, sem captura, ficam em `clutch-cep`.
 
+## Avisos na tela
+
+Ao iniciar uma partida aparece um aviso pequeno no canto da tela: "Partida iniciada", o jogo, a tecla do replay manual e que os gatilhos automáticos salvam os replays. Ao encerrar: "Partida encerrada" com quantos replays foram salvos e o nome dos arquivos. Você escolhe o canto, o tamanho (pequeno, médio, grande), o tempo na tela, a margem e a opacidade na tela de configuração, com um botão "Testar".
+
+- **Início:** LoL e CS2 avisam o início da partida. O PUBG não avisa: o aviso sai na primeira ação reconhecida.
+- **Fim:** quando o jogo avisa, quando o jogo fecha ou depois de 45 min sem eventos. O aviso espera o último clip ser gravado.
+- **É uma janela comum** por cima do jogo (sem foco, o mouse passa por ela). Não entra no jogo nem desenha no quadro dele, então segue a regra de anticheat do app. Só aparece com o jogo em janela ou tela cheia sem bordas: em tela cheia exclusiva o Windows esconde janelas de outros programas.
+- Quem embute o motor recebe os mesmos acontecimentos (`Notice::MatchStarted`, `Notice::MatchEnded`) e pode desenhar o próprio aviso, desligando o nosso em `overlay.enabled`.
+
 ## Licença
 
 MIT ([LICENSE](LICENSE)). Projeto de estudo e uso pessoal, com o código aberto para consulta; sem fins lucrativos.

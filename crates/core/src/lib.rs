@@ -15,6 +15,7 @@
 //! ```
 //!
 //! - [`engine`]: `Engine`, `Notice` (avisos para a sua interface).
+//! - [`overlay`]: avisos na tela ("Partida iniciada", "Partida encerrada").
 //! - [`setup`]: a API de configuração (estado, presets, voz, PUBG, GPU, CS2).
 //!
 //! Guia completo: `docs/EMBUTIR.md`.
@@ -32,6 +33,7 @@ pub mod capture;
 pub mod clips;
 pub mod engine;
 pub mod library;
+pub mod overlay;
 pub mod setup;
 #[doc(hidden)]
 pub mod triggers;

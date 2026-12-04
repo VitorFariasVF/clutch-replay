@@ -20,6 +20,10 @@ pub enum Notice {
     Event { game: Game, kind: Kind, clipped: bool },
     /// Um clip foi gravado em `path` (o `.json` com metadados fica ao lado).
     ClipSaved { game: Game, path: PathBuf, kinds: Vec<Kind> },
+    /// Começou uma partida (o jogo avisou, ou a primeira ação foi vista, como no PUBG).
+    MatchStarted { game: Game },
+    /// A partida acabou. `clips` são os nomes dos arquivos gravados nela, na ordem.
+    MatchEnded { game: Game, clips: Vec<String> },
     /// O jogo detectado mudou (`None` = nenhum jogo aberto).
     GameChanged(Option<Game>),
 }
@@ -29,6 +33,11 @@ pub enum Notice {
 pub struct Observer(Option<Arc<dyn Fn(&Notice) + Send + Sync>>);
 
 impl Observer {
+    /// Observador que chama `f` (útil em testes).
+    pub fn from_fn(f: NoticeFn) -> Self {
+        Observer(Some(f))
+    }
+
     /// Entrega um aviso (não faz nada se ninguém está ouvindo).
     pub fn notify(&self, n: &Notice) {
         if let Some(f) = &self.0 {
@@ -50,6 +59,7 @@ pub struct Engine {
     shutdown: Arc<AtomicBool>,
     threads: Mutex<Vec<JoinHandle<()>>>,
     pub(crate) gpu: Mutex<Option<crate::capture::gpu::Report>>,
+    toast_tx: Mutex<mpsc::Sender<crate::overlay::Toast>>,
 }
 
 impl Engine {
@@ -57,7 +67,6 @@ impl Engine {
     /// de voz, PUBG e dados crus (veja [`crate::base::config::set_data_dir`]).
     /// Marca como interrompidas as partidas que ficaram abertas por queda do app.
     pub fn start(cfg0: Config, path: PathBuf, on_notice: Option<NoticeFn>) -> Engine {
-        let obs = Observer(on_notice);
         if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
             crate::base::config::set_data_dir(dir);
         }
@@ -78,8 +87,22 @@ impl Engine {
         let ring: ring::SharedRing = Arc::new(Mutex::new(ring::Ring::new(keep)));
         let shutdown = Arc::new(AtomicBool::new(false));
 
+        // Avisos na tela: a janela fica numa thread; os avisos do motor viram textos e entram no canal.
+        let (toast_tx, overlay_thread) = crate::overlay::spawn(cfg.clone(), shutdown.clone());
+        let obs = {
+            let (cfg, toast_tx) = (cfg.clone(), Mutex::new(toast_tx.clone()));
+            Observer(Some(Arc::new(move |n: &Notice| {
+                if let Some(t) = crate::overlay::toast_for(n, &cfg.read().unwrap()) {
+                    let _ = toast_tx.lock().unwrap().send(t);
+                }
+                if let Some(f) = &on_notice {
+                    f(n);
+                }
+            })))
+        };
+
         let sd = || shutdown.clone();
-        let mut threads: Vec<JoinHandle<()>> = Vec::new();
+        let mut threads: Vec<JoinHandle<()>> = vec![overlay_thread];
         { let (cfg, ring, obs, sd) = (cfg.clone(), ring.clone(), obs.clone(), sd()); threads.push(thread::spawn(move || saver::run(cfg, ring, rx, obs, sd))); }
         { let (cfg, game, tx, fr, sd) = (cfg.clone(), game.clone(), tx.clone(), freeze.clone(), sd()); threads.push(thread::spawn(move || hotkey::run(cfg, game, tx, fr, sd))); }
         { let (cfg, game, tx, fr, sd) = (cfg.clone(), game.clone(), tx.clone(), freeze.clone(), sd()); threads.push(thread::spawn(move || pubg::run(cfg, game, fr, small_rx, tx, sd))); }
@@ -97,7 +120,7 @@ impl Engine {
             let (cfg, game, tx, ring, sd) = (cfg.clone(), game.clone(), tx.clone(), ring.clone(), sd());
             threads.push(thread::spawn(move || supervise(cfg, game, tx, ring, sink, pubg_active, sd, obs)));
         }
-        Engine { cfg, path, ring, tx, game, shutdown, threads: Mutex::new(threads), gpu: Mutex::new(None) }
+        Engine { cfg, path, ring, tx, game, shutdown, threads: Mutex::new(threads), gpu: Mutex::new(None), toast_tx: Mutex::new(toast_tx) }
     }
 
     /// Cópia da configuração atual.
@@ -124,6 +147,11 @@ impl Engine {
     pub fn clip_now(&self) {
         let g = self.game.lock().unwrap().unwrap_or(Game::Manual);
         let _ = self.tx.send(TriggerEvent::now(g, Kind::Manual));
+    }
+
+    /// Mostra um aviso de teste com a configuração atual (posição, tamanho, tempo).
+    pub fn overlay_test(&self) {
+        let _ = self.toast_tx.lock().unwrap().send(crate::overlay::sample());
     }
 
     /// Jogo detectado no momento.

@@ -13,6 +13,8 @@ fn main() -> anyhow::Result<()> {
     let on_notice = Arc::new(|n: &Notice| match n {
         Notice::Event { game, kind, clipped } => println!("evento {game:?} {} (clip: {clipped})", kind.slug()),
         Notice::ClipSaved { path, .. } => println!("clip salvo: {}", path.display()),
+        Notice::MatchStarted { game } => println!("partida iniciada: {game:?}"),
+        Notice::MatchEnded { game, clips } => println!("partida encerrada: {game:?}, replays: {clips:?}"),
         Notice::GameChanged(g) => println!("jogo: {g:?}"),
     });
 

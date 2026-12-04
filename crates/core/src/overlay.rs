@@ -1,0 +1,351 @@
+//! Avisos na tela: uma janelinha simples no canto ("Partida iniciada", "Partida encerrada").
+//!
+//! É uma janela comum do Windows (sempre por cima, sem foco, o mouse passa por ela). Não entra no
+//! processo do jogo, não desenha no quadro dele e não usa gancho nenhum, igual ao resto do app.
+//! Limite: só aparece com o jogo em **janela ou tela cheia sem bordas**. Em tela cheia exclusiva o
+//! Windows esconde qualquer janela de outro programa.
+//!
+//! A lógica (quando avisar, o texto, onde fica) é código puro e tem testes; só desenhar é do Windows.
+use crate::{
+    base::config::{Config, OverlayCfg},
+    base::events::Game,
+    engine::Notice,
+};
+
+/// Um aviso: título e linhas de texto.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Toast {
+    /// Primeira linha, em destaque.
+    pub title: String,
+    /// Linhas seguintes.
+    pub lines: Vec<String>,
+}
+
+/// Nome do jogo para mostrar.
+pub fn game_label(g: Game) -> &'static str {
+    match g {
+        Game::Cs2 => "Counter-Strike 2",
+        Game::Lol => "League of Legends",
+        Game::Pubg => "PUBG",
+        Game::Manual => "Jogo",
+    }
+}
+
+/// Nome da tecla de atalho (F1 a F12; as outras aparecem como "tecla N").
+pub fn key_name(vk: i32) -> String {
+    if (0x70..=0x7B).contains(&vk) {
+        format!("F{}", vk - 0x6F)
+    } else {
+        format!("tecla {vk}")
+    }
+}
+
+/// Encurta um nome de arquivo no meio, mantendo o fim (a extensão e o tipo do evento).
+pub fn shorten(name: &str, max: usize) -> String {
+    let n: Vec<char> = name.chars().collect();
+    if n.len() <= max || max < 8 {
+        return name.to_string();
+    }
+    let tail = max / 2;
+    let head = max - tail - 1;
+    format!("{}…{}", n[..head].iter().collect::<String>(), n[n.len() - tail..].iter().collect::<String>())
+}
+
+/// O aviso que corresponde a um acontecimento do motor (`None` = nada a mostrar).
+pub fn toast_for(n: &Notice, cfg: &Config) -> Option<Toast> {
+    if !cfg.overlay.enabled {
+        return None;
+    }
+    match n {
+        Notice::MatchStarted { game } => {
+            let mut lines = vec![game_label(*game).to_string()];
+            if cfg.manual_enabled {
+                lines.push(format!("Replay manual: {}", key_name(cfg.hotkey_vk)));
+            }
+            if cfg.auto_enabled && cfg.triggers.for_game(*game).is_some_and(|t| t.enabled) {
+                lines.push("Gatilhos automáticos salvam os replays".into());
+            }
+            Some(Toast { title: "Partida iniciada".into(), lines })
+        }
+        Notice::MatchEnded { game, clips } => {
+            let mut lines = vec![game_label(*game).to_string()];
+            if clips.is_empty() {
+                lines.push("Nenhum replay nesta partida".into());
+            } else {
+                lines.push(if clips.len() == 1 { "1 replay salvo:".into() } else { format!("{} replays salvos:", clips.len()) });
+                lines.extend(clips.iter().take(4).map(|c| shorten(c, 40)));
+                if clips.len() > 4 {
+                    lines.push(format!("+{} outros", clips.len() - 4));
+                }
+            }
+            Some(Toast { title: "Partida encerrada".into(), lines })
+        }
+        _ => None,
+    }
+}
+
+/// Aviso de teste (botão "Testar" da configuração).
+pub fn sample() -> Toast {
+    Toast { title: "Partida iniciada".into(), lines: vec!["Aviso de teste".into(), "É assim que os avisos aparecem".into()] }
+}
+
+/// Medidas em pixels conforme o tamanho escolhido: (largura, altura do título, altura de linha, margem interna).
+pub fn metrics(size: &str) -> (i32, i32, i32, i32) {
+    match size {
+        "pequeno" => (280, 22, 17, 10),
+        "grande" => (440, 34, 25, 16),
+        _ => (350, 28, 21, 13),
+    }
+}
+
+/// Largura e altura da janela para o aviso.
+pub fn size_of(t: &Toast, o: &OverlayCfg) -> (i32, i32) {
+    let (w, th, lh, pad) = metrics(&o.size);
+    (w, pad * 2 + th + lh * t.lines.len() as i32)
+}
+
+/// Canto superior esquerdo da janela. `screen` = (esquerda, topo, direita, base) do monitor.
+pub fn place(screen: (i32, i32, i32, i32), w: i32, h: i32, corner: &str, margin: i32) -> (i32, i32) {
+    let (l, t, r, b) = screen;
+    let x = if corner.ends_with("esquerda") { l + margin } else { r - margin - w };
+    let y = if corner.starts_with("baixo") { b - margin - h } else { t + margin };
+    (x.max(l), y.max(t))
+}
+
+#[cfg(windows)]
+pub use win::spawn;
+
+/// Sem Windows não há janela: o aviso é só ignorado.
+#[cfg(not(windows))]
+pub fn spawn(_: crate::base::config::SharedCfg, _: std::sync::Arc<std::sync::atomic::AtomicBool>) -> (std::sync::mpsc::Sender<Toast>, std::thread::JoinHandle<()>) {
+    let (tx, rx) = std::sync::mpsc::channel::<Toast>();
+    (tx, std::thread::spawn(move || drop(rx)))
+}
+
+#[cfg(windows)]
+mod win {
+    use super::*;
+    use crate::base::config::SharedCfg;
+    use std::{
+        collections::VecDeque,
+        sync::{atomic::{AtomicBool, Ordering::Relaxed}, mpsc, Arc, Mutex},
+        thread::{self, JoinHandle},
+        time::{Duration, Instant},
+    };
+    use windows::{
+        core::{w, PCWSTR},
+        Win32::{
+            Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM},
+            Graphics::Gdi::*,
+            System::LibraryLoader::GetModuleHandleW,
+            UI::WindowsAndMessaging::*,
+        },
+    };
+
+    /// O que a janela desenha agora (lido pelo WM_PAINT).
+    static CURRENT: Mutex<Option<(Toast, String)>> = Mutex::new(None);
+
+    unsafe extern "system" fn wndproc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+        if m == WM_PAINT {
+            let mut ps = PAINTSTRUCT::default();
+            let dc = BeginPaint(h, &mut ps);
+            let mut rc = RECT::default();
+            let _ = GetClientRect(h, &mut rc);
+            if let Some((t, size)) = CURRENT.lock().unwrap().clone() {
+                let (_, th, lh, pad) = metrics(&size);
+                let bg = CreateSolidBrush(COLORREF(0x001a1614)); // #14161a (BGR)
+                FillRect(dc, &rc, bg);
+                let _ = DeleteObject(bg.into());
+                let bar = CreateSolidBrush(COLORREF(0x0000b0ff)); // #ffb000
+                FillRect(dc, &RECT { left: 0, top: 0, right: 5, bottom: rc.bottom }, bar);
+                let _ = DeleteObject(bar.into());
+                SetBkMode(dc, TRANSPARENT);
+                let font = |px: i32, bold: bool| CreateFontW(-px, 0, 0, 0, if bold { 700 } else { 400 }, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, 0, w!("Segoe UI"));
+                let mut y = pad;
+                let ft = font(th - 6, true);
+                let old = SelectObject(dc, ft.into());
+                SetTextColor(dc, COLORREF(0x00ffffff));
+                let line = |text: &str, y: i32, hh: i32, dc: HDC| {
+                    let mut wide: Vec<u16> = text.encode_utf16().collect();
+                    let mut r = RECT { left: pad + 6, top: y, right: rc.right - pad, bottom: y + hh };
+                    DrawTextW(dc, &mut wide, &mut r, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+                };
+                line(&t.title, y, th, dc);
+                y += th;
+                SelectObject(dc, old);
+                let _ = DeleteObject(ft.into());
+                let fb = font(lh - 6, false);
+                let old = SelectObject(dc, fb.into());
+                SetTextColor(dc, COLORREF(0x00d8d8d8));
+                for l in &t.lines {
+                    line(l, y, lh, dc);
+                    y += lh;
+                }
+                SelectObject(dc, old);
+                let _ = DeleteObject(fb.into());
+            }
+            let _ = EndPaint(h, &ps);
+            return LRESULT(0);
+        }
+        DefWindowProcW(h, m, wp, lp)
+    }
+
+    /// Retângulo do monitor onde está a janela em foco (o jogo); se não houver, o principal.
+    unsafe fn screen_rect() -> (i32, i32, i32, i32) {
+        let fg = GetForegroundWindow();
+        let mon = MonitorFromWindow(fg, MONITOR_DEFAULTTOPRIMARY);
+        let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+        if GetMonitorInfoW(mon, &mut mi).as_bool() {
+            let r = mi.rcMonitor;
+            (r.left, r.top, r.right, r.bottom)
+        } else {
+            (0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN))
+        }
+    }
+
+    /// Cria a janela numa thread própria. Os avisos entram pelo canal; o texto é desenhado na hora.
+    pub fn spawn(cfg: SharedCfg, stop: Arc<AtomicBool>) -> (mpsc::Sender<Toast>, JoinHandle<()>) {
+        let (tx, rx) = mpsc::channel::<Toast>();
+        let h = thread::spawn(move || unsafe {
+            let Ok(hinst) = GetModuleHandleW(None) else { return };
+            let class = w!("ClutchReplayToast");
+            let wc = WNDCLASSW { lpfnWndProc: Some(wndproc), hInstance: hinst.into(), lpszClassName: class, ..Default::default() };
+            RegisterClassW(&wc);
+            let ex = WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED | WS_EX_TRANSPARENT;
+            let Ok(hwnd) = CreateWindowExW(ex, class, PCWSTR::null(), WS_POPUP, 0, 0, 10, 10, None, None, Some(hinst.into()), None) else {
+                return eprintln!("[overlay] não consegui criar a janela de avisos");
+            };
+            let mut queue: VecDeque<Toast> = VecDeque::new();
+            let mut shown_until: Option<Instant> = None;
+            let mut msg = MSG::default();
+            while !stop.load(Relaxed) {
+                while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+                    let _ = TranslateMessage(&msg);
+                    DispatchMessageW(&msg);
+                }
+                while let Ok(t) = rx.try_recv() {
+                    queue.push_back(t);
+                    while queue.len() > 3 {
+                        queue.pop_front();
+                    }
+                }
+                if shown_until.is_some_and(|u| Instant::now() >= u) {
+                    let _ = ShowWindow(hwnd, SW_HIDE);
+                    shown_until = None;
+                }
+                if shown_until.is_none() {
+                    if let Some(t) = queue.pop_front() {
+                        let o = cfg.read().unwrap().overlay.clone();
+                        let (wd, ht) = size_of(&t, &o);
+                        let (x, y) = place(screen_rect(), wd, ht, &o.corner, o.margin as i32);
+                        *CURRENT.lock().unwrap() = Some((t, o.size.clone()));
+                        let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), (o.opacity * 255 / 100) as u8, LWA_ALPHA);
+                        let rgn = CreateRoundRectRgn(0, 0, wd + 1, ht + 1, 10, 10);
+                        let _ = SetWindowRgn(hwnd, Some(rgn), true);
+                        let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), x, y, wd, ht, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                        let _ = InvalidateRect(Some(hwnd), None, true);
+                        shown_until = Some(Instant::now() + Duration::from_secs(o.secs as u64));
+                    }
+                }
+                thread::sleep(Duration::from_millis(40));
+            }
+            let _ = DestroyWindow(hwnd);
+        });
+        (tx, h)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cfg() -> Config {
+        Config::default()
+    }
+
+    #[test]
+    fn inicio_mostra_jogo_tecla_e_gatilhos() {
+        let t = toast_for(&Notice::MatchStarted { game: Game::Lol }, &cfg()).unwrap();
+        assert_eq!(t.title, "Partida iniciada");
+        assert_eq!(t.lines[0], "League of Legends");
+        assert!(t.lines.iter().any(|l| l == "Replay manual: F8"));
+        assert!(t.lines.iter().any(|l| l.contains("Gatilhos automáticos")));
+    }
+
+    #[test]
+    fn inicio_omite_o_que_esta_desligado() {
+        let mut c = cfg();
+        c.manual_enabled = false;
+        c.auto_enabled = false;
+        let t = toast_for(&Notice::MatchStarted { game: Game::Cs2 }, &c).unwrap();
+        assert_eq!(t.lines.len(), 1);
+    }
+
+    #[test]
+    fn fim_lista_os_arquivos() {
+        let clips = vec!["14-02-10_kill.mp4".to_string(), "14-05-00_multikill3.mp4".to_string()];
+        let t = toast_for(&Notice::MatchEnded { game: Game::Cs2, clips }, &cfg()).unwrap();
+        assert_eq!(t.title, "Partida encerrada");
+        assert!(t.lines.contains(&"2 replays salvos:".to_string()));
+        assert!(t.lines.contains(&"14-02-10_kill.mp4".to_string()));
+    }
+
+    #[test]
+    fn fim_sem_clips_e_com_muitos() {
+        let t = toast_for(&Notice::MatchEnded { game: Game::Pubg, clips: vec![] }, &cfg()).unwrap();
+        assert!(t.lines.iter().any(|l| l.contains("Nenhum replay")));
+        let many: Vec<String> = (0..7).map(|i| format!("c{i}.mp4")).collect();
+        let t = toast_for(&Notice::MatchEnded { game: Game::Pubg, clips: many }, &cfg()).unwrap();
+        assert!(t.lines.contains(&"+3 outros".to_string()));
+        assert_eq!(t.lines.len(), 1 + 1 + 4 + 1);
+    }
+
+    #[test]
+    fn desligado_ou_outros_avisos_nao_mostram_nada() {
+        let mut c = cfg();
+        c.overlay.enabled = false;
+        assert!(toast_for(&Notice::MatchStarted { game: Game::Lol }, &c).is_none());
+        assert!(toast_for(&Notice::GameChanged(None), &cfg()).is_none());
+    }
+
+    #[test]
+    fn nomes_longos_sao_encurtados_no_meio() {
+        let s = shorten("2026-12-04_14-02-10_multikill3_muito_longo.mp4", 20);
+        assert_eq!(s.chars().count(), 20);
+        assert!(s.contains('…') && s.ends_with(".mp4"));
+        assert_eq!(shorten("curto.mp4", 20), "curto.mp4");
+    }
+
+    #[test]
+    fn posicao_nos_quatro_cantos() {
+        let s = (0, 0, 1920, 1080);
+        assert_eq!(place(s, 350, 100, "topo-direita", 24), (1546, 24));
+        assert_eq!(place(s, 350, 100, "topo-esquerda", 24), (24, 24));
+        assert_eq!(place(s, 350, 100, "baixo-direita", 24), (1546, 956));
+        assert_eq!(place(s, 350, 100, "baixo-esquerda", 24), (24, 956));
+        // segundo monitor à direita
+        assert_eq!(place((1920, 0, 3840, 1080), 350, 100, "topo-esquerda", 24), (1944, 24));
+        // janela maior que a tela não sai pela esquerda
+        assert_eq!(place((0, 0, 300, 200), 350, 100, "topo-direita", 24).0, 0);
+    }
+
+    #[test]
+    fn tamanho_cresce_com_as_linhas_e_a_escolha() {
+        let t = Toast { title: "a".into(), lines: vec!["b".into(); 3] };
+        let mut o = OverlayCfg::default();
+        let med = size_of(&t, &o);
+        o.size = "grande".into();
+        let gr = size_of(&t, &o);
+        assert!(gr.0 > med.0 && gr.1 > med.1);
+    }
+
+    #[test]
+    fn config_do_aviso_e_validada() {
+        let mut c = cfg();
+        assert!(c.validate().is_empty());
+        c.overlay.corner = "meio".into();
+        c.overlay.secs = 1;
+        c.overlay.opacity = 5;
+        assert_eq!(c.validate().len(), 3);
+    }
+}

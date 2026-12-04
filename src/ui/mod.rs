@@ -126,6 +126,10 @@ fn handle(ctx: &Ctx, port: u16, mut req: Request) {
             Ok(p) => json_resp(200, json!({"ok": true, "path": p.display().to_string()})),
             Err(e) => json_resp(400, json!({"ok": false, "error": e})),
         },
+        (Method::Post, "/api/overlay/test") => {
+            ctx.engine.overlay_test();
+            json_resp(200, json!({"ok": true}))
+        }
         (Method::Post, "/api/gpu/refresh") => {
             ctx.engine.refresh_gpu();
             json_resp(200, state(ctx, vec![]))

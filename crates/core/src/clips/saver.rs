@@ -18,6 +18,29 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// Acompanha as partidas abertas para avisar o início e o fim (e quais clips saíram dela).
+#[derive(Default)]
+struct Track {
+    active: std::collections::HashSet<crate::base::events::Game>,
+    clips: std::collections::HashMap<crate::base::events::Game, Vec<String>>,
+    /// Partidas que acabaram e esperam o clip pendente ser gravado para avisar.
+    closing: Vec<crate::base::events::Game>,
+}
+
+impl Track {
+    fn flush_if_idle(&mut self, idle: bool, obs: &crate::engine::Observer) {
+        if idle {
+            self.flush(obs);
+        }
+    }
+
+    fn flush(&mut self, obs: &crate::engine::Observer) {
+        for g in self.closing.drain(..) {
+            obs.notify(&crate::engine::Notice::MatchEnded { game: g, clips: self.clips.remove(&g).unwrap_or_default() });
+        }
+    }
+}
+
 struct Pending {
     first: TriggerEvent,
     cfg: Config,
@@ -49,12 +72,17 @@ pub fn window_secs(c: &Config, k: Kind) -> (u64, u64) {
 pub fn run(cfg: SharedCfg, ring: SharedRing, rx: Receiver<TriggerEvent>, obs: crate::engine::Observer, stop: std::sync::Arc<std::sync::atomic::AtomicBool>) {
     let mut pending: Option<Pending> = None;
     let mut matches = Matches::default();
+    let mut track = Track::default();
     loop {
         if stop.load(std::sync::atomic::Ordering::Relaxed) {
             if let Some(p) = pending.take() {
-                save(&ring, &p, &mut matches, &obs);
+                save(&ring, &p, &mut matches, &obs, &mut track);
             }
+            track.flush(&obs);
             return;
+        }
+        if pending.is_none() {
+            track.flush(&obs);
         }
         // Acorda no máximo a cada 0,5 s para notar o pedido de parada.
         let wait = pending
@@ -68,6 +96,31 @@ pub fn run(cfg: SharedCfg, ring: SharedRing, rx: Receiver<TriggerEvent>, obs: cr
                 crate::base::health::event(ev.game);
                 let day_dir = clip_dir(&c, ev.game, chrono::Local::now().date_naive());
                 let m = matches.handle(c.separate_matches, &day_dir, &ev, chrono::Local::now());
+                let tracked = ev.game != crate::base::events::Game::Manual;
+                if tracked {
+                    match ev.kind {
+                        Kind::MatchStart => {
+                            if track.active.remove(&ev.game) {
+                                track.closing.push(ev.game); // a anterior não avisou o fim
+                            }
+                            track.flush_if_idle(pending.is_none(), &obs);
+                            track.active.insert(ev.game);
+                            track.clips.remove(&ev.game);
+                            obs.notify(&crate::engine::Notice::MatchStarted { game: ev.game });
+                        }
+                        Kind::MatchEnd => {
+                            if track.active.remove(&ev.game) {
+                                track.closing.push(ev.game);
+                            }
+                        }
+                        _ => {
+                            // Fontes sem aviso de início (PUBG): a primeira ação marca a partida.
+                            if track.active.insert(ev.game) {
+                                obs.notify(&crate::engine::Notice::MatchStarted { game: ev.game });
+                            }
+                        }
+                    }
+                }
                 if matches!(ev.kind, Kind::MatchStart | Kind::MatchEnd) {
                     obs.notify(&crate::engine::Notice::Event { game: ev.game, kind: ev.kind, clipped: false });
                     continue;
@@ -88,7 +141,7 @@ pub fn run(cfg: SharedCfg, ring: SharedRing, rx: Receiver<TriggerEvent>, obs: cr
                     }
                     _ => {
                         if let Some(p) = pending.take() {
-                            save(&ring, &p, &mut matches, &obs);
+                            save(&ring, &p, &mut matches, &obs, &mut track);
                         }
                         pending = Some(Pending {
                             first: ev,
@@ -106,7 +159,7 @@ pub fn run(cfg: SharedCfg, ring: SharedRing, rx: Receiver<TriggerEvent>, obs: cr
                 // Só grava quando a janela do clip fechou (o timeout de 0,5 s também é só para checar `stop`).
                 if pending.as_ref().is_some_and(|p| p.end <= Instant::now()) {
                     if let Some(p) = pending.take() {
-                        save(&ring, &p, &mut matches, &obs);
+                        save(&ring, &p, &mut matches, &obs, &mut track);
                     }
                 }
             }
@@ -115,7 +168,7 @@ pub fn run(cfg: SharedCfg, ring: SharedRing, rx: Receiver<TriggerEvent>, obs: cr
     }
 }
 
-fn save(ring: &SharedRing, p: &Pending, matches: &mut Matches, obs: &crate::engine::Observer) {
+fn save(ring: &SharedRing, p: &Pending, matches: &mut Matches, obs: &crate::engine::Observer, track: &mut Track) {
     // Instant → µs do relógio do capturador.
     let (now_i, now_us) = (Instant::now(), clock::now_us());
     let to_us = |i: Instant| now_us.saturating_sub(now_i.saturating_duration_since(i).as_micros() as u64);
@@ -151,6 +204,9 @@ fn save(ring: &SharedRing, p: &Pending, matches: &mut Matches, obs: &crate::engi
             if let Err(e) = fs::write(out.with_extension("json"), meta.to_string()) {
                 eprintln!("[saver] não consegui gravar os metadados: {e}");
             }
+            if let Some(name) = out.file_name() {
+                track.clips.entry(p.first.game).or_default().push(name.to_string_lossy().into_owned());
+            }
             obs.notify(&crate::engine::Notice::ClipSaved { game: p.first.game, path: out.clone(), kinds: p.events.iter().map(|e| e.0).collect() });
         }
         Err(e) => eprintln!("[saver] falha ao gravar {}: {e}", out.display()),
@@ -183,5 +239,58 @@ mod tests {
         assert!(!allowed(&c, Game::Pubg, Kind::Manual));
         c.auto_enabled = false;
         assert!(!allowed(&c, Game::Cs2, Kind::Kill));
+    }
+
+    use crate::engine::{Notice, Observer};
+    use std::sync::{atomic::AtomicBool, mpsc, Arc, Mutex};
+
+    /// Roda o gravador com eventos de mentira e devolve os avisos que saíram.
+    fn run_with(events: Vec<TriggerEvent>) -> Vec<Notice> {
+        let dir = std::env::temp_dir().join(format!("clutch-saver-test-{}-{:?}", std::process::id(), std::thread::current().id()));
+        let mut c = Config::default();
+        c.output_dir = dir.clone();
+        let cfg = Arc::new(std::sync::RwLock::new(c));
+        let ring: SharedRing = Arc::new(Mutex::new(crate::clips::ring::Ring::new(30)));
+        let (tx, rx) = mpsc::channel();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let obs = { let seen = seen.clone(); Observer::from_fn(Arc::new(move |n: &Notice| seen.lock().unwrap().push(n.clone()))) };
+        let stop = Arc::new(AtomicBool::new(false));
+        let h = { let stop = stop.clone(); std::thread::spawn(move || run(cfg, ring, rx, obs, stop)) };
+        for e in events {
+            tx.send(e).unwrap();
+        }
+        std::thread::sleep(Duration::from_millis(900));
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        h.join().unwrap();
+        let _ = fs::remove_dir_all(&dir);
+        let v = seen.lock().unwrap().clone();
+        v
+    }
+
+    #[test]
+    fn avisa_inicio_e_fim_da_partida() {
+        use crate::base::events::Game;
+        let n = run_with(vec![
+            TriggerEvent::now(Game::Lol, Kind::MatchStart),
+            TriggerEvent::now(Game::Lol, Kind::Kill),
+            TriggerEvent::now(Game::Lol, Kind::MatchEnd),
+        ]);
+        let starts = n.iter().filter(|x| matches!(x, Notice::MatchStarted { game: Game::Lol })).count();
+        let ends = n.iter().filter(|x| matches!(x, Notice::MatchEnded { game: Game::Lol, .. })).count();
+        assert_eq!((starts, ends), (1, 1), "{n:?}");
+    }
+
+    #[test]
+    fn pubg_sem_aviso_de_inicio_marca_na_primeira_acao() {
+        use crate::base::events::Game;
+        let n = run_with(vec![TriggerEvent::now(Game::Pubg, Kind::Kill), TriggerEvent::now(Game::Pubg, Kind::Kill)]);
+        assert_eq!(n.iter().filter(|x| matches!(x, Notice::MatchStarted { .. })).count(), 1);
+    }
+
+    #[test]
+    fn manual_fora_de_jogo_nao_abre_partida() {
+        use crate::base::events::Game;
+        let n = run_with(vec![TriggerEvent::now(Game::Manual, Kind::Manual)]);
+        assert!(!n.iter().any(|x| matches!(x, Notice::MatchStarted { .. })));
     }
 }

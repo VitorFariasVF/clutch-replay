@@ -31,6 +31,7 @@ let path = std::path::PathBuf::from(r"C:\Users\...\AppData\Roaming\MeuApp\clutch
 let cfg = Config::load(&path)?;                       // cria o padrão se não existir
 let engine = Engine::start(cfg, path, Some(Arc::new(|n: &Notice| match n {
     Notice::ClipSaved { path, .. } => { /* avise a sua interface */ }
+    Notice::MatchStarted { .. } | Notice::MatchEnded { .. } => { /* partida iniciada / encerrada (com os nomes dos clips) */ }
     Notice::Event { .. } | Notice::GameChanged(_) => {}
 })));
 // ... a vida do seu app ...
@@ -54,6 +55,7 @@ O callback roda em threads do motor: não bloqueie; envie para a sua thread de i
 | PUBG: quadro de calibração (BMP) | `engine.pubg_shot_bmp(n)` |
 | PUBG: criar e apagar modelo | `pubg_add_template(PubgTemplateReq{..})`, `pubg_delete_template(id)` |
 | Saúde das fontes de eventos | `engine.sources()` |
+| Aviso de teste na tela | `engine.overlay_test()` |
 | Jogo detectado agora | `engine.current_game()` |
 | Biblioteca: partidas e clips | `engine.library()` |
 | Biblioteca: linha do tempo | `engine.match_timeline(dir)` |
@@ -74,3 +76,7 @@ Os campos de `Config` são os mesmos do `config.toml`. `docs/CEP.md` descreve os
 ## Licença
 
 MIT. Mantenha o aviso de copyright. Overwolf, Outplayed e GEP são marcas de terceiros, citadas só como referência.
+
+## Avisos na tela
+
+O motor mostra a janelinha "Partida iniciada / encerrada" por conta própria (config `overlay`). Se o seu app tem o próprio aviso, desligue o nosso com `overlay.enabled = false` e use `Notice::MatchStarted` e `Notice::MatchEnded`.

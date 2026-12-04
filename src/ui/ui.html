@@ -36,6 +36,15 @@
 <p><label><input id="separate_matches" type="checkbox"> Separar por partida (uma subpasta por partida, com os clips, a linha do tempo e um resumo)</label></p>
 </section>
 <section class="blk">
+<h2>Avisos na tela</h2>
+<p><label><input id="ov_enabled" type="checkbox"> Mostrar um aviso pequeno ao iniciar e ao encerrar a partida (com o nome dos replays salvos)</label></p>
+<p>Canto: <select id="ov_corner"><option value="topo-direita">Topo, direita</option><option value="topo-esquerda">Topo, esquerda</option><option value="baixo-direita">Baixo, direita</option><option value="baixo-esquerda">Baixo, esquerda</option></select>
+ Tamanho: <select id="ov_size"><option value="pequeno">Pequeno</option><option value="medio">Médio</option><option value="grande">Grande</option></select></p>
+<p>Fica na tela por <input id="ov_secs" type="number" min="2" max="30"> s · Margem da borda <input id="ov_margin" type="number" min="0" max="400"> px · Opacidade <input id="ov_opacity" type="number" min="30" max="100"> %
+ <button onclick="ovtest()">Testar</button></p>
+<p><small>É uma janela comum por cima do jogo, sem tocar nele. Só aparece com o jogo em janela ou tela cheia sem bordas; em tela cheia exclusiva o Windows esconde.</small></p>
+</section>
+<section class="blk">
 <h2>Fontes de eventos</h2>
 <table id="sources"></table>
 <p><label><input id="record_raw" type="checkbox"> Gravar os dados crus do LoL e do CS2 (depuração: vira material de teste com partidas reais)</label></p>
@@ -167,6 +176,8 @@ function show(s) {
   $('p_status').textContent = 'Quadros guardados: ' + ps.shots + ' | Modelos: ' + ps.templates.length + '/' + ps.max_templates;
   $('p_shots').innerHTML = Array.from({length: ps.shots}, (_, n) => '<img src="/pubg/shot/' + n + '.bmp?t=' + Date.now() + '" width="120" style="margin:2px; border:1px solid #888" onclick="ppick(' + n + ')" title="quadro ' + n + ' (0 = mais recente)">').join('');
   $('p_templates').innerHTML = ps.templates.map(t => '<li>' + t.kind + ' (' + t.w + 'x' + t.h + ', exigência ' + t.threshold + ') <button onclick="pdel(\'' + t.id + '\')">apagar</button></li>').join('');
+  $('ov_enabled').checked = c.overlay.enabled; $('ov_corner').value = c.overlay.corner; $('ov_size').value = c.overlay.size;
+  $('ov_secs').value = c.overlay.secs; $('ov_margin').value = c.overlay.margin; $('ov_opacity').value = c.overlay.opacity;
   $('hotkey_vk').value = c.hotkey_vk; $('hotkey_mode').value = c.hotkey_mode; $('gpu').value = c.gpu;
   $('ram').textContent = '≈ ' + s.buffer_mb + ' MB de RAM';
   $('effmax').textContent = '(efetivo: ' + s.effective_max_clip + ' s)';
@@ -234,9 +245,11 @@ function save() {
   c.voice.enabled = $('v_enabled').checked; c.voice.phrase = $('v_phrase').value; c.voice.sensitivity = Number($('v_sens').value); c.voice.device = $('v_dev').value;
   c.pubg.enabled = $('p_enabled').checked;
   c.theme = $('theme').value;
+  c.overlay = { enabled: $('ov_enabled').checked, corner: $('ov_corner').value, size: $('ov_size').value, secs: Number($('ov_secs').value), margin: Number($('ov_margin').value), opacity: Number($('ov_opacity').value) };
   c.hotkey_vk = Number($('hotkey_vk').value); c.hotkey_mode = $('hotkey_mode').value; c.gpu = $('gpu').value; c.preset = 'personalizado';
-  post('/api/config', c);
+  return post('/api/config', c);
 }
+async function ovtest() { await save(); fetch('/api/overlay/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); }
 $('theme').onchange = () => { setTheme($('theme').value); save(); };
 $('a_mode').onchange = () => $('mixer').style.display = $('a_mode').value === 'mixer' ? '' : 'none';
 fetch('/api/state').then(r => r.json()).then(show);

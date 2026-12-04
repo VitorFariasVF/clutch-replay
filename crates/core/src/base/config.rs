@@ -159,6 +159,35 @@ impl TriggerSet {
     }
 }
 
+/// Avisos na tela ("Partida iniciada", "Partida encerrada"): uma janelinha simples no canto.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OverlayCfg {
+    /// Mostrar os avisos.
+    pub enabled: bool,
+    /// Canto da tela: `topo-direita`, `topo-esquerda`, `baixo-direita` ou `baixo-esquerda`.
+    pub corner: String,
+    /// Tamanho: `pequeno`, `medio` ou `grande`.
+    pub size: String,
+    /// Quantos segundos cada aviso fica na tela.
+    pub secs: u32,
+    /// Distância da borda da tela, em pixels.
+    pub margin: u32,
+    /// Opacidade de 30 a 100 (%).
+    pub opacity: u32,
+}
+
+/// Cantos aceitos em [`OverlayCfg::corner`].
+pub const OVERLAY_CORNERS: [&str; 4] = ["topo-direita", "topo-esquerda", "baixo-direita", "baixo-esquerda"];
+/// Tamanhos aceitos em [`OverlayCfg::size`].
+pub const OVERLAY_SIZES: [&str; 3] = ["pequeno", "medio", "grande"];
+
+impl Default for OverlayCfg {
+    fn default() -> Self {
+        Self { enabled: true, corner: "topo-direita".into(), size: "medio".into(), secs: 6, margin: 24, opacity: 92 }
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct GameTriggers {
@@ -225,6 +254,8 @@ pub struct Config {
     pub theme: String,
     /// Grava os dados crus do LoL e do CS2 em %APPDATA%\clutch-replay\raw (depuração).
     pub record_raw: bool,
+    /// Avisos na tela no início e no fim da partida.
+    pub overlay: OverlayCfg,
     /// Uma subpasta por partida (clips + timeline + match.json).
     pub separate_matches: bool,
     /// Tecla do clip manual (código VK do Windows). 0x77 = F8.
@@ -254,6 +285,7 @@ impl Default for Config {
             auto_enabled: true,
             theme: "carta-registro".into(),
             record_raw: false,
+            overlay: OverlayCfg::default(),
             separate_matches: true,
             hotkey_vk: 0x77,
             hotkey_mode: "sistema".into(),
@@ -386,6 +418,22 @@ impl Config {
         }
         if !(1..=254).contains(&self.hotkey_vk) {
             e.push("Tecla de atalho inválida.".into());
+        }
+        let o = &self.overlay;
+        if !OVERLAY_CORNERS.contains(&o.corner.as_str()) {
+            e.push("Canto do aviso inválido.".into());
+        }
+        if !OVERLAY_SIZES.contains(&o.size.as_str()) {
+            e.push("Tamanho do aviso inválido.".into());
+        }
+        if !(2..=30).contains(&o.secs) {
+            e.push("O aviso deve ficar de 2 a 30 segundos na tela.".into());
+        }
+        if o.margin > 400 {
+            e.push("A margem do aviso deve ser de 0 a 400 pixels.".into());
+        }
+        if !(30..=100).contains(&o.opacity) {
+            e.push("A opacidade do aviso deve ser de 30 a 100.".into());
         }
         e
     }
