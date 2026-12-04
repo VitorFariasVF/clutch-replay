@@ -69,7 +69,7 @@ fn run_system(cfg: &SharedCfg, game: &SharedGame, tx: &Sender<TriggerEvent>, fre
                 if let Some(vk) = want {
                     match RegisterHotKey(None, ID, MOD_NOREPEAT, vk as u32) {
                         Ok(()) => registered = true,
-                        Err(e) => eprintln!("[hotkey] não consegui registrar a tecla (já em uso por outro app?): {e}"),
+                        Err(e) => crate::clog!("[hotkey] não consegui registrar a tecla (já em uso por outro app?): {e}"),
                     }
                 }
                 attempted = want;
@@ -111,5 +111,5 @@ fn run_polling(cfg: &SharedCfg, game: &SharedGame, tx: &Sender<TriggerEvent>, fr
 #[cfg(not(windows))]
 pub fn run(cfg: SharedCfg, _: SharedGame, _: Sender<TriggerEvent>, _: Arc<AtomicBool>, _: Arc<AtomicBool>) {
     let _ = settings(&cfg);
-    eprintln!("[hotkey] só disponível no Windows");
+    crate::clog!("[hotkey] só disponível no Windows");
 }

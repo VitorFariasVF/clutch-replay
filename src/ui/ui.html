@@ -9,7 +9,6 @@
 <option value="rack-audio">Rack de áudio</option><option value="cartao-perfurado">Cartão perfurado</option><option value="suico">Suíço</option>
 <option value="brutalista">Brutalista</option><option value="carta-nautica">Carta náutica</option><option value="lcd">LCD portátil</option><option value="prancha">Prancha de engenharia</option>
 </select></label></header>
-<p id="msg"></p>
 
 <section class="blk">
 <h2>Preset</h2>
@@ -50,6 +49,7 @@
 <table id="sources"></table>
 <p><label><input id="record_raw" type="checkbox"> Gravar os dados crus do LoL e do CS2 (depuração: vira material de teste com partidas reais)</label></p>
 <p><small>Se uma fonte diz "Aguardando" com o jogo aberto, ela não está recebendo dados: veja a mensagem. Atualiza a cada 5 s.</small></p>
+<p><small>Registro do app (para mandar quando algo falhar): <code id="logdir"></code> · dados crus: <code id="rawdir"></code></small></p>
 </section>
 <section class="blk">
 <h2>Gatilhos</h2>
@@ -130,7 +130,7 @@
 <h2>CS2</h2>
 <p><button onclick="cs2install()">Instalar integração do CS2</button> <span id="cs2msg"></span> <small>(grava o arquivo que faz o CS2 enviar kills, mapa e round; reinicie o CS2 depois)</small></p>
 </section>
-<p class="savebar"><button id="savebtn" onclick="save()">Salvar</button></p>
+<p class="savebar"><button id="savebtn" onclick="save()">Salvar</button> <span id="msg" role="status"></span></p>
 <footer id="ver"></footer>
 <script>
 const $ = id => document.getElementById(id);
@@ -168,6 +168,7 @@ function show(s) {
   fillDevices('v_dev', s.audio_devices, vc.device);
   $('v_status').textContent = 'Amostras: ' + vs.samples + '/' + vs.max_samples + ' (mínimo ' + vs.min_samples + ') | Modelo treinado: ' + (vs.trained ? 'sim' : 'não');
   renderSources(s.sources);
+  $('logdir').textContent = s.log_dir; $('rawdir').textContent = s.raw_dir;
   setTheme(c.theme);
   $('ver').textContent = 'Clutch Replay ' + s.version;
   $('p_enabled').checked = c.pubg.enabled;
@@ -185,11 +186,12 @@ function show(s) {
   for (const [k, v] of Object.entries(s.example_paths)) $('p_' + k).textContent = v;
   $('presets').innerHTML = '';
   s.presets.forEach(p => { const b = document.createElement('button'); b.textContent = p.name + (c.preset === p.name ? ' ✓' : '');
-    b.title = p.description; b.onclick = () => post('/api/preset/' + p.name); $('presets').append(b, ' ', p.description, ' | '); });
+    b.title = p.description; b.onclick = async () => { if (await save()) post('/api/preset/' + p.name); }; // salva o que foi mudado antes, senão o preset descartaria $('presets').append(b, ' ', p.description, ' | '); });
   $('gpusum').textContent = s.gpu.summary;
   $('gpulist').innerHTML = s.gpu.adapters.map(v => '<li>' + esc(v.adapter.name) + ' [' + esc(v.adapter.vendor) + ', ' + esc(v.adapter.vram_mb) + ' MB] — ' + esc(v.status) + ': ' + esc(v.message) + '</li>').join('');
   $('encs').textContent = s.gpu.encoders.length ? 'Encoders de hardware: ' + s.gpu.encoders.join(', ') : '';
-  $('msg').textContent = s.errors.length ? 'Erros: ' + s.errors.join(' ') : '';
+  $('msg').textContent = s.errors.length ? 'Não salvou: ' + s.errors.join(' ') : '';
+  $('msg').classList.toggle('err', s.errors.length > 0);
 }
 function esc(x) { return String(x).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c])); }
 // Mantém o dispositivo salvo mesmo que ele não esteja conectado agora (senão salvar o apagaria).

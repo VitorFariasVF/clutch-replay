@@ -18,7 +18,7 @@ pub fn run(port: u16, tx: Sender<TriggerEvent>, stop: Arc<AtomicBool>, cfg: crat
         Ok(s) => s,
         Err(e) => {
             crate::base::health::status("cs2", &format!("Erro: não abriu a porta {port} ({e}). Outro programa a usa?"));
-            return eprintln!("[cs2] não consegui abrir a porta {port}: {e}");
+            return crate::clog!("[cs2] não consegui abrir a porta {port}: {e}");
         }
     };
     crate::base::health::status(

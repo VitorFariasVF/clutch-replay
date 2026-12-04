@@ -395,8 +395,8 @@ pub fn run(
         }
         if freeze.swap(false, Relaxed) {
             match thumbs.freeze(&dir) {
-                Ok(n) => println!("[pubg] {n} quadros guardados para calibração"),
-                Err(e) => eprintln!("[pubg] falha ao guardar quadros: {e}"),
+                Ok(n) => crate::clog!("[pubg] {n} quadros guardados para calibração"),
+                Err(e) => crate::clog!("[pubg] falha ao guardar quadros: {e}"),
             }
         }
         for k in matcher.feed(&frame, Instant::now()) {
@@ -502,7 +502,7 @@ mod tests {
             m.feed(f, t0 + Duration::from_millis(250 * i as u64));
         }
         let per = t0.elapsed() / frames.len() as u32;
-        println!("8 modelos 140x22: {per:?} por quadro; a 4 quadros/s = {:.2}% de um núcleo", per.as_secs_f64() * 4.0 * 100.0);
+        crate::clog!("8 modelos 140x22: {per:?} por quadro; a 4 quadros/s = {:.2}% de um núcleo", per.as_secs_f64() * 4.0 * 100.0);
     }
 
     #[test]

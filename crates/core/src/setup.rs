@@ -60,6 +60,8 @@ impl Engine {
             "voice_status": { "samples": samples, "trained": trained, "min_samples": voice::MIN_SAMPLES, "max_samples": voice::MAX_SAMPLES },
             "sources": crate::base::health::snapshot(),
             "version": env!("CARGO_PKG_VERSION"),
+            "log_dir": crate::base::logfile::dir(),
+            "raw_dir": crate::base::rawlog::dir(),
             "buffer_mb": cfg.buffer_mb(),
             "effective_max_clip": cfg.effective_max_clip(),
             "example_paths": {

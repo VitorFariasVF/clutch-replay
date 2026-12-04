@@ -226,10 +226,16 @@ impl Aac {
 /// Roda até `stop`. Erros são só registrados: sem áudio o clip sai mudo, não falha.
 pub fn run(cfg: SharedCfg, pid: u32, ring: SharedRing, stop: Arc<AtomicBool>) {
     if cfg.read().unwrap().audio.active_sources().is_empty() {
+        crate::base::health::status("audio", "Desligado (modo sem áudio)");
         return;
     }
-    if let Err(e) = run_inner(&cfg, pid, &ring, &stop) {
-        eprintln!("[audio] erro: {e}. Os clips sairão sem áudio.");
+    crate::base::health::status("audio", "Abrindo as fontes de áudio...");
+    match run_inner(&cfg, pid, &ring, &stop) {
+        Ok(()) => crate::base::health::status("audio", "Parado (jogo fechado)"),
+        Err(e) => {
+            crate::clog!("[audio] erro: {e}. Os clips sairão sem áudio.");
+            crate::base::health::status("audio", &format!("Erro: {e}. Os clips saem sem áudio; veja o log."));
+        }
     }
 }
 
@@ -249,13 +255,17 @@ fn run_inner(cfg: &SharedCfg, pid: u32, ring: &SharedRing, stop: &AtomicBool) ->
         };
         match cap {
             Ok(c) => caps.push(Some(c)),
-            Err(e) => { eprintln!("[audio] fonte {kind:?} indisponível: {e}"); caps.push(None); }
+            Err(e) => { crate::clog!("[audio] fonte {kind:?} indisponível (pid {pid}): {e:?}"); caps.push(None); }
         }
     }
     if caps.iter().all(Option::is_none) {
         return Err(anyhow!("nenhuma fonte de áudio pôde ser aberta"));
     }
     let aac = Aac::new(audio.bitrate_kbps)?;
+    let open: Vec<String> = sources.iter().zip(&caps).filter(|(_, c)| c.is_some()).map(|((k, _, _), _)| format!("{k:?}")).collect();
+    crate::clog!("[audio] gravando: {}", open.join(", "));
+    crate::base::health::status("audio", &format!("Gravando ({})", open.join(", ")));
+    let mut got_sound = false;
     let mut mx = Mixer::new(sources.len());
     for (i, (_, gain, _)) in sources.iter().enumerate() {
         mx.set_gain(i, *gain);
@@ -278,9 +288,13 @@ fn run_inner(cfg: &SharedCfg, pid: u32, ring: &SharedRing, stop: &AtomicBool) ->
             let Some(c) = cap else { continue };
             buf.clear();
             if let Err(e) = c.read(&mut buf) {
-                eprintln!("[audio] fonte {:?} caiu: {e}", sources[i].0);
+                crate::clog!("[audio] fonte {:?} caiu: {e}", sources[i].0);
                 *cap = None;
                 continue;
+            }
+            if !got_sound && buf.iter().any(|x| x.abs() > 1e-4) {
+                got_sound = true;
+                crate::clog!("[audio] chegou som da fonte {:?}", sources[i].0);
             }
             mx.push(i, &buf);
         }
@@ -321,7 +335,7 @@ pub fn run_voice(cfg: SharedCfg, game: SharedGame, tx: std::sync::mpsc::Sender<T
             continue;
         }
         if let Err(e) = listen(&cfg, &game, &tx, &stop, &v, &model) {
-            eprintln!("[voz] erro: {e}; tentando de novo em 5 s");
+            crate::clog!("[voz] erro: {e}; tentando de novo em 5 s");
             std::thread::sleep(Duration::from_secs(5));
         }
     }
@@ -337,7 +351,7 @@ fn listen(
 ) -> Result<()> {
     let cap = Capture::start(endpoint_client(eCapture, &v.device)?, false)?;
     let mut det = voice::Detector::new(model, v.sensitivity)?;
-    println!("[voz] ouvindo a frase \"{}\"", v.phrase);
+    crate::clog!("[voz] ouvindo a frase \"{}\"", v.phrase);
     let (mut raw, mut carry) = (Vec::new(), Vec::new());
     let mut last_hit = std::time::Instant::now() - Duration::from_secs(60);
     while !stop.load(Relaxed) {

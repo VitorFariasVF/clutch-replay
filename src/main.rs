@@ -30,7 +30,7 @@ fn main() -> anyhow::Result<()> {
         return Ok(());
     }
     if let Some(e) = cfg0.validate().first() {
-        eprintln!("[config] {e} Corrija na tela de configuração.");
+        clutch_core::clog!("[config] {e} Corrija na tela de configuração.");
     }
     let ui_port = cfg0.ui_port;
     let engine = Engine::start(cfg0, path.clone(), None);
@@ -39,7 +39,7 @@ fn main() -> anyhow::Result<()> {
     { let engine = engine.clone(); thread::spawn(move || ui::run(engine)); }
 
     let url = format!("http://127.0.0.1:{ui_port}");
-    println!("Clutch Replay ativo. Configuração: {url}");
+    clutch_core::clog!("Clutch Replay ativo. Configuração: {url}");
     if args.get(1).map(String::as_str) == Some("--config") {
         open_browser(&url);
     }

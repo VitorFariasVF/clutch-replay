@@ -164,11 +164,11 @@ fn save(ring: &SharedRing, p: &Pending, matches: &mut Matches, obs: &crate::engi
     let (from, to) = (to_us(p.start), to_us(p.end));
     let (packets, audio) = ring.lock().unwrap().clip(from, to);
     if packets.is_empty() {
-        return eprintln!("[saver] buffer vazio para a janela do clip (gravação ativa?)");
+        return crate::clog!("[saver] buffer vazio para a janela do clip (gravação ativa?)");
     }
     let dir = p.m.as_ref().map(|m| m.dir.clone()).unwrap_or_else(|| clip_dir(&p.cfg, p.first.game, p.date));
     if let Err(e) = fs::create_dir_all(&dir) {
-        return eprintln!("[saver] não consegui criar {}: {e}", dir.display());
+        return crate::clog!("[saver] não consegui criar {}: {e}", dir.display());
     }
     let base = format!("{}_{}", chrono::Local::now().format("%H-%M-%S"), p.first.kind.slug());
     let mut out = dir.join(format!("{base}.mp4"));
@@ -179,7 +179,7 @@ fn save(ring: &SharedRing, p: &Pending, matches: &mut Matches, obs: &crate::engi
     }
     match mux::save(&out, &packets, &audio, p.cfg.audio.bitrate_kbps) {
         Ok(()) => {
-            println!("[saver] clip salvo: {} ({} quadros, áudio: {})", out.display(), packets.len(), if audio.is_empty() { "não" } else { "sim" });
+            crate::clog!("[saver] clip salvo: {} ({} quadros, áudio: {})", out.display(), packets.len(), if audio.is_empty() { "não" } else { "sim" });
             let offs: Vec<(Kind, f64)> = p.events.iter().map(|(k, i)| (*k, i.saturating_duration_since(p.start).as_secs_f64())).collect();
             let started = chrono::Local::now() - chrono::Duration::milliseconds(now_i.saturating_duration_since(p.start).as_millis() as i64);
             let mut meta = sidecar(p.first.game, &offs, started, p.end.saturating_duration_since(p.start).as_secs_f64());
@@ -191,14 +191,14 @@ fn save(ring: &SharedRing, p: &Pending, matches: &mut Matches, obs: &crate::engi
                 matches.clip_saved(&m.id, chrono::Local::now(), ClipInfo { file, start_t: t0, secs: p.end.saturating_duration_since(p.start).as_secs_f64(), kinds });
             }
             if let Err(e) = fs::write(out.with_extension("json"), meta.to_string()) {
-                eprintln!("[saver] não consegui gravar os metadados: {e}");
+                crate::clog!("[saver] não consegui gravar os metadados: {e}");
             }
             if let (Some(name), Some(mid)) = (out.file_name(), &p.mid) {
                 track.clips.entry(mid.clone()).or_default().push(name.to_string_lossy().into_owned());
             }
             obs.notify(&crate::engine::Notice::ClipSaved { game: p.first.game, path: out.clone(), kinds: p.events.iter().map(|e| e.0).collect() });
         }
-        Err(e) => eprintln!("[saver] falha ao gravar {}: {e}", out.display()),
+        Err(e) => crate::clog!("[saver] falha ao gravar {}: {e}", out.display()),
     }
 }
 

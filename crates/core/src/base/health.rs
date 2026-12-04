@@ -16,7 +16,7 @@ struct Entry {
     event_at: Option<Instant>,
 }
 
-const SOURCES: [(&str, &str); 3] = [("lol", "League of Legends"), ("cs2", "Counter-Strike 2"), ("pubg", "PUBG")];
+const SOURCES: [(&str, &str); 5] = [("lol", "League of Legends"), ("cs2", "Counter-Strike 2"), ("pubg", "PUBG"), ("audio", "Áudio dos clips"), ("overlay", "Avisos na tela")];
 
 fn map() -> &'static Mutex<HashMap<&'static str, Entry>> {
     static M: OnceLock<Mutex<HashMap<&'static str, Entry>>> = OnceLock::new();

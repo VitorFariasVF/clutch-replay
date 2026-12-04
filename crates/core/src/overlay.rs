@@ -210,6 +210,13 @@ mod win {
         SHQueryUserNotificationState().is_ok_and(|s| s == QUNS_RUNNING_D3D_FULL_SCREEN)
     }
 
+    /// Há um programa em tela cheia (exclusiva ou não)? Nesses casos a janela pode não aparecer,
+    /// então o som (modo "tela-cheia") também toca.
+    unsafe fn any_fullscreen() -> bool {
+        use windows::Win32::UI::Shell::{SHQueryUserNotificationState, QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN};
+        SHQueryUserNotificationState().is_ok_and(|s| s == QUNS_RUNNING_D3D_FULL_SCREEN || s == QUNS_BUSY)
+    }
+
     /// Retângulo do monitor onde está a janela em foco (o jogo); se não houver, o principal.
     unsafe fn screen_rect() -> (i32, i32, i32, i32) {
         let fg = GetForegroundWindow();
@@ -232,9 +239,14 @@ mod win {
             let wc = WNDCLASSW { lpfnWndProc: Some(wndproc), hInstance: hinst.into(), lpszClassName: class, ..Default::default() };
             RegisterClassW(&wc);
             let ex = WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED | WS_EX_TRANSPARENT;
-            let Ok(hwnd) = CreateWindowExW(ex, class, PCWSTR::null(), WS_POPUP, 0, 0, 10, 10, None, None, Some(hinst.into()), None) else {
-                return eprintln!("[overlay] não consegui criar a janela de avisos");
+            let hwnd = match CreateWindowExW(ex, class, PCWSTR::null(), WS_POPUP, 0, 0, 10, 10, None, None, Some(hinst.into()), None) {
+                Ok(h) => h,
+                Err(e) => {
+                    crate::base::health::status("overlay", "Erro: não consegui criar a janela de avisos (veja o log)");
+                    return crate::clog!("[overlay] não consegui criar a janela de avisos: {e:?}");
+                }
             };
+            crate::base::health::status("overlay", "Pronto");
             let mut queue: VecDeque<(Toast, bool)> = VecDeque::new(); // (aviso, som já tocado)
             let mut shown_until: Option<Instant> = None;
             let mut msg = MSG::default();
@@ -244,10 +256,11 @@ mod win {
                     DispatchMessageW(&msg);
                 }
                 while let Ok(t) = rx.try_recv() {
+                    crate::clog!("[overlay] aviso recebido: {} ({})", t.title, t.lines.join(" | "));
                     // O som sai na hora em que o aviso chega (cada aviso o seu), mesmo se ele
                     // tiver de esperar a tela voltar para aparecer.
                     let sound = cfg.read().unwrap().overlay.sound.clone();
-                    let (_, beep) = plan(exclusive_fullscreen(), &sound);
+                    let (_, beep) = plan(any_fullscreen(), &sound);
                     if beep {
                         let _ = windows::Win32::System::Diagnostics::Debug::MessageBeep(MB_ICONASTERISK);
                     }
@@ -262,7 +275,11 @@ mod win {
                 }
                 if shown_until.is_none() && !queue.is_empty() {
                     let o = cfg.read().unwrap().overlay.clone();
-                    let (show, beep) = plan(exclusive_fullscreen(), &o.sound);
+                    let excl = exclusive_fullscreen();
+                    let (show, beep) = plan(excl, &o.sound);
+                    if excl {
+                        crate::base::health::status("overlay", "Jogo em tela cheia exclusiva: aviso guardado até a tela voltar");
+                    }
                     if let Some((_, played)) = queue.front_mut() {
                         if beep && !*played {
                             let _ = windows::Win32::System::Diagnostics::Debug::MessageBeep(MB_ICONASTERISK);
@@ -280,6 +297,8 @@ mod win {
                         let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), x, y, wd, ht, SWP_NOACTIVATE | SWP_SHOWWINDOW);
                         let _ = InvalidateRect(Some(hwnd), None, true);
                         shown_until = Some(Instant::now() + Duration::from_secs(o.secs as u64));
+                        crate::clog!("[overlay] aviso mostrado em ({x},{y}) {wd}x{ht}");
+                        crate::base::health::status("overlay", "Pronto (último aviso mostrado)");
                     }
                 }
                 thread::sleep(Duration::from_millis(40));

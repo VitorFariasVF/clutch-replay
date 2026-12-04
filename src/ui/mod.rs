@@ -15,7 +15,7 @@ pub fn run(engine: Arc<Engine>) {
     let port = engine.config().ui_port;
     let server = match Server::http(("127.0.0.1", port)) {
         Ok(s) => s,
-        Err(e) => return eprintln!("[ui] não consegui abrir a porta {port}: {e}"),
+        Err(e) => return clutch_core::clog!("[ui] não consegui abrir a porta {port}: {e}"),
     };
     let ctx = Arc::new(Ctx { engine });
     // Uma thread por pedido: um vídeo sendo enviado ou um cliente lento não travam a tela.

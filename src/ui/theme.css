@@ -5,7 +5,7 @@ body{max-width:940px;margin:0 auto;padding:22px 20px 60px;position:relative}
 .top label{display:flex;align-items:center;gap:6px}
 h1{margin:0;font-size:22px}
 h2{margin:0 0 8px;font-size:15px}
-#msg{min-height:1.4em;margin:0 0 10px}
+#msg{margin-left:10px;font-weight:600}#msg.err{color:#c0001a;background:#fff;padding:2px 6px;border-radius:3px}
 section.blk{background:var(--panel);border:1px solid var(--line);padding:14px 16px;margin-bottom:18px;border-radius:var(--r)}
 p{margin:6px 0}
 small{color:var(--muted)}

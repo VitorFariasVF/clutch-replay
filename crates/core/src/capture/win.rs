@@ -164,16 +164,27 @@ pub fn run(s: Settings, ring: SharedRing, stop: &std::sync::atomic::AtomicBool, 
 
         // --- Laço principal: o encoder (assíncrono) pede entrada e entrega saída ---
         let t0 = std::time::Instant::now();
+        // Medição para o log: quadros por segundo entregues ao encoder e tempo de espera por quadro.
+        let (mut stat_t, mut stat_n, mut stat_wait) = (std::time::Instant::now(), 0u32, std::time::Duration::ZERO);
+        crate::clog!("[rec] captura iniciada: {} fps pedidos, {} kbps", s.fps, s.bitrate_bps / 1000);
         while !stop.load(Relaxed) {
             let ev = events.GetEvent(MF_EVENT_FLAG_NONE)?;
             match MF_EVENT_TYPE(ev.GetType()? as i32) {
                 METransformNeedInput => {
                     // Espera o próximo frame da captura (sem busy-loop).
+                    let wait_start = std::time::Instant::now();
                     let frame = loop {
                         if stop.load(Relaxed) { return Ok(()); }
                         if let Ok(f) = pool.TryGetNextFrame() { break f; }
                         std::thread::sleep(std::time::Duration::from_millis(2));
                     };
+                    stat_wait += wait_start.elapsed();
+                    stat_n += 1;
+                    if stat_t.elapsed() >= std::time::Duration::from_secs(30) {
+                        let secs = stat_t.elapsed().as_secs_f64();
+                        crate::clog!("[rec] {:.1} quadros/s; espera média por quadro da captura {:.1} ms", stat_n as f64 / secs, stat_wait.as_secs_f64() * 1000.0 / stat_n.max(1) as f64);
+                        (stat_t, stat_n, stat_wait) = (std::time::Instant::now(), 0, std::time::Duration::ZERO);
+                    }
                     let surf = frame.Surface()?;
                     let tex: ID3D11Texture2D = surf.cast::<IDirect3DDxgiInterfaceAccess>()?.GetInterface()?;
                     blt(&vdev, &vctx, &venum, &vproc, &out_view, &tex)?;
@@ -182,7 +193,7 @@ pub fn run(s: Settings, ring: SharedRing, stop: &std::sync::atomic::AtomicBool, 
                         last_small = std::time::Instant::now();
                         match small_frame(&vdev, &vctx, &ctx, &venum_s, &vproc_s, &out_view_s, &small, &staging, &tex) {
                             Ok(g) => { let _ = sink.tx.try_send(g); } // fila cheia = descarta
-                            Err(e) => eprintln!("[pubg] falha ao ler quadro reduzido: {e}"),
+                            Err(e) => crate::clog!("[pubg] falha ao ler quadro reduzido: {e}"),
                         }
                     }
                     let buf = MFCreateDXGISurfaceBuffer(&ID3D11Texture2D::IID, &nv12, 0, false)?;

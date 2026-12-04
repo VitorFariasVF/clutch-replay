@@ -72,7 +72,7 @@ impl Engine {
         }
         let fixed = cep::matches::recover_interrupted(&cfg0.output_dir);
         if fixed > 0 {
-            println!("[partida] {fixed} partida(s) interrompida(s) marcadas como tal");
+            crate::clog!("[partida] {fixed} partida(s) interrompida(s) marcadas como tal");
         }
         rawlog::set_enabled(cfg0.record_raw);
         let keep = cfg0.buffer_secs;
@@ -89,6 +89,7 @@ impl Engine {
 
         // Avisos na tela: a janela fica numa thread; os avisos do motor viram textos e entram no canal.
         let (toast_tx, overlay_thread) = crate::overlay::spawn(cfg.clone(), shutdown.clone());
+        crate::clog!("[motor] Clutch Replay {} iniciado; dados em {}", env!("CARGO_PKG_VERSION"), path.parent().map(|p| p.display().to_string()).unwrap_or_default());
         let obs = {
             let (cfg, toast_tx) = (cfg.clone(), Mutex::new(toast_tx.clone()));
             Observer(Some(Arc::new(move |n: &Notice| {
@@ -200,7 +201,7 @@ fn supervise(cfg: SharedCfg, game: SharedGame, tx: mpsc::Sender<TriggerEvent>, r
         let detected = detector.running_game();
         let game_now = detected.map(|d| d.0);
         if game_now != last {
-            println!("[detect] jogo: {:?}", game_now);
+            crate::clog!("[detect] jogo: {:?}", game_now);
             // O jogo fechou (ou trocou): a partida dele acabou, mesmo que a API não tenha avisado.
             if let Some(prev) = last {
                 let _ = tx.send(TriggerEvent::now(prev, Kind::MatchEnd));
@@ -256,14 +257,14 @@ fn start_recorder(cfg: &SharedCfg, ring: ring::SharedRing, stop: Arc<AtomicBool>
             let c = cfg.read().unwrap().clone();
             let report = gpu::detect();
             let Some(idx) = gpu::pick(&report, &c.gpu) else {
-                eprintln!("[rec] sem GPU compatível ({}). Veja a tela de configuração.", report.summary);
+                crate::clog!("[rec] sem GPU compatível ({}). Veja a tela de configuração.", report.summary);
                 triggers::lol::nap(&stop, Duration::from_secs(10));
                 continue;
             };
             let vendor = report.adapters.iter().find(|v| v.adapter.index == idx).map(|v| v.adapter.vendor).unwrap_or(gpu::Vendor::Other);
             let s = win::Settings { fps: c.fps, bitrate_bps: c.bitrate_kbps * 1000, adapter: Some(idx), vendor_kw: vendor.keyword() };
             if let Err(e) = win::run(s, ring.clone(), &stop, sink.clone()) {
-                eprintln!("[rec] erro na captura: {e}; tentando de novo em 5 s");
+                crate::clog!("[rec] erro na captura: {e}; tentando de novo em 5 s");
                 triggers::lol::nap(&stop, Duration::from_secs(5));
             }
         }
@@ -273,7 +274,7 @@ fn start_recorder(cfg: &SharedCfg, ring: ring::SharedRing, stop: Arc<AtomicBool>
 
 #[cfg(not(windows))]
 fn start_recorder(_: &SharedCfg, _: ring::SharedRing, _: Arc<AtomicBool>, _: u32, _: SharedGame, _: mpsc::Sender<TriggerEvent>, _: pubg::SmallSink) -> Vec<JoinHandle<()>> {
-    eprintln!("[rec] captura só existe no Windows");
+    crate::clog!("[rec] captura só existe no Windows");
     Vec::new()
 }
 
