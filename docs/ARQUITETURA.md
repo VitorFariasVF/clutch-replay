@@ -28,12 +28,14 @@ thread que decide o que vira clip e onde o arquivo é gravado.
 | Pasta | O que tem |
 |---|---|
 | `crates/cep/` | **crate `clutch-cep`**: modelo de evento, trackers de LoL e CS2, partidas, formato dos arquivos. Sem rede, sem vídeo, sem Windows |
-| `src/base/` | `events` (reexporta a `cep`), `config` (configuração, presets, filtros por jogo), `clock` |
-| `src/triggers/` | fontes de eventos com I/O: `lol` e `cs2` (rede, usam os trackers da `cep`), `pubg` (tela), `hotkey`, `voice` |
-| `src/clips/` | `saver` (funde eventos, janelas, usa `cep::matches`), `ring` (buffer em RAM), `mux` (MP4) |
-| `src/capture/` | `win` (captura + encoder), `gpu` (detecção AMD/NVIDIA/Intel), `detect` (qual jogo está aberto) |
-| `src/audio/` | `win` (WASAPI), `mixer` (mistura com volume por fonte), `mod` (lista de dispositivos) |
-| `src/ui/` | telas locais: `mod.rs` (servidor), `ui.html` (configuração), `library.html` + `library.rs` (biblioteca), `theme.css` (os 10 temas) |
+| `crates/core/` | **crate `clutch-core`**: o motor inteiro, sem interface de usuário (`Engine`, `Notice`, `library`). Tudo abaixo (`base`, `triggers`, `clips`, `capture`, `audio`) mora em `crates/core/src/` |
+| `crates/core/src/base/` | `events` (reexporta a `cep`), `config` (configuração, presets, filtros por jogo), `clock` |
+| `crates/core/src/triggers/` | fontes de eventos com I/O: `lol` e `cs2` (rede, usam os trackers da `cep`), `pubg` (tela), `hotkey`, `voice` |
+| `crates/core/src/clips/` | `saver` (funde eventos, janelas, usa `cep::matches`), `ring` (buffer em RAM), `mux` (MP4) |
+| `crates/core/src/capture/` | `win` (captura + encoder), `gpu` (detecção AMD/NVIDIA/Intel), `detect` (qual jogo está aberto) |
+| `crates/core/src/audio/` | `win` (WASAPI), `mixer` (mistura com volume por fonte), `mod` (lista de dispositivos) |
+| `crates/core/src/library.rs` | ler, abrir e apagar partidas e clips (usado pela biblioteca, com validação de caminhos) |
+| `src/` (app) | só a interface: `main.rs` liga o `Engine`; `ui/` tem o servidor local, `ui.html` (configuração), `library.html` (biblioteca) e `theme.css` (os 10 temas) |
 | `docs/` | esta documentação |
 
 Código que só existe no Windows fica sob `#[cfg(windows)]` (`capture/win`, `audio/win`).
@@ -61,3 +63,16 @@ Biblioteca: `GET /biblioteca` (página), `GET /api/library` (dias, partidas e cl
 
 `cargo test --workspace` (Linux ou Windows). Cobrem os trackers (LoL, CS2), partidas, o saver, o buffer,
 o PUBG por tela, a configuração. Não cobrem captura, encoder, áudio nem teclado: isso exige Windows com jogo.
+
+## Usar o motor com outra interface
+
+O app `clutch-replay` é só uma casca sobre `clutch-core`. Outro aplicativo depende de `clutch-core`, chama `Engine::start(config, caminho_da_config, Some(callback))` e desenha a própria interface:
+
+- `engine.clip_now()`: clip manual.
+- `engine.config()` / `engine.set_config(nova)`: ler e aplicar a configuração (valida e salva).
+- `engine.sources()`: estado de cada fonte de eventos; `engine.current_game()`.
+- `Notice` no callback: `Event`, `ClipSaved`, `GameChanged`.
+- `clutch_core::library`: listar partidas e clips, ler a timeline, apagar um clip.
+- `engine.shutdown()` e `engine.wait()`.
+
+Captura e áudio só existem no Windows; em outros sistemas o motor compila e a lógica roda, mas não grava vídeo. Limite atual: os leitores de eventos (LoL, CS2, PUBG, tecla) terminam junto com o processo; `shutdown()` para a gravação e o supervisor.

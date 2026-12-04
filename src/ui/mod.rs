@@ -1,10 +1,11 @@
 //! Tela de configuração: página local simples em http://127.0.0.1:<ui_port>.
 //! Sem visual definido de propósito; só formulário + JSON.
-use crate::{
+use clutch_core::{
     audio,
     base::config::{available_triggers, clip_dir, presets, Config, SharedCfg},
     base::events::Game,
     capture::gpu,
+    library,
     clips::ring::SharedRing,
     triggers::pubg,
     triggers::voice,
@@ -13,7 +14,6 @@ use serde_json::json;
 use std::{path::PathBuf, sync::Mutex};
 use tiny_http::{Header, Method, Request, Response, Server};
 
-mod library;
 
 const PAGE: &str = include_str!("ui.html");
 const LIBRARY: &str = include_str!("library.html");
@@ -74,7 +74,7 @@ fn state(ctx: &Ctx, errors: Vec<String>) -> serde_json::Value {
         "audio_devices": audio::list_capture_devices(),
         "voice_status": { "samples": voice::status(&voice::voice_dir()).0, "trained": voice::status(&voice::voice_dir()).1,
                           "min_samples": voice::MIN_SAMPLES, "max_samples": voice::MAX_SAMPLES },
-        "sources": crate::base::health::snapshot(),
+        "sources": clutch_core::base::health::snapshot(),
         "version": env!("CARGO_PKG_VERSION"),
         "errors": errors,
         "buffer_mb": cfg.buffer_mb(),
@@ -98,7 +98,7 @@ fn apply(ctx: &Ctx, new: Config) -> Result<(), Vec<String>> {
     }
     new.save(&ctx.path).map_err(|e| vec![format!("Falha ao salvar: {e}")])?;
     ctx.ring.lock().unwrap().set_keep(new.buffer_secs);
-    crate::base::rawlog::set_enabled(new.record_raw);
+    clutch_core::base::rawlog::set_enabled(new.record_raw);
     *ctx.cfg.write().unwrap() = new;
     Ok(())
 }
@@ -192,7 +192,7 @@ fn handle(ctx: &Ctx, port: u16, mut req: Request) {
         },
         (Method::Post, "/api/voice/record") => {
             let dev = ctx.cfg.read().unwrap().voice.device.clone();
-            match crate::audio::record_voice_sample(&dev, 2.5).and_then(|pcm| voice::save_sample(&voice::voice_dir(), &pcm)) {
+            match clutch_core::audio::record_voice_sample(&dev, 2.5).and_then(|pcm| voice::save_sample(&voice::voice_dir(), &pcm)) {
                 Ok(_) => json_resp(200, state(ctx, vec![])),
                 Err(e) => json_resp(400, state(ctx, vec![format!("Falha ao gravar a amostra: {e}")])),
             }

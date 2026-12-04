@@ -45,7 +45,7 @@ pub fn window_secs(c: &Config, k: Kind) -> (u64, u64) {
     if matches!(k, Kind::Manual | Kind::Voice) { (c.manual_pre_secs, c.manual_post_secs) } else { (c.pre_secs, c.post_secs) }
 }
 
-pub fn run(cfg: SharedCfg, ring: SharedRing, rx: Receiver<TriggerEvent>) {
+pub fn run(cfg: SharedCfg, ring: SharedRing, rx: Receiver<TriggerEvent>, obs: crate::engine::Observer) {
     let mut pending: Option<Pending> = None;
     let mut matches = Matches::default();
     loop {
@@ -60,10 +60,12 @@ pub fn run(cfg: SharedCfg, ring: SharedRing, rx: Receiver<TriggerEvent>) {
                 let day_dir = clip_dir(&c, ev.game, chrono::Local::now().date_naive());
                 let m = matches.handle(c.separate_matches, &day_dir, &ev, chrono::Local::now());
                 if matches!(ev.kind, Kind::MatchStart | Kind::MatchEnd) {
+                    obs.notify(&crate::engine::Notice::Event { game: ev.game, kind: ev.kind, clipped: false });
                     continue;
                 }
                 let ok = allowed(&c, ev.game, ev.kind);
                 append_timeline(&day_dir, &ev, ok, m.as_ref());
+                obs.notify(&crate::engine::Notice::Event { game: ev.game, kind: ev.kind, clipped: ok });
                 if !ok {
                     continue;
                 }
@@ -77,7 +79,7 @@ pub fn run(cfg: SharedCfg, ring: SharedRing, rx: Receiver<TriggerEvent>) {
                     }
                     _ => {
                         if let Some(p) = pending.take() {
-                            save(&ring, &p, &mut matches);
+                            save(&ring, &p, &mut matches, &obs);
                         }
                         pending = Some(Pending {
                             first: ev,
@@ -93,7 +95,7 @@ pub fn run(cfg: SharedCfg, ring: SharedRing, rx: Receiver<TriggerEvent>) {
             }
             Err(RecvTimeoutError::Timeout) => {
                 if let Some(p) = pending.take() {
-                    save(&ring, &p, &mut matches);
+                    save(&ring, &p, &mut matches, &obs);
                 }
             }
             Err(RecvTimeoutError::Disconnected) => return,
@@ -101,7 +103,7 @@ pub fn run(cfg: SharedCfg, ring: SharedRing, rx: Receiver<TriggerEvent>) {
     }
 }
 
-fn save(ring: &SharedRing, p: &Pending, matches: &mut Matches) {
+fn save(ring: &SharedRing, p: &Pending, matches: &mut Matches, obs: &crate::engine::Observer) {
     // Instant → µs do relógio do capturador.
     let (now_i, now_us) = (Instant::now(), clock::now_us());
     let to_us = |i: Instant| now_us.saturating_sub(now_i.saturating_duration_since(i).as_micros() as u64);
@@ -137,6 +139,7 @@ fn save(ring: &SharedRing, p: &Pending, matches: &mut Matches) {
             if let Err(e) = fs::write(out.with_extension("json"), meta.to_string()) {
                 eprintln!("[saver] não consegui gravar os metadados: {e}");
             }
+            obs.notify(&crate::engine::Notice::ClipSaved { game: p.first.game, path: out.clone(), kinds: p.events.iter().map(|e| e.0).collect() });
         }
         Err(e) => eprintln!("[saver] falha ao gravar {}: {e}", out.display()),
     }
