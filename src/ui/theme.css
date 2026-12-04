@@ -162,3 +162,6 @@ nav a.on{background:var(--acc);color:var(--onacc);border-color:var(--acc)}
 #clips a{color:inherit}
 #tl .ev{z-index:2}
 #view .stats{color:var(--muted)}
+#menu,#submenu{flex-wrap:wrap;margin-bottom:12px}
+#submenu{font-size:13px;padding-left:12px;margin-bottom:22px}
+#submenu[hidden]{display:none}

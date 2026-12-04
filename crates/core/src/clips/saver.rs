@@ -130,6 +130,9 @@ pub fn run(cfg: SharedCfg, ring: SharedRing, rx: Receiver<TriggerEvent>, obs: cr
                         if let Some(p) = pending.take() {
                             save(&ring, &p, &mut matches, &obs, &mut track);
                         }
+                        if matches!(ev.kind, Kind::Manual | Kind::Voice) {
+                            obs.notify(&crate::engine::Notice::ClipSaving { game: ev.game });
+                        }
                         pending = Some(Pending {
                             first: ev,
                             cfg: c,

@@ -10,11 +10,14 @@
 <option value="brutalista">Brutalista</option><option value="carta-nautica">Carta náutica</option><option value="lcd">LCD portátil</option><option value="prancha">Prancha de engenharia</option>
 </select></label></header>
 
-<section class="blk">
+<nav id="menu" aria-label="Seções da configuração"></nav>
+<nav id="submenu" aria-label="Subseções"></nav>
+
+<section class="blk" data-m="Geral" data-s="Preset">
 <h2>Preset</h2>
 <p id="presets"></p>
 </section>
-<section class="blk">
+<section class="blk" data-m="Geral" data-s="Pastas">
 <h2>Pastas</h2>
 <p>Pasta base: <input id="output_dir" size="50"></p>
 <p>Pasta de cada jogo (criada dentro da base, com uma subpasta por dia):</p>
@@ -25,7 +28,7 @@
 <tr><td>Outros / sem jogo</td><td><input id="f_other"></td><td id="p_outros"></td></tr>
 </table>
 </section>
-<section class="blk">
+<section class="blk" data-m="Gravação" data-s="Tempos">
 <h2>Tempos (segundos)</h2>
 <p>Buffer (vídeo guardado na RAM): <input id="buffer_secs" type="number" min="10" max="600"> <span id="ram"></span></p>
 <p>Gatilho automático — antes: <input id="pre_secs" type="number" min="1"> depois: <input id="post_secs" type="number" min="1"></p>
@@ -34,9 +37,10 @@
 
 <p><label><input id="separate_matches" type="checkbox"> Separar por partida (uma subpasta por partida, com os clips, a linha do tempo e um resumo)</label></p>
 </section>
-<section class="blk">
+<section class="blk" data-m="Avisos" data-s="Na tela">
 <h2>Avisos na tela</h2>
 <p><label><input id="ov_enabled" type="checkbox"> Mostrar um aviso pequeno ao iniciar e ao encerrar a partida (com o nome dos replays salvos)</label></p>
+<p><strong>Atenção: ligar os avisos pode causar lag no jogo</strong> quando a janela aparece ou some. Por isso vêm desligados.</p>
 <p>Canto: <select id="ov_corner"><option value="topo-direita">Topo, direita</option><option value="topo-esquerda">Topo, esquerda</option><option value="baixo-direita">Baixo, direita</option><option value="baixo-esquerda">Baixo, esquerda</option></select>
  Tamanho: <select id="ov_size"><option value="pequeno">Pequeno</option><option value="medio">Médio</option><option value="grande">Grande</option></select></p>
 <p>Fica na tela por <input id="ov_secs" type="number" min="2" max="30"> s · Margem da borda <input id="ov_margin" type="number" min="0" max="400"> px · Opacidade <input id="ov_opacity" type="number" min="30" max="100"> %
@@ -44,14 +48,14 @@
  <button onclick="ovtest()">Testar</button></p>
 <p><small>É uma janela comum por cima do jogo, sem tocar nele. Aparece com o jogo em janela, tela cheia sem bordas e, na maioria dos casos, em tela cheia no Windows 10/11. Se o jogo estiver em tela cheia exclusiva de verdade, o app toca um som e mostra o aviso quando a tela voltar (fim da partida ou alt-tab). Para ver sempre, use "tela cheia sem bordas" / "janela sem bordas" no jogo (no CS2, sem a opção -vulkan).</small></p>
 </section>
-<section class="blk">
+<section class="blk" data-m="Diagnóstico" data-s="Fontes de eventos">
 <h2>Fontes de eventos</h2>
 <table id="sources"></table>
 <p><label><input id="record_raw" type="checkbox"> Gravar os dados crus do LoL e do CS2 (depuração: vira material de teste com partidas reais)</label></p>
 <p><small>Se uma fonte diz "Aguardando" com o jogo aberto, ela não está recebendo dados: veja a mensagem. Atualiza a cada 5 s.</small></p>
 <p><small>Registro do app (para mandar quando algo falhar): <code id="logdir"></code> · dados crus: <code id="rawdir"></code></small></p>
 </section>
-<section class="blk">
+<section class="blk" data-m="Gatilhos" data-s="Eventos e tecla">
 <h2>Gatilhos</h2>
 <p><label><input id="auto_enabled" type="checkbox"> Automáticos (kills, multikills, objetivos)</label></p>
 <p>Gatilhos automáticos por jogo (campos cinza = o app não detecta nesse jogo):</p>
@@ -64,7 +68,7 @@
   <option value="leitura">Leitura de teclado (a tecla continua chegando ao jogo)</option>
  </select></p>
 </section>
-<section class="blk">
+<section class="blk" data-m="Áudio" data-s="Fontes e volume">
 <h2>Áudio</h2>
 <p>Modo:
  <select id="a_mode">
@@ -79,11 +83,14 @@
 <tr><td>Sistema (todo o som do PC)</td><td><input id="a_sys_en" type="checkbox"></td><td><input id="a_sys_vol" type="number" min="0" max="200"></td><td></td></tr>
 <tr><td>Microfone</td><td><input id="a_mic_en" type="checkbox"></td><td><input id="a_mic_vol" type="number" min="0" max="200"></td><td><select id="a_mic_dev"></select></td></tr>
 </table>
-<p><small>Volume 0 = mudo. No modo "Só o áudio do jogo" vale o volume do jogo. Volumes mudam ao vivo; ligar/desligar fontes vale na próxima vez que o jogo abrir.</small></p>
+<p><small>Volume 0 = mudo. No modo "Só o áudio do jogo" vale o volume do jogo. Volumes mudam ao vivo; ligar/desligar fontes vale ao clicar em Salvar.</small></p>
 </div>
+<h3>Medidor de volume</h3>
+<div id="meters"></div>
+<p><small>Mostra o pico ao vivo, já com o volume salvo. Só mede enquanto um jogo está aberto e o app está gravando. "No limite" na mistura indica som estourando: baixe o volume ou desligue uma fonte.</small></p>
 <p>Qualidade do áudio (kbps): <select id="a_kbps"><option>96</option><option>128</option><option>160</option><option>192</option></select></p>
 </section>
-<section class="blk">
+<section class="blk" data-m="Gatilhos" data-s="Voz">
 <h2>Gatilho por voz</h2>
 <p><label><input id="v_enabled" type="checkbox"> Ativar (escuta o microfone só com um jogo aberto)</label></p>
 <p>Frase: <input id="v_phrase" size="24"> <small>(só um lembrete; vale o que você gravar abaixo)</small></p>
@@ -98,7 +105,7 @@
  na memória; só as amostras que você grava aqui ficam salvas, e dá para apagá-las. Ligar/desligar vale na hora;
  depois de gravar amostras novas, clique em Treinar.</small></p>
 </section>
-<section class="blk">
+<section class="blk" data-m="Jogos" data-s="PUBG">
 <h2>PUBG: reconhecimento do aviso na tela</h2>
 <p><label><input id="p_enabled" type="checkbox"> Ativar (lê uma imagem pequena da tela 4x por segundo, só com o PUBG aberto)</label></p>
 <p><small>Calibrar, uma vez por tipo de aviso: (1) em partida, quando o aviso aparecer na tela (kill, morte ou vitória),
@@ -115,18 +122,21 @@
 <p id="p_status"></p>
 <ul id="p_templates"></ul>
 </section>
-<section class="blk">
+<section class="blk" data-m="Gravação" data-s="Vídeo">
 <h2>Vídeo</h2>
-<p>FPS: <input id="fps" type="number" min="15" max="144"> Bitrate (kbps): <input id="bitrate_kbps" type="number" min="1000"></p>
-<p><small>FPS, bitrate e GPU valem na próxima vez que um jogo for aberto. Portas exigem reiniciar o app.</small></p>
+<p><label>Resolução de saída: <select id="resolution"><option value="0">A mesma do jogo</option><option value="1440">1440p</option><option value="1080">1080p (recomendado)</option><option value="900">900p</option><option value="720">720p</option><option value="480">480p</option></select></label></p>
+<p><label>FPS: <input id="fps" type="range" min="15" max="144" style="width:320px; vertical-align:middle"></label> <span id="fps_n"></span></p>
+<p><label>Bitrate: <input id="bitrate_kbps" type="range" min="1000" max="100000" step="1000" style="width:320px; vertical-align:middle"></label> <span id="bitrate_n"></span></p>
+<p><small>Confortável num PC bom: 1080p, 60 fps, até 20 Mbps (1440p: até 30 Mbps). Máximo: 144 fps e 100 Mbps; acima do recomendado pesa mais no jogo, no disco e na RAM. A resolução nunca é ampliada além da do jogo.</small></p>
+<p><small>Salvar aplica na hora, mesmo com o jogo aberto, e esvazia o buffer de vídeo. Portas exigem reiniciar o app.</small></p>
 </section>
-<section class="blk">
+<section class="blk" data-m="Gravação" data-s="Placa de vídeo">
 <h2>Placa de vídeo</h2>
 <p>Preferência: <select id="gpu"><option>auto</option><option>nvidia</option><option>amd</option><option>intel</option></select>
  <button onclick="post('/api/gpu/refresh')">Detectar de novo</button></p>
 <p id="gpusum"></p><ul id="gpulist"></ul><p><small id="encs"></small></p>
 </section>
-<section class="blk">
+<section class="blk" data-m="Jogos" data-s="CS2">
 <h2>CS2</h2>
 <p><button onclick="cs2install()">Instalar integração do CS2</button> <span id="cs2msg"></span> <small>(grava o arquivo que faz o CS2 enviar kills, mapa e round; reinicie o CS2 depois)</small></p>
 </section>
@@ -134,7 +144,13 @@
 <footer id="ver"></footer>
 <script>
 const $ = id => document.getElementById(id);
-const NUM = ['buffer_secs','pre_secs','post_secs','manual_pre_secs','manual_post_secs','max_clip_secs','fps','bitrate_kbps'];
+const NUM = ['buffer_secs','pre_secs','post_secs','manual_pre_secs','manual_post_secs','max_clip_secs','fps','bitrate_kbps','resolution'];
+function videoLabels() {
+  const f = Number($('fps').value), b = Number($('bitrate_kbps').value);
+  $('fps_n').textContent = f + ' fps' + (f > 60 ? ' (acima do recomendado)' : '');
+  $('bitrate_n').textContent = b / 1000 + ' Mbps' + (b > 30000 ? ' (acima do recomendado)' : '') + ' · buffer ≈ ' + Math.round(b * Number($('buffer_secs').value) / 8000) + ' MB';
+}
+['fps','bitrate_kbps','buffer_secs'].forEach(k => $(k).addEventListener('input', videoLabels));
 const THEMES = ['instrumentacao','carta-registro','avionica','rack-audio','cartao-perfurado','suico','brutalista','carta-nautica','lcd','prancha'];
 function setTheme(t) { if (THEMES.includes(t)) { document.documentElement.dataset.theme = t; $('theme').value = t; } }
 const CHK = ['auto_enabled','manual_enabled','separate_matches','record_raw'];
@@ -156,6 +172,7 @@ function show(s) {
   ['cs2','lol','pubg','other'].forEach(k => $('f_' + k).value = c.folders[k]);
   NUM.forEach(k => $(k).value = c[k]);
   CHK.forEach(k => $(k).checked = c[k]);
+  videoLabels();
   const a = c.audio;
   $('a_mode').value = a.mode; $('a_kbps').value = a.bitrate_kbps;
   $('a_game_en').checked = a.game.enabled; $('a_game_vol').value = a.game.volume;
@@ -186,7 +203,8 @@ function show(s) {
   for (const [k, v] of Object.entries(s.example_paths)) $('p_' + k).textContent = v;
   $('presets').innerHTML = '';
   s.presets.forEach(p => { const b = document.createElement('button'); b.textContent = p.name + (c.preset === p.name ? ' ✓' : '');
-    b.title = p.description; b.onclick = async () => { if (await save()) post('/api/preset/' + p.name); }; // salva o que foi mudado antes, senão o preset descartaria $('presets').append(b, ' ', p.description, ' | '); });
+    b.title = p.description; b.onclick = async () => { if (await save()) post('/api/preset/' + p.name); }; // salva o que foi mudado antes, senão o preset descartaria
+    $('presets').append(b, ' ', p.description, ' | '); });
   $('gpusum').textContent = s.gpu.summary;
   $('gpulist').innerHTML = s.gpu.adapters.map(v => '<li>' + esc(v.adapter.name) + ' [' + esc(v.adapter.vendor) + ', ' + esc(v.adapter.vram_mb) + ' MB] — ' + esc(v.status) + ': ' + esc(v.message) + '</li>').join('');
   $('encs').textContent = s.gpu.encoders.length ? 'Encoders de hardware: ' + s.gpu.encoders.join(', ') : '';
@@ -268,6 +286,34 @@ function save() {
 async function ovtest() { if (!await save()) return; fetch('/api/overlay/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); }
 $('theme').onchange = () => { setTheme($('theme').value); save(); };
 $('a_mode').onchange = () => $('mixer').style.display = $('a_mode').value === 'mixer' ? '' : 'none';
+// Menus saem de data-m / data-s das seções; a seção aberta fica no endereço (#2), então recarregar mantém.
+const SECS = [...document.querySelectorAll('section[data-m]')];
+const MENUS = ['Geral','Gravação','Áudio','Gatilhos','Jogos','Avisos','Diagnóstico'];
+function link(i, text, on) { const a = document.createElement('a'); a.href = '#' + i; a.textContent = text; if (on) { a.className = 'on'; a.setAttribute('aria-current', 'page'); } return a; }
+function navigate() {
+  const cur = SECS[Number(location.hash.slice(1))] || SECS[0], m = cur.dataset.m;
+  SECS.forEach(s => s.hidden = s !== cur);
+  $('menu').replaceChildren(...MENUS.map(n => link(SECS.findIndex(s => s.dataset.m === n), n, n === m)));
+  const subs = SECS.filter(s => s.dataset.m === m);
+  $('submenu').replaceChildren(...subs.map(s => link(SECS.indexOf(s), s.dataset.s, s === cur)));
+  $('submenu').hidden = subs.length < 2;
+}
+window.onhashchange = navigate;
+navigate();
+const METER = { Game: 'Jogo', System: 'Sistema', Mic: 'Microfone', Mix: 'Mistura (vai para o clip)' };
+function renderLevels(list) {
+  if (!list.length) { $('meters').textContent = 'Sem sinal: abra um jogo com o áudio ligado.'; return; }
+  $('meters').replaceChildren(...list.map(l => {
+    const db = l.peak > 0 ? Math.max(-60, Math.min(0, 20 * Math.log10(l.peak))) : -60;
+    const row = document.createElement('p'), m = document.createElement('meter');
+    m.min = -60; m.max = 0; m.low = -18; m.high = -6; m.optimum = -40; m.value = db;
+    m.style.width = '240px'; m.setAttribute('aria-label', METER[l.name] || l.name);
+    // 0,8 é onde o limitador do mixer começa a achatar o som.
+    row.append(m, ' ' + (METER[l.name] || l.name) + ': ' + Math.round(db) + ' dB' + (l.peak >= 0.8 ? ' — no limite' : ''));
+    return row;
+  }));
+}
+setInterval(() => { if (!$('meters').closest('section').hidden) fetch('/api/levels').then(r => r.json()).then(renderLevels).catch(() => renderLevels([])); }, 200);
 fetch('/api/state').then(r => r.json()).then(show);
 </script>
 </body></html>

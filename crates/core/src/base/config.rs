@@ -187,7 +187,7 @@ pub const OVERLAY_SIZES: [&str; 3] = ["pequeno", "medio", "grande"];
 
 impl Default for OverlayCfg {
     fn default() -> Self {
-        Self { enabled: true, corner: "topo-direita".into(), size: "medio".into(), secs: 6, margin: 24, opacity: 92, sound: "tela-cheia".into() }
+        Self { enabled: false, corner: "topo-direita".into(), size: "medio".into(), secs: 6, margin: 24, opacity: 92, sound: "tela-cheia".into() }
     }
 }
 
@@ -251,6 +251,8 @@ pub struct Config {
     pub max_clip_secs: u64,
     pub fps: u32,
     pub bitrate_kbps: u32,
+    /// Altura do vídeo gravado (720, 1080...). 0 = a mesma do jogo. Nunca amplia.
+    pub resolution: u32,
     pub manual_enabled: bool,
     pub auto_enabled: bool,
     /// Visual da tela de configuração (um dos de `THEMES`).
@@ -286,7 +288,7 @@ impl Default for Config {
             voice: VoiceCfg::default(),
             preset: "equilibrado".into(),
             buffer_secs: 0, pre_secs: 0, post_secs: 0, manual_pre_secs: 0, manual_post_secs: 0,
-            max_clip_secs: 0, fps: 0, bitrate_kbps: 0,
+            max_clip_secs: 0, fps: 0, bitrate_kbps: 0, resolution: 0,
             manual_enabled: true,
             auto_enabled: true,
             theme: "carta-registro".into(),
@@ -329,6 +331,9 @@ pub struct Preset {
 
 /// Temas da tela de configuração, na ordem do seletor.
 pub const THEMES: [&str; 10] = ["instrumentacao", "carta-registro", "avionica", "rack-audio", "cartao-perfurado", "suico", "brutalista", "carta-nautica", "lcd", "prancha"];
+
+/// Alturas de saída aceitas (0 = a do jogo).
+pub const RESOLUTIONS: [u32; 6] = [0, 480, 720, 900, 1080, 1440];
 
 pub fn presets() -> Vec<Preset> {
     vec![
@@ -392,6 +397,9 @@ impl Config {
         range(self.max_clip_secs, 5, 600, "Duração máxima do clip", &mut e);
         range(self.fps as u64, 15, 144, "FPS", &mut e);
         range(self.bitrate_kbps as u64, 1000, 100_000, "Bitrate (kbps)", &mut e);
+        if !RESOLUTIONS.contains(&self.resolution) {
+            e.push("Resolução deve ser 0 (a do jogo), 480, 720, 900, 1080 ou 1440.".into());
+        }
         let need = (self.pre_secs + self.post_secs).max(self.manual_pre_secs + self.manual_post_secs) + 2;
         if self.buffer_secs < need {
             e.push(format!("O buffer ({} s) é menor que o necessário ({need} s = antes + depois + 2 s de margem).", self.buffer_secs));

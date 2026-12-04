@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="avionica"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Clutch Replay — Protótipo</title>
+<style>
+/* Cada tema só define variáveis; os componentes são um só. */
+:root{--kill:#ff8a95;--death:#c9d3dd;--assist:#6fd8ff;--r:12px;--r2:8px;color-scheme:dark}
+html[data-theme=instrumentacao]{--bg:#c3c9b6;--surface:#d3d8c8;--surface2:#e3e6da;--text:#20241a;--muted:#3f4535;--line:#9aa28a;--accent:#7a5200;--on-accent:#fff8e8;--font:"Arial Narrow","Helvetica Neue",Arial,sans-serif}
+html[data-theme=carta-registro]{--bg:#f3f6f1;--surface:#fcfdfb;--surface2:#e8f1ee;--text:#12303f;--muted:#3a616d;--line:#b5d0cb;--accent:#b0232a;--on-accent:#fff;--font:"Courier New",Courier,monospace}
+html[data-theme=avionica]{--bg:#07131f;--surface:#0d1c2b;--surface2:#142739;--text:#dff2fb;--muted:#93b6cb;--line:#24405a;--accent:#4fd6fb;--on-accent:#04121d;--font:"Bahnschrift","DIN Alternate","Segoe UI",sans-serif}
+html[data-theme=rack-audio]{--bg:#1f1f1f;--surface:#2a2a2a;--surface2:#363636;--text:#f0f0ec;--muted:#b9b9b2;--line:#474744;--accent:#ff5563;--on-accent:#1a0406;--font:"Helvetica Neue",Helvetica,Arial,sans-serif}
+html[data-theme=cartao-perfurado]{--bg:#e6d6ac;--surface:#f2e6c4;--surface2:#faf1d8;--text:#1d3270;--muted:#5c4c24;--line:#c4ae76;--accent:#23459c;--on-accent:#fdf6e3;--font:"Courier New",Courier,monospace}
+html[data-theme=suico]{--bg:#f6f6f5;--surface:#fff;--surface2:#ededeb;--text:#161616;--muted:#555;--line:#d6d6d3;--accent:#c90026;--on-accent:#fff;--font:"Helvetica Neue",Helvetica,Arial,sans-serif}
+html[data-theme=brutalista]{--bg:#ffec5c;--surface:#fffdf0;--surface2:#fff6b8;--text:#141200;--muted:#3d3900;--line:#2b2800;--accent:#a8001c;--on-accent:#fff;--font:"Helvetica Neue",Arial,sans-serif;--r:6px;--r2:4px}
+html[data-theme=carta-nautica]{--bg:#dce9ec;--surface:#eef5f6;--surface2:#fbfdfd;--text:#15304f;--muted:#365269;--line:#adc6cf;--accent:#99292c;--on-accent:#fff;--font:Palatino,"Palatino Linotype",Georgia,serif}
+html[data-theme=lcd]{--bg:#9bbc0f;--surface:#a8c624;--surface2:#b7d13d;--text:#0f380f;--muted:#173f12;--line:#4f7a22;--accent:#0f380f;--on-accent:#c4dc5a;--font:"Courier New",monospace}
+html[data-theme=prancha]{--bg:#17458f;--surface:#1d52a6;--surface2:#245cb6;--text:#f2f7ff;--muted:#d3e2fb;--line:#5f89cc;--accent:#ffd23f;--on-accent:#102f66;--font:"Lucida Sans Typewriter",Consolas,monospace}
+html:is([data-theme=instrumentacao],[data-theme=carta-registro],[data-theme=cartao-perfurado],[data-theme=suico],[data-theme=brutalista],[data-theme=carta-nautica],[data-theme=lcd]){--kill:#8f0019;--death:#2f3640;--assist:#00475f;color-scheme:light}
+html[data-theme=lcd]{--kill:#4a0010;--death:#0f380f;--assist:#002f40}
+html[data-theme=prancha]{--kill:#ffe3e6;--death:#e8eef7;--assist:#d6f3ff}
+html[data-theme=carta-registro]{background-image:linear-gradient(#a9cfc933 1px,transparent 1px),linear-gradient(90deg,#a9cfc933 1px,transparent 1px);background-size:20px 20px}
+html[data-theme=prancha]{background-image:linear-gradient(#ffffff12 1px,transparent 1px),linear-gradient(90deg,#ffffff12 1px,transparent 1px);background-size:24px 24px}
+html[data-theme=carta-nautica]{background-image:repeating-radial-gradient(circle at 100% 0,transparent 0 30px,#588ca01f 30px 31px)}
+
+*{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+[hidden]{display:none!important}
+html{background-color:var(--bg);color:var(--text);font:14px/1.5 var(--font);scrollbar-gutter:stable}
+body{margin:0;display:grid;grid-template-columns:230px minmax(0,1fr);min-height:100vh}
+::selection{background:var(--accent);color:var(--on-accent)}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--text);outline-offset:2px}
+svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+button,input:not([type=checkbox]):not([type=range]),select{font:inherit;color:var(--text);background:var(--surface2);border:1px solid var(--line);border-radius:var(--r2);min-height:34px;padding:5px 12px}
+button{cursor:pointer;display:inline-flex;gap:6px;align-items:center;justify-content:center}
+button:hover:not(:disabled),select:hover:not(:disabled){border-color:var(--accent)}
+button:disabled,input:disabled,select:disabled{opacity:.55;cursor:not-allowed}
+.primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent);font-weight:700}
+.danger{margin-left:auto;border-style:dashed;color:var(--kill)}
+input[type=checkbox],input[type=range]{accent-color:var(--accent)}
+input[type=checkbox]:not(.switch){width:18px;height:18px;vertical-align:-4px}
+
+/* Listas suspensas no tema (Chromium 135+); nos outros vale o color-scheme. */
+select option{background:var(--surface2);color:var(--text)}
+@supports (appearance:base-select){
+  select,::picker(select){appearance:base-select}
+  select{display:inline-flex;align-items:center;gap:10px}
+  select>button{all:unset;display:flex;flex:1}
+  selectedcontent{display:flex;gap:10px;align-items:center}
+  ::picker(select){background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:var(--r);padding:6px;margin:4px 0;box-shadow:0 10px 30px #0005;max-height:440px}
+  select option{display:flex;gap:10px;align-items:center;padding:8px 12px;border-radius:var(--r2);background:transparent;color:var(--text);min-height:34px}
+  select option:hover,select option:focus{background:var(--surface2);color:var(--text);outline:0}
+  select option:checked{background:var(--accent);color:var(--on-accent)}
+  select option::checkmark{order:1;margin-left:auto}
+}
+
+aside{background:var(--surface);border-right:1px solid var(--line);padding:18px 12px;position:sticky;top:0;height:100vh;overflow-y:auto;display:flex;flex-direction:column;gap:6px}
+.brand{display:flex;gap:10px;align-items:center;margin:0 4px 16px;font-size:17px}
+.logo{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:var(--r2);background:var(--accent);color:var(--on-accent);flex:none}
+.logo svg{width:22px;height:22px}
+.brand .logo{width:42px;height:42px}
+.brand .logo svg{width:34px;height:34px;stroke-width:2.2}
+option .logo{width:24px;height:24px}
+option .logo svg{width:16px;height:16px}
+aside nav{display:grid;gap:4px}
+aside nav a{display:flex;gap:10px;align-items:center;padding:9px 12px;text-decoration:none;border-radius:var(--r2)}
+aside nav a:hover{background:var(--surface2)}
+aside nav a[aria-current]{background:var(--accent);color:var(--on-accent);font-weight:700}
+.foot{margin-top:auto;display:grid;gap:10px;font-size:12px}
+.foot select{width:100%}
+.rec{display:flex;gap:8px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r2)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--kill)}
+
+main{padding:22px 28px 90px;max-width:1040px;width:100%}
+h2{display:flex;gap:8px;align-items:center;margin:26px 0 10px;font-size:15px;scroll-margin-top:90px}
+.note{font-size:12px;color:var(--muted)}
+.banner,.card,.box,.timeline,.empty,.player,dialog,#saved{border:1px solid var(--line);border-radius:var(--r)}
+.banner{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:12px 16px;margin-bottom:12px;background:var(--surface);border-left:4px solid var(--accent)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
+.card{background:var(--surface);padding:10px;text-align:left;display:grid;gap:4px;justify-content:stretch;text-decoration:none;box-shadow:0 2px 8px #0000001f}
+button.card{display:grid;border-radius:var(--r);background:var(--surface)}
+.card[aria-pressed=true]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.thumb{aspect-ratio:16/9;background:linear-gradient(135deg,var(--surface2),var(--line));display:grid;place-items:center;border-radius:var(--r2)}
+.player{aspect-ratio:16/9;max-height:420px;width:100%}
+.empty{border-style:dashed;padding:24px;text-align:center;margin:10px 0}
+.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}
+.tools strong{flex-basis:100%}
+
+.timeline{position:relative;height:96px;background:var(--surface);overflow:hidden}
+.timeline>svg{width:100%;height:100%;stroke:none;fill:var(--accent);opacity:.25}
+button.clip{position:absolute;top:0;bottom:0;border:0;border-radius:0;padding:0;background:color-mix(in srgb,var(--accent) 22%,transparent)}
+button.clip[aria-pressed=true]{outline:2px solid var(--accent);outline-offset:-2px}
+button.ev{position:absolute;top:32px;transform:translateX(-50%);width:28px;min-height:28px;padding:0;background:var(--surface2);border:2px solid currentColor;border-radius:50%}
+button.ev svg{width:15px;height:15px}
+.kill,button.kill,button.ev.kill{color:var(--kill)}.death,button.death,button.ev.death{color:var(--death)}.assist,button.assist,button.ev.assist{color:var(--assist)}
+button[data-ev][aria-pressed=false]{opacity:.6;text-decoration:line-through}
+
+.topbar{position:sticky;top:0;z-index:3;background:var(--bg);padding:10px 0;display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-bottom:1px solid var(--line)}
+.topbar input{min-width:220px}
+#jump{display:flex;gap:6px;flex-wrap:wrap}
+#jump button{border-radius:99px}
+#jump button[aria-current]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.box{background:var(--surface)}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.row+.row{border-top:1px solid var(--line)}
+.row>div{padding:12px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;overflow-wrap:anywhere}
+.row>div:first-child{display:block}
+.row input[type=range]{flex:1;min-width:120px}
+.row output{min-width:64px;background:var(--surface2);border:1px solid var(--line);border-radius:var(--r2);padding:4px 8px;text-align:center}
+.help-d{display:inline-block;vertical-align:middle}
+.help-d summary{display:inline-grid;place-items:center;width:24px;height:24px;border:1px solid var(--muted);border-radius:50%;cursor:pointer;list-style:none;font-size:12px}
+.help-d summary::-webkit-details-marker{display:none}
+.help-d p{font-size:12px;color:var(--muted);margin:6px 0 0}
+.switch{appearance:none;width:46px;height:26px;border-radius:99px;border:2px solid var(--muted);position:relative;cursor:pointer;margin:0}
+.switch::before{content:'';position:absolute;width:16px;height:16px;border-radius:50%;background:var(--muted);top:3px;left:3px;transition:left .15s}
+.switch:checked{border-color:var(--accent);background:var(--accent)}
+.switch:checked::before{left:23px;background:var(--on-accent)}
+meter{width:100%;height:10px}
+meter::-webkit-meter-bar{background:var(--surface2);border:1px solid var(--line);border-radius:99px}
+meter::-webkit-meter-optimum-value{background:var(--accent);border-radius:99px}
+.bar{display:flex;gap:2px;height:14px;width:100%;border-radius:99px;overflow:hidden}
+.key{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px}
+#saved{position:fixed;right:20px;bottom:20px;background:var(--surface2);border-color:var(--accent);padding:8px 14px;box-shadow:0 8px 24px #0004;z-index:5}
+dialog{background:var(--surface);color:var(--text);max-width:400px;padding:18px 22px;box-shadow:0 20px 60px #0006}
+dialog::backdrop{background:#0008;backdrop-filter:blur(2px)}
+dialog form{display:flex;gap:8px;justify-content:flex-end}
+@media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}button,.card,aside nav a{transition:background-color .15s,border-color .15s,box-shadow .15s}}
+@media (prefers-reduced-motion:reduce){.switch::before{transition:none}}
+@media(max-width:760px){body{grid-template-columns:1fr}aside{position:static;height:auto}.row{grid-template-columns:1fr}.topbar{position:static}}
+</style></head><body>
+<svg style="display:none">
+<symbol id="brand" viewBox="0 0 24 24"><path fill="currentColor" d="M7 6.5L1.5 12 7 17.5zM12 6.5L6.5 12l5.5 5.5z"/><path d="M15 6v12M16.5 12.5L21 18"/><path fill="currentColor" d="M15 6l7.5 3.5L15 13z"/></symbol>
+<symbol id="logo-instrumentacao" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 13l4-4M7 13h1M12 8V7M17 13h-1"/></symbol>
+<symbol id="logo-carta-registro" viewBox="0 0 24 24"><path d="M3 3v18h18M6 15l4-5 3 3 6-7"/></symbol>
+<symbol id="logo-avionica" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h5l4 3 4-3h5M9 7h6"/></symbol>
+<symbol id="logo-rack-audio" viewBox="0 0 24 24"><path d="M5 4v16M12 4v16M19 4v16M3 15h4M10 8h4M17 13h4"/></symbol>
+<symbol id="logo-cartao-perfurado" viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5z"/><path d="M8 9h1M12 9h1M8 13h1M15 13h1M12 17h1"/></symbol>
+<symbol id="logo-suico" viewBox="0 0 24 24"><path d="M9 4h6v5h5v6h-5v5H9v-5H4V9h5z"/></symbol>
+<symbol id="logo-brutalista" viewBox="0 0 24 24"><path d="M4 4h12v12H4zM8 16v4h12V8h-4"/></symbol>
+<symbol id="logo-carta-nautica" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 5l2.5 7L12 19l-2.5-7zM5 12h2M17 12h2"/></symbol>
+<symbol id="logo-lcd" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M8 5h8v7H8zM8 17h4M10 15v4M16 17h.1"/></symbol>
+<symbol id="logo-prancha" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"/><path d="M11 7L6 21M13 7l5 14M8 15h8"/></symbol>
+<symbol id="home" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v10h14V10"/></symbol>
+<symbol id="lib" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/></symbol>
+<symbol id="cfg" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></symbol>
+<symbol id="kill" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/></symbol>
+<symbol id="death" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="assist" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="star" viewBox="0 0 24 24"><path d="M12 3l3 6 6 1-4.500 4.500 1 6.500-5.500-3-5.500 3 1-6.500L3 10l6-1z"/></symbol>
+</svg>
+
+<aside>
+<h1 class="brand"><span class="logo"><svg><use href="#brand"/></svg></span>Clutch Replay</h1>
+<nav aria-label="Telas">
+<a href="#inicio"><svg><use href="#home"/></svg>Início</a>
+<a href="#biblioteca"><svg><use href="#lib"/></svg>Biblioteca</a>
+<a href="#config"><svg><use href="#cfg"/></svg>Configurações</a>
+</nav>
+<div class="foot"><strong class="rec"><span class="dot"></span>Gravando · CS2</strong><label for="theme">Tema</label><select id="theme"><button><selectedcontent></selectedcontent></button></select><span class="note">Protótipo com dados de exemplo. Nada é gravado.</span></div>
+</aside>
+
+<main>
+<div id="inicio">
+  <div class="banner"><span><strong>Versão 0.3.0 disponível.</strong> Você usa a 0.2.0.</span><button disabled>Feche o jogo para instalar</button></div>
+  <div class="banner"><span>Programa em tela cheia detectado: <strong>hades2.exe</strong></span><button class="primary" data-dlg="dGame" id="askGame">É um jogo?</button></div>
+  <h2>Status</h2>
+  <div class="cards">
+    <div class="card"><span class="note">Jogo detectado</span><strong>Counter-Strike 2</strong></div>
+    <div class="card"><span class="note">Gravação</span><strong>● Gravando · 1080p · 60 fps</strong></div>
+    <div class="card"><span class="note">Clip manual</span><strong>F8</strong></div>
+  </div>
+  <h2>Últimos clips</h2>
+  <p><label><input type="checkbox" id="noClips"> Ver como fica sem nenhum clip</label></p>
+  <div class="empty" id="firstClip" hidden>Nenhum clip ainda. Abra um jogo e aperte F8. <a href="#config">Ver configurações</a></div>
+  <div class="cards" id="recent"></div>
+</div>
+
+<div id="biblioteca">
+  <h2>Partidas</h2>
+  <div class="tools"><input type="search" id="q" placeholder="Buscar partida" aria-label="Buscar partida"><select id="game" aria-label="Jogo"><option value="">Todos os jogos</option><option>CS2</option><option>LoL</option><option>PUBG</option></select><label><input type="checkbox" id="fav"> Só favoritos</label></div>
+  <div class="cards" id="matches"></div>
+  <div class="empty" id="none" hidden>Nenhuma partida com esses filtros. <button id="clear">Limpar filtros</button></div>
+  <div id="detail">
+  <div class="tools"><strong id="title" role="status"></strong>
+    <button><svg><use href="#star"/></svg>Favoritar</button><button>Renomear</button><button>Cortar</button><button>Abrir pasta</button><button>Copiar arquivo</button><button>Selecionar vários</button><button class="danger" data-dlg="dDelete">Apagar…</button></div>
+  <div class="thumb player">Vídeo do clip</div>
+  <div class="tools"><span class="note">Mostrar:</span><button class="kill" data-ev="kill" aria-pressed="true"><svg><use href="#kill"/></svg>Kill ✓</button><button class="death" data-ev="death" aria-pressed="true"><svg><use href="#death"/></svg>Morte ✓</button><button class="assist" data-ev="assist" aria-pressed="true"><svg><use href="#assist"/></svg>Assistência ✓</button><span class="note">Fundo: volume do áudio. Faixas claras: trechos salvos.</span></div>
+  <div class="timeline" id="timeline"><svg viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true"><path d="M0 20L0 16 6 15 12 17 18 8 22 5 27 14 35 17 44 12 50 3 56 11 63 18 72 15 78 6 84 9 90 16 100 17V20Z"/></svg></div>
+  <p class="note" id="evinfo" role="status">Clique em um ícone da timeline.</p>
+  </div>
+</div>
+
+<div id="config">
+  <div class="topbar"><input type="search" id="find" placeholder="Buscar configuração" aria-label="Buscar configuração"><span id="jump"></span></div>
+  <div class="empty" id="nofind" hidden>Nenhuma opção encontrada.</div>
+  <h2><svg><use href="#lib"/></svg>Vídeo</h2>
+  <div class="box">
+    <div class="row"><div>Perfil<br><span class="note">Escolha Personalizado para ajustar.</span></div><div><select id="profile" aria-label="Perfil"><option value="30,6">Leve</option><option value="60,8">Equilibrado</option><option value="60,16" selected>Qualidade</option><option value="">Personalizado</option></select></div></div>
+    <div class="row"><div>Resolução</div><div><select class="custom" aria-label="Resolução"><option>A mesma do jogo</option><option>1440p</option><option selected>1080p</option><option>720p</option></select></div></div>
+    <div class="row"><div>FPS</div><div><output id="fpsO"></output><input id="fps" class="custom" type="range" min="15" max="144" value="60" aria-label="FPS"></div></div>
+    <div class="row"><div>Taxa de bits de vídeo (Mb/s) <details class="help-d"><summary aria-label="Ajuda sobre taxa de bits">?</summary><p>Mais Mb/s: mais qualidade e arquivos maiores. Recomendado até 20.</p></details></div><div><output id="brO"></output><input id="br" class="custom" type="range" min="1" max="100" value="16" aria-label="Taxa de bits de vídeo"></div></div>
+    <div class="row"><div>Taxa de bits de áudio (Kb/s)</div><div><select aria-label="Taxa de bits de áudio"><option>96</option><option>128</option><option selected>160</option><option>192</option></select></div></div>
+  </div>
+  <h2><svg><use href="#cfg"/></svg>Memória e tempos</h2>
+  <div class="box">
+    <div class="row"><div>Duração do buffer<br><span class="note">Vídeo guardado na RAM.</span></div><div><output id="bufO"></output><input id="buf" type="range" min="10" max="600" value="90" aria-label="Duração do buffer"><span id="ram"></span></div></div>
+  </div>
+  <h2><svg><use href="#assist"/></svg>Áudio</h2>
+  <div class="box">
+    <div class="row"><div>O que gravar <details class="help-d"><summary aria-label="Ajuda sobre o que gravar">?</summary><p>"Tudo do PC" já inclui o jogo, então o som não entra em dobro.</p></details></div><div><select id="what" aria-label="O que gravar"><option>Só o jogo</option><option selected>Jogo e microfone</option><option>Tudo do PC e microfone</option></select></div></div>
+    <div class="row"><div>Volume do jogo</div><div><div style="flex:1"><input type="range" value="80" style="width:100%" aria-label="Volume do jogo"><meter min="0" max="100" high="85" value="55" aria-label="Nível do jogo"></meter></div></div></div>
+    <div class="row"><div>Volume do microfone</div><div><div style="flex:1"><input type="range" value="65" style="width:100%" aria-label="Volume do microfone" id="mic"><meter min="0" max="100" high="85" value="30" aria-label="Nível do microfone"></meter></div></div></div>
+  </div>
+  <h2><svg><use href="#home"/></svg>Armazenamento</h2>
+  <div class="box">
+    <div class="row"><div>Local para salvar os clips<br><span class="note">412 GB livres</span></div><div><span>D:\joaov\Videos\Clutch Replay</span><button>Selecionar pasta</button><button>Abrir</button><button>Padrão</button></div></div>
+    <div class="row"><div>Uso por jogo<br><span class="note">18,4 GB no total</span></div><div><div class="bar" role="img" aria-label="CS2 12 GB, LoL 4,4 GB, PUBG 2 GB"><i style="width:65%;background:var(--accent)"></i><i style="width:24%;background:color-mix(in srgb,var(--accent) 60%,transparent)"></i><i style="width:11%;background:color-mix(in srgb,var(--accent) 30%,transparent)"></i></div><span class="note"><i class="key" style="background:var(--accent)"></i>CS2 12 GB · <i class="key" style="background:color-mix(in srgb,var(--accent) 60%,transparent)"></i>LoL 4,4 GB · <i class="key" style="background:color-mix(in srgb,var(--accent) 30%,transparent)"></i>PUBG 2 GB</span></div></div>
+  </div>
+  <h2><svg><use href="#kill"/></svg>Jogos e avisos</h2>
+  <div class="box">
+    <div class="row"><div>Jogos reconhecidos<br><span class="note">Fora da lista: só F8 e voz.</span></div><div>CS2 · LoL · PUBG · Hades <button>Remover…</button></div></div>
+    <div class="row"><div>Avisos na tela<br><span class="note"><strong>Podem causar lag no jogo.</strong></span></div><div><input type="checkbox" class="switch" role="switch" id="notices" aria-label="Avisos na tela"><span id="noticesT">Desativado</span></div></div>
+  </div>
+  <p class="note">As mudanças são salvas na hora. Mudar o vídeo esvazia o buffer.</p>
+  <div id="saved" hidden><span role="status" id="savedT"></span> <button id="undo">Desfazer</button></div>
+</div>
+</main>
+
+<dialog id="dDelete"><p><strong id="delName">Apagar este clip?</strong></p><p>O arquivo de vídeo é removido. Não dá para desfazer.</p><form method="dialog"><button autofocus>Cancelar</button> <button>Apagar clip</button></form></dialog>
+<dialog id="dUpdate"><p><strong>Instalar a versão 0.3.0?</strong></p><p>O app fecha e reabre. Não instala com um jogo aberto, e a versão atual é guardada.</p><form method="dialog"><button class="primary">Instalar</button> <button>Agora não</button></form></dialog>
+<dialog id="dGame"><p><strong>hades2.exe é um jogo?</strong></p><p><label>Nome da pasta <input value="Hades II"></label></p><form method="dialog"><button class="primary">É jogo</button> <button>Não é</button></form></dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+Object.entries({instrumentacao:'Instrumentação','carta-registro':'Carta de registro',avionica:'Aviônica','rack-audio':'Rack de áudio','cartao-perfurado':'Cartão perfurado',suico:'Suíço',brutalista:'Brutalista','carta-nautica':'Carta náutica',lcd:'LCD portátil',prancha:'Prancha de engenharia'})
+  .forEach(([t, n]) => {
+    const o = document.createElement('option');
+    o.value = t; o.selected = t === 'avionica';
+    o.innerHTML = `<span class="logo" data-t="${t}"><svg aria-hidden="true"><use href="#logo-${t}"/></svg></span>${n}`;
+    $('theme').append(o);
+  });
+const icon = document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'icon' }));
+// Cada ícone da lista usa as cores do próprio tema.
+function paint(el, t) {
+  const cur = document.documentElement.dataset.theme;
+  document.documentElement.dataset.theme = t;
+  const css = getComputedStyle(document.documentElement), c = [css.getPropertyValue('--accent'), css.getPropertyValue('--on-accent')];
+  document.documentElement.dataset.theme = cur;
+  if (el) { el.style.background = c[0]; el.style.color = c[1]; }
+  return c;
+}
+document.querySelectorAll('#theme option .logo').forEach(el => paint(el, el.dataset.t));
+function theme() {
+  const t = $('theme').value;
+  document.documentElement.dataset.theme = t;
+  const [bg, fg] = paint(null, t), shape = $('brand').innerHTML.replaceAll('currentColor', fg);
+  icon.href = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 32 32"><rect x="-4" y="-4" width="32" height="32" rx="7" fill="${bg}"/><g fill="none" stroke="${fg}" stroke-width="1.8">${shape}</g></svg>`);
+}
+$('theme').onchange = theme; theme();
+
+function page() {
+  const id = ['inicio','biblioteca','config'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'inicio';
+  document.querySelectorAll('main>div').forEach(d => d.hidden = d.id !== id);
+  document.querySelectorAll('aside a').forEach(a => a.hash === '#' + id ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+}
+onhashchange = () => { page(); scrollTo({ top: 0, behavior: 'instant' }); }; page();
+
+const norm = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const MATCHES = [['Mirage na sexta','CS2',true],['Inferno · 18:48','CS2',false],['Summoner’s Rift · 17:02','LoL',false],['Erangel · 16:10','PUBG',false]];
+const CLIPS = ['Multikill 1:02','Clip manual 2:31','Kill 4:05'];
+let match = 0;
+function selectClip(i) {
+  const name = CLIPS[i] + ' · ' + MATCHES[match][0];
+  $('title').textContent = name; $('delName').textContent = 'Apagar o clip "' + name + '"?';
+  document.querySelectorAll('button.clip').forEach((c, j) => c.setAttribute('aria-pressed', j === i));
+}
+function selectMatch(i) {
+  match = i;
+  [...$('matches').children].forEach((c, j) => c.setAttribute('aria-pressed', j === i));
+  selectClip(0);
+}
+MATCHES.forEach(([n, g], i) => {
+  const b = document.createElement('button');
+  b.className = 'card'; b.innerHTML = `<span class="thumb">${g}</span><strong>${n}</strong><span class="note">12 kills · 5 mortes · 3 clips</span>`;
+  b.onclick = () => selectMatch(i);
+  $('matches').append(b);
+});
+[[16,28],[46,58],[74,86]].forEach(([a, b], i) => {
+  const c = document.createElement('button');
+  c.className = 'clip'; c.style.left = a + '%'; c.style.width = (b - a) + '%';
+  c.title = c.ariaLabel = 'Trecho salvo: ' + CLIPS[i]; c.onclick = () => selectClip(i);
+  $('timeline').append(c);
+});
+selectMatch(0);
+// 10: o clip recente abre a partida e o trecho dele.
+[[0,0],[0,1],[1,2],[2,0]].forEach(([m, c]) => {
+  const a = document.createElement('a');
+  a.className = 'card'; a.href = '#biblioteca'; a.style.color = 'inherit';
+  a.innerHTML = `<span class="thumb">▶</span><strong>${CLIPS[c]}</strong><span class="note">${MATCHES[m][0]}</span>`;
+  a.onclick = () => { $('clear').click(); selectMatch(m); selectClip(c); };
+  $('recent').append(a);
+});
+[['kill',20,'Kill','1:02'],['kill',25,'Kill','1:18'],['assist',40,'Assistência','2:04'],['kill',50,'Kill','2:31'],['death',54,'Morte','2:44'],['kill',80,'Kill','4:05']].forEach(([k, x, n, t]) => {
+  const b = document.createElement('button');
+  b.className = 'ev ' + k; b.style.left = x + '%'; b.title = b.ariaLabel = `${n} em ${t}`; b.innerHTML = `<svg><use href="#${k}"/></svg>`;
+  b.onclick = () => $('evinfo').textContent = `${n} em ${t}: o vídeo pularia para este ponto.`;
+  $('timeline').append(b);
+});
+
+function video() {
+  const custom = !$('profile').value;
+  if (!custom) [$('fps').value, $('br').value] = $('profile').value.split(',');
+  document.querySelectorAll('.custom').forEach(e => e.disabled = !custom);
+  labels();
+}
+function labels() {
+  $('fpsO').value = $('fps').value; $('brO').value = $('br').value; $('bufO').value = $('buf').value + ' s';
+  $('ram').textContent = '≈ ' + Math.round($('br').value * $('buf').value / 8) + ' MB de RAM';
+}
+$('profile').onchange = video;
+['fps','br','buf'].forEach(i => $(i).oninput = labels);
+video();
+document.querySelectorAll('[data-ev]').forEach(b => b.onclick = () => {
+  const on = b.getAttribute('aria-pressed') !== 'true';
+  b.setAttribute('aria-pressed', on); b.lastChild.textContent = b.lastChild.textContent.slice(0, -1) + (on ? '✓' : '✕');
+  document.querySelectorAll('.ev.' + b.dataset.ev).forEach(e => e.hidden = !on);
+});
+function filter() {
+  const q = norm($('q').value), visible = [];
+  [...$('matches').children].forEach((c, i) => {
+    const [n, g, fav] = MATCHES[i], ok = norm(n).includes(q) && (!$('game').value || g === $('game').value) && (!$('fav').checked || fav);
+    c.style.display = ok ? '' : 'none'; if (ok) visible.push(i);
+  });
+  $('none').hidden = visible.length > 0;
+  $('detail').hidden = !visible.length;
+  if (visible.length && !visible.includes(match)) selectMatch(visible[0]);
+}
+$('q').oninput = $('game').onchange = $('fav').onchange = filter;
+$('clear').onclick = () => { $('q').value = ''; $('game').value = ''; $('fav').checked = false; filter(); };
+$('noClips').onchange = () => { $('recent').style.display = $('noClips').checked ? 'none' : ''; $('firstClip').hidden = !$('noClips').checked; };
+$('dGame').addEventListener('close', () => $('askGame').parentElement.hidden = true);
+
+// Seções: o título e o bloco seguinte, para os atalhos e a busca.
+const secs = [...$('config').querySelectorAll('h2')].map(t => [t, t.nextElementSibling]);
+secs.forEach(([t]) => { const b = document.createElement('button'); b.textContent = t.textContent.trim(); b.onclick = () => t.scrollIntoView(); $('jump').append(b); });
+// Marca no topo a seção que está na tela.
+function spy() {
+  const end = scrollY > 0 && innerHeight + scrollY >= document.body.scrollHeight - 4;
+  let on = end ? secs.length - 1 : 0;
+  if (!end) secs.forEach(([t], i) => { if (t.getBoundingClientRect().top < 140) on = i; });
+  [...$('jump').children].forEach((b, i) => i === on ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current'));
+}
+addEventListener('scroll', spy, { passive: true }); addEventListener('hashchange', spy); spy();
+$('find').oninput = () => {
+  const q = norm($('find').value); let total = 0;
+  secs.forEach(([t, box]) => {
+    let n = 0;
+    box.querySelectorAll('.row').forEach(row => { const ok = norm(row.textContent).includes(q) || norm(t.textContent).includes(q); row.style.display = ok ? '' : 'none'; if (ok) n++; });
+    t.hidden = box.hidden = !n; total += n;
+  });
+  $('nofind').hidden = total > 0;
+};
+
+// Salvar na hora, com desfazer.
+const fields = [...$('config').querySelectorAll('select,input:not([type=search])')];
+const read = () => fields.map(e => e.type === 'checkbox' ? e.checked : e.value);
+function sync() {
+  $('noticesT').textContent = $('notices').checked ? 'Ativado' : 'Desativado';
+  $('mic').disabled = $('what').value === 'Só o jogo';
+}
+sync();
+let last = read(), before = last;
+$('config').addEventListener('change', e => {
+  if (e.target.type === 'search') return;
+  before = last; last = read(); sync();
+  $('saved').hidden = false; $('savedT').textContent = 'Salvo.';
+});
+$('undo').onclick = () => {
+  fields.forEach((e, i) => e.type === 'checkbox' ? e.checked = before[i] : e.value = before[i]);
+  last = before; document.querySelectorAll('.custom').forEach(e => e.disabled = !!$('profile').value); labels(); sync(); $('saved').hidden = true;
+};
+document.querySelectorAll('[data-dlg]').forEach(b => b.onclick = () => $(b.dataset.dlg).showModal());
+</script>
+</body></html>

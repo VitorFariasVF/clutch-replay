@@ -30,6 +30,10 @@ impl Mixer {
         }
     }
 
+    pub fn gain(&self, i: usize) -> f32 {
+        self.srcs.get(i).map_or(0.0, |s| s.gain)
+    }
+
     pub fn push(&mut self, i: usize, samples: &[f32]) {
         let Some(s) = self.srcs.get_mut(i) else { return };
         s.q.extend(samples.iter().copied());

@@ -54,6 +54,25 @@ pub fn event(game: Game) {
     with(src, |e| e.event_at = Some(Instant::now()));
 }
 
+type Levels = Option<(Instant, Vec<(String, f32)>)>;
+static LEVELS: Mutex<Levels> = Mutex::new(None);
+
+/// Picos de áudio (0.0 a 1.0 ou mais, já com o volume) para o medidor da tela.
+pub fn set_levels(v: Vec<(String, f32)>) {
+    if let Ok(mut l) = LEVELS.lock() {
+        *l = Some((Instant::now(), v));
+    }
+}
+
+/// Últimos picos; vazio se a gravação de áudio parou (nada novo há 1 s).
+pub fn levels() -> Vec<Value> {
+    let Ok(l) = LEVELS.lock() else { return vec![] };
+    match l.as_ref() {
+        Some((at, v)) if at.elapsed().as_secs() < 1 => v.iter().map(|(name, peak)| json!({"name": name, "peak": peak})).collect(),
+        _ => vec![],
+    }
+}
+
 /// Estado de todas as fontes, com idades em segundos (null = nunca).
 pub fn snapshot() -> Vec<Value> {
     let m = map().lock().ok();
@@ -76,6 +95,14 @@ pub fn snapshot() -> Vec<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn levels_show_the_latest_peaks() {
+        set_levels(vec![("Mic".into(), 0.5)]);
+        let l = levels();
+        assert_eq!(l[0]["name"], "Mic");
+        assert_eq!(l[0]["peak"], 0.5);
+    }
 
     #[test]
     fn tracks_status_data_and_events() {

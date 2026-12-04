@@ -131,6 +131,7 @@ fn handle(ctx: &Ctx, port: u16, mut req: Request) {
             let _ = req.respond(r);
             return;
         }
+        (Method::Get, "/api/levels") => json_resp(200, json!(clutch_core::base::health::levels())),
         (Method::Get, "/api/state") => json_resp(200, state(ctx, vec![])),
         (Method::Post, "/api/cs2/install") => match ctx.engine.install_cs2_integration() {
             Ok(p) => json_resp(200, json!({"ok": true, "path": p.display().to_string()})),

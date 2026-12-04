@@ -46,6 +46,12 @@ impl Ring {
         (video, audio)
     }
 
+    /// Joga fora o vídeo guardado: usado quando resolução/FPS/bitrate mudam, porque um MP4
+    /// não pode misturar dois formatos.
+    pub fn clear_video(&mut self) {
+        self.packets.clear();
+    }
+
     pub fn set_keep(&mut self, secs: u64) {
         self.keep_us = secs * 1_000_000;
     }

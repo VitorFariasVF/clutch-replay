@@ -15,6 +15,7 @@ fn main() -> anyhow::Result<()> {
         Notice::ClipSaved { path, .. } => println!("clip salvo: {}", path.display()),
         Notice::MatchStarted { game } => println!("partida iniciada: {game:?}"),
         Notice::MatchEnded { game, clips } => println!("partida encerrada: {game:?}, replays: {clips:?}"),
+        Notice::ClipSaving { game } => println!("salvando clip de {game:?}"),
         Notice::GameChanged(g) => println!("jogo: {g:?}"),
     });
 

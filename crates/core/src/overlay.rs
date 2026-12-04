@@ -54,6 +54,8 @@ pub fn shorten(name: &str, max: usize) -> String {
     format!("{}…{}", n[..head].iter().collect::<String>(), n[n.len() - tail..].iter().collect::<String>())
 }
 
+const SAVING: &str = "Salvando replay…";
+
 /// O aviso que corresponde a um acontecimento do motor (`None` = nada a mostrar).
 pub fn toast_for(n: &Notice, cfg: &Config) -> Option<Toast> {
     if !cfg.overlay.enabled {
@@ -82,6 +84,11 @@ pub fn toast_for(n: &Notice, cfg: &Config) -> Option<Toast> {
                 }
             }
             Some(Toast { title: "Partida encerrada".into(), lines })
+        }
+        Notice::ClipSaving { game } => Some(Toast { title: SAVING.into(), lines: vec![game_label(*game).to_string()] }),
+        Notice::ClipSaved { game, path, .. } => {
+            let file = path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+            Some(Toast { title: "Replay salvo".into(), lines: vec![game_label(*game).to_string(), shorten(&file, 40)] })
         }
         _ => None,
     }
@@ -264,6 +271,13 @@ mod win {
                     if beep {
                         let _ = windows::Win32::System::Diagnostics::Debug::MessageBeep(MB_ICONASTERISK);
                     }
+                    // "Replay salvo" substitui o "Salvando…" na hora, sem esperar o tempo dele.
+                    if t.title == "Replay salvo" {
+                        queue.retain(|(q, _)| q.title != SAVING);
+                        if CURRENT.lock().unwrap().as_ref().is_some_and(|(c, _)| c.title == SAVING) && shown_until.is_some() {
+                            shown_until = Some(Instant::now());
+                        }
+                    }
                     queue.push_back((t, true));
                     while queue.len() > 3 {
                         queue.pop_front();
@@ -314,7 +328,16 @@ mod tests {
     use super::*;
 
     fn cfg() -> Config {
-        Config::default()
+        let mut c = Config::default();
+        c.overlay.enabled = true; // vem desligado por padrão
+        c
+    }
+
+    #[test]
+    fn aviso_de_replay_salvo_mostra_o_arquivo() {
+        let n = Notice::ClipSaved { game: Game::Cs2, path: "x/18-00-00_kill.mp4".into(), kinds: vec![] };
+        let t = toast_for(&n, &cfg()).unwrap();
+        assert_eq!((t.title.as_str(), t.lines[1].as_str()), ("Replay salvo", "18-00-00_kill.mp4"));
     }
 
     #[test]

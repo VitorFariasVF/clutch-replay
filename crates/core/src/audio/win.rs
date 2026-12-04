@@ -185,7 +185,7 @@ impl Aac {
     }
 
     /// Codifica um quadro PCM; devolve quadros AAC brutos (sem ADTS).
-    fn encode(&self, pcm: &[i16]) -> Result<Vec<Vec<u8>>> {
+    fn encode(&self, pcm: &[i16], pts_us: u64) -> Result<Vec<Vec<u8>>> {
         unsafe {
             let bytes = std::slice::from_raw_parts(pcm.as_ptr() as *const u8, pcm.len() * 2);
             let buf = MFCreateMemoryBuffer(bytes.len() as u32)?;
@@ -196,6 +196,9 @@ impl Aac {
             buf.SetCurrentLength(bytes.len() as u32)?;
             let sample = MFCreateSample()?;
             sample.AddBuffer(&buf)?;
+            // O encoder AAC recusa amostra sem horário (MF_E_NO_SAMPLE_TIMESTAMP). Unidade: 100 ns.
+            sample.SetSampleTime(pts_us as i64 * 10)?;
+            sample.SetSampleDuration((pcm.len() / mixer::CHANNELS) as i64 * 10_000_000 / mixer::RATE as i64)?;
             self.mft.ProcessInput(0, &sample, 0)?;
 
             let mut frames = vec![];
@@ -225,18 +228,29 @@ impl Aac {
 
 /// Roda até `stop`. Erros são só registrados: sem áudio o clip sai mudo, não falha.
 pub fn run(cfg: SharedCfg, pid: u32, ring: SharedRing, stop: Arc<AtomicBool>) {
-    if cfg.read().unwrap().audio.active_sources().is_empty() {
-        crate::base::health::status("audio", "Desligado (modo sem áudio)");
-        return;
-    }
-    crate::base::health::status("audio", "Abrindo as fontes de áudio...");
-    match run_inner(&cfg, pid, &ring, &stop) {
-        Ok(()) => crate::base::health::status("audio", "Parado (jogo fechado)"),
-        Err(e) => {
-            crate::clog!("[audio] erro: {e}. Os clips sairão sem áudio.");
-            crate::base::health::status("audio", &format!("Erro: {e}. Os clips saem sem áudio; veja o log."));
+    while !stop.load(Relaxed) {
+        let used = layout(&cfg);
+        if used.0.is_empty() {
+            crate::base::health::status("audio", "Desligado (modo sem áudio)");
+        } else {
+            crate::base::health::status("audio", "Abrindo as fontes de áudio...");
+            if let Err(e) = run_inner(&cfg, pid, &ring, &stop) {
+                crate::clog!("[audio] erro: {e}. Os clips sairão sem áudio.");
+                crate::base::health::status("audio", &format!("Erro: {e}. Os clips saem sem áudio; veja o log."));
+            }
+        }
+        // Espera o jogo fechar ou as fontes mudarem (aí reabre com a configuração nova).
+        while !stop.load(Relaxed) && layout(&cfg) == used {
+            std::thread::sleep(Duration::from_millis(200));
         }
     }
+    crate::base::health::status("audio", "Parado (jogo fechado)");
+}
+
+/// O que obriga a reabrir o áudio: fontes ligadas, dispositivos e qualidade (volume muda ao vivo).
+fn layout(cfg: &SharedCfg) -> (Vec<String>, u32) {
+    let a = cfg.read().unwrap().audio.clone();
+    (a.active_sources().iter().map(|(k, _, dev)| format!("{k:?} {dev}")).collect(), a.bitrate_kbps)
 }
 
 fn run_inner(cfg: &SharedCfg, pid: u32, ring: &SharedRing, stop: &AtomicBool) -> Result<()> {
@@ -277,8 +291,12 @@ fn run_inner(cfg: &SharedCfg, pid: u32, ring: &SharedRing, stop: &AtomicBool) ->
     let anchor = clock::now_us();
     let mut produced: u64 = 0; // amostras já enviadas ao encoder
     let mut buf = Vec::new();
+    // Picos desde a última publicação: um por fonte e, no fim, a mistura que vai para o clip.
+    let mut peaks = vec![0f32; sources.len() + 1];
+    let mut last_levels = std::time::Instant::now();
     let mut last_gain_check = std::time::Instant::now();
-    while !stop.load(Relaxed) {
+    let used = layout(cfg);
+    while !stop.load(Relaxed) && layout(cfg) == used {
         // Volumes e mudo valem ao vivo.
         if last_gain_check.elapsed() > Duration::from_millis(500) {
             last_gain_check = std::time::Instant::now();
@@ -299,15 +317,26 @@ fn run_inner(cfg: &SharedCfg, pid: u32, ring: &SharedRing, stop: &AtomicBool) ->
                 got_sound = true;
                 crate::clog!("[audio] chegou som da fonte {:?}", sources[i].0);
             }
+            let gain = mx.gain(i);
+            peaks[i] = buf.iter().fold(peaks[i], |m, x| m.max(x.abs() * gain));
             mx.push(i, &buf);
         }
         let elapsed = clock::now_us().saturating_sub(anchor);
         while produced * 1_000_000 / mixer::RATE as u64 + LATENCY_US <= elapsed {
             let pts = anchor + produced * 1_000_000 / mixer::RATE as u64;
-            for f in aac.encode(&mx.mix())? {
+            let pcm = mx.mix();
+            let out = peaks.len() - 1;
+            peaks[out] = pcm.iter().fold(peaks[out], |m, &x| m.max(x.unsigned_abs() as f32 / 32767.0));
+            for f in aac.encode(&pcm, pts)? {
                 ring.lock().unwrap().push_audio(AudioPacket { data: f, pts_us: pts });
             }
             produced += mixer::CHUNK as u64;
+        }
+        if last_levels.elapsed() >= Duration::from_millis(100) {
+            last_levels = std::time::Instant::now();
+            let names = sources.iter().map(|(k, _, _)| format!("{k:?}")).chain(["Mix".to_string()]);
+            crate::base::health::set_levels(names.zip(peaks.iter().copied()).collect());
+            peaks.fill(0.0);
         }
         std::thread::sleep(Duration::from_millis(10));
     }
