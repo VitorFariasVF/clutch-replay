@@ -1,0 +1,312 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Clutch Replay: 10 direções visuais</title><style>
+*{box-sizing:border-box}
+body{margin:0;background:#cfcfcf;font:14px system-ui,sans-serif;color:#222}
+h1{font:600 20px system-ui;margin:0;padding:22px 28px 4px}
+p.lead{margin:0;padding:0 28px 18px;color:#444;max-width:70ch}
+main{display:grid;grid-template-columns:repeat(auto-fill,minmax(440px,1fr));gap:28px;padding:10px 28px 40px}
+figure{margin:0}
+figcaption{padding:10px 2px 0;font-size:13px;color:#333;line-height:1.4}
+figcaption b{display:block;font-size:15px;margin-bottom:1px}
+.v{width:100%;padding:20px;font-size:13px;position:relative;overflow:hidden}
+.v h3,.v h4{margin:0}
+.v table{width:100%;border-collapse:collapse;margin-top:6px}
+.v th,.v td{padding:4px 6px;text-align:left;font-weight:normal}
+.v header{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.v .blk{margin-bottom:14px;position:relative}
+.v .row{display:flex;justify-content:space-between;align-items:center;margin-bottom:0}
+.v .buf{display:grid;grid-template-columns:1fr auto auto;align-items:baseline;gap:6px;margin:8px 0}
+.v .meter{grid-column:1/-1;height:8px;position:relative}
+.v .meter u{position:absolute;left:0;top:0;bottom:0;width:30%}
+.v .seg{display:flex}
+.v .seg b{flex:1;text-align:center;padding:6px 4px;font-weight:normal}
+.v input{position:absolute;opacity:0}
+.v .sw{display:flex;align-items:center;gap:10px;cursor:pointer}
+.v .sw span{display:inline-block;width:38px;height:20px;position:relative;flex:none}
+.v .sw span::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;transition:left .15s}
+.v .sw input:checked+span::after{left:20px}
+.v input:focus-visible+span{outline:2px solid currentColor;outline-offset:2px}
+.v button{font:inherit;padding:7px 18px;cursor:pointer}
+.v footer{margin-top:14px;font-size:11px}
+.v .st{display:flex;align-items:center;gap:6px}
+.v .st i{width:9px;height:9px;border-radius:50%;display:inline-block}
+
+/* 1 Instrumentação */
+.v1{background:linear-gradient(#b4bba6,#a3ab95);border:2px solid #4d5343;border-radius:5px;color:#262a20;font-family:"Arial Narrow","Helvetica Neue",Arial,sans-serif;box-shadow:inset 0 1px 0 #cfd5c3,0 2px 0 #7b8270}
+.v1::before,.v1::after{content:"";position:absolute;width:9px;height:9px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#e5e8dc,#6b7160);top:7px}
+.v1::before{left:7px}.v1::after{right:7px}
+.v1 h3{font:700 17px "Arial Narrow",Arial,sans-serif;letter-spacing:.06em;text-shadow:0 1px 0 rgba(255,255,255,.45)}
+.v1 h4{position:absolute;top:-8px;left:10px;background:#a9b09b;padding:0 6px;font-size:12px;letter-spacing:.08em;text-shadow:0 1px 0 rgba(255,255,255,.4)}
+.v1 .blk{border:1px solid #5a6050;padding:14px 10px 10px;margin-bottom:18px}
+.v1 table{background:#1a1307;color:#ffb000;font:12px "Lucida Console","Courier New",monospace;text-shadow:0 0 5px rgba(255,176,0,.55);margin-top:0}
+.v1 th{color:#c98a00;border-bottom:1px solid #6a4a00}
+.v1 .st i{background:#ff3b1f;box-shadow:0 0 7px #ff3b1f}
+.v1 .big{font:700 30px "Lucida Console","Courier New",monospace;background:#1a1307;color:#ffb000;padding:0 10px;text-shadow:0 0 6px rgba(255,176,0,.6)}
+.v1 .meter{background:#1a1307;border:1px solid #4d5343}.v1 .meter u{background:#ffb000}
+.v1 .seg b{border:1px solid #4d5343;background:linear-gradient(#c3c9b6,#9aa18b);box-shadow:0 2px 0 #6c7360;margin-right:6px;border-radius:3px}
+.v1 .seg b.on{background:linear-gradient(#7d846f,#9aa18b);box-shadow:inset 0 2px 3px rgba(0,0,0,.4);transform:translateY(1px)}
+.v1 .sw span{background:#2d3126;border-radius:3px;border:1px solid #181b14}
+.v1 .sw span::after{background:linear-gradient(#e3e6da,#8b9280);border-radius:2px}
+.v1 button{background:linear-gradient(#c3c9b6,#8e9580);border:1px solid #4d5343;border-radius:4px;box-shadow:0 2px 0 #5c6350;font-weight:700;letter-spacing:.05em}
+.v1 footer{color:#4d5343}
+
+/* 2 Carta de registro */
+.v2{background-color:#f3f6f1;background-image:linear-gradient(#a9cfc9 1px,transparent 1px),linear-gradient(90deg,#a9cfc9 1px,transparent 1px),linear-gradient(#d3e7e3 1px,transparent 1px),linear-gradient(90deg,#d3e7e3 1px,transparent 1px);background-size:50px 50px,50px 50px,10px 10px,10px 10px;border:1px solid #7fb3ab;color:#0f2a3a;font-family:"Courier New",Courier,monospace}
+.v2 h3{font:700 16px "Courier New",monospace}
+.v2 header::after{content:"";position:absolute;left:0;right:0;top:46px;height:14px;background:linear-gradient(135deg,transparent 45%,#c0262d 46% 54%,transparent 55%) 0 0/16px 14px repeat-x;opacity:.9}
+.v2 header{margin-bottom:34px}
+.v2 .blk{background:rgba(243,246,241,.82);border-left:3px solid #0f2a3a;padding:6px 10px}
+.v2 h4{font:700 12px "Courier New",monospace;text-decoration:underline;text-decoration-color:#c0262d;text-underline-offset:3px}
+.v2 th{border-bottom:1px dashed #0f2a3a}
+.v2 .st i{background:#c0262d}
+.v2 .big{font:700 26px "Courier New",monospace}
+.v2 .meter{background:repeating-linear-gradient(90deg,#0f2a3a 0 1px,transparent 1px 10px);height:10px}.v2 .meter u{background:rgba(192,38,45,.55)}
+.v2 .seg b{border:1px solid #0f2a3a;margin-right:-1px}
+.v2 .seg b.on{background:#0f2a3a;color:#f3f6f1}
+.v2 .sw span{border:1.5px solid #0f2a3a;background:#fff}.v2 .sw span::after{background:#0f2a3a}
+.v2 button{background:transparent;border:2px solid #c0262d;color:#c0262d;font-weight:700;transform:rotate(-1.5deg)}
+.v2 footer{color:#2d5a66}
+
+/* 3 Aviônica */
+.v3{background:#06111d;border:7px solid #1a2531;outline:1px solid #3b4d60;outline-offset:-8px;color:#dff2fb;font-family:"Bahnschrift","DIN Alternate","Arial Narrow","Segoe UI",sans-serif;padding:24px}
+.v3 h3{font:500 18px "Bahnschrift","Arial Narrow",sans-serif;color:#29d3ff;letter-spacing:.04em}
+.v3 h4{font:500 13px "Bahnschrift","Arial Narrow",sans-serif;color:#fff;border-bottom:1px solid #29d3ff;display:inline-block;padding-bottom:2px}
+.v3 th{color:#7fa6bd;border-bottom:1px solid #1f3a52;font-size:12px}
+.v3 td{border-bottom:1px solid #12293c;color:#29d3ff}
+.v3 td:nth-child(2){color:#46e07c}.v3 tr:nth-child(3) td:nth-child(2){color:#ffbf00}.v3 tr:nth-child(4) td:nth-child(2){color:#7fa6bd}
+.v3 .st{color:#ffbf00}.v3 .st i{background:#ffbf00}
+.v3 .big{font:500 30px "Bahnschrift","Arial Narrow",sans-serif;color:#29d3ff}
+.v3 .meter{border:1px solid #29d3ff}.v3 .meter u{background:#29d3ff}
+.v3 .seg{gap:6px}.v3 .seg b{border:1px solid #3b4d60;background:#0d1d2c;border-radius:2px}
+.v3 .seg b.on{border-color:#ff4fd8;color:#ff4fd8;box-shadow:0 0 0 1px #ff4fd8 inset}
+.v3 .sw span{background:#0d1d2c;border:1px solid #3b4d60}.v3 .sw span::after{background:#46e07c}
+.v3 button{background:#0d1d2c;border:1px solid #29d3ff;color:#29d3ff;border-radius:2px}
+.v3 footer{color:#4b6b82}
+
+/* 4 Rack de áudio */
+.v4{background:repeating-linear-gradient(90deg,rgba(255,255,255,.18) 0 1px,transparent 1px 3px),linear-gradient(#dcdcd8,#bfbfba);border:1px solid #8f8f8a;border-left:26px solid #2a2a2a;border-right:26px solid #2a2a2a;color:#141414;font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;padding:20px 16px}
+.v4::before,.v4::after{content:"";position:absolute;left:-19px;width:12px;height:12px;border-radius:50%;background:radial-gradient(circle,#050505 40%,#555 42%)}
+.v4::before{top:14px}.v4::after{bottom:14px}
+.v4 h3{font:800 17px "Helvetica Neue",Arial,sans-serif;letter-spacing:-.01em}
+.v4 h4{font:700 12px Arial,sans-serif;border-bottom:2px solid #141414;padding-bottom:2px;margin-bottom:4px}
+.v4 th{font-weight:700;font-size:11px}
+.v4 td{border-top:1px solid rgba(0,0,0,.25)}
+.v4 .st i{background:#e11d2e;box-shadow:0 0 6px #e11d2e}
+.v4 .big{font:800 30px Arial,sans-serif}
+.v4 .meter{height:34px;background:linear-gradient(90deg,#efe0a0 0 78%,#d9473a 78%);border:2px solid #141414;border-radius:3px}
+.v4 .meter u{width:2px;background:#141414;left:30%;top:2px;bottom:-2px;box-shadow:none}
+.v4 .seg b{background:linear-gradient(#f2f2ef,#b9b9b4);border:1px solid #141414;margin-right:4px;border-radius:2px;box-shadow:0 2px 0 #6e6e69}
+.v4 .seg b.on{background:#efe0a0;box-shadow:inset 0 2px 3px rgba(0,0,0,.35)}
+.v4 .sw span{background:#141414;border-radius:10px}.v4 .sw span::after{background:radial-gradient(circle at 35% 35%,#fff,#9b9b96);border-radius:50%}
+.v4 button{background:#e11d2e;color:#fff;border:2px solid #141414;font-weight:800;border-radius:2px;box-shadow:0 3px 0 #7d0f19}
+.v4 footer{color:#4a4a46}
+
+/* 5 Cartão perfurado */
+.v5{background:#e9d2a0;border:1px solid #b79a5d;color:#1d3a8a;font-family:"Courier New",Courier,monospace;clip-path:polygon(0 0,calc(100% - 30px) 0,100% 30px,100% 100%,0 100%);padding-top:34px}
+.v5::before{content:"";position:absolute;left:12px;right:40px;top:10px;height:9px;background:repeating-linear-gradient(90deg,#5c4a22 0 6px,transparent 6px 14px)}
+.v5 h3{font:700 16px "Courier New",monospace;letter-spacing:.05em}
+.v5 h4{font:700 13px "Courier New",monospace;background:#1d3a8a;color:#e9d2a0;display:inline-block;padding:0 6px}
+.v5 td,.v5 th{border-left:1px dotted #1d3a8a;border-bottom:1px dotted #1d3a8a}
+.v5 .st i{background:#1d3a8a}
+.v5 .big{font:700 28px "Courier New",monospace;letter-spacing:.1em}
+.v5 .meter{background:repeating-linear-gradient(90deg,#1d3a8a 0 2px,transparent 2px 9px);height:12px}.v5 .meter u{background:rgba(29,58,138,.35)}
+.v5 .seg b{border:1px solid #1d3a8a;margin-right:-1px}.v5 .seg b.on{background:#1d3a8a;color:#e9d2a0}
+.v5 .sw span{border:2px solid #1d3a8a;border-radius:0}.v5 .sw span::after{background:#1d3a8a;border-radius:0}
+.v5 button{background:transparent;border:2px solid #1d3a8a;color:#1d3a8a;font-weight:700;letter-spacing:.08em}
+.v5 footer{color:#6b5a30}
+
+/* 6 Suíço */
+.v6{background:#fff;color:#111;font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;border:0;padding:24px 22px;display:block}
+.v6 h3{font:700 26px/1 "Helvetica Neue",Arial,sans-serif;letter-spacing:-.03em}
+.v6 header{border-top:6px solid #111;padding-top:10px}
+.v6 h4{font:700 13px Arial,sans-serif;margin-bottom:2px}
+.v6 .blk{border-top:2px solid #111;padding-top:8px}
+.v6 th{font-weight:700;font-size:11px;color:#777}
+.v6 td{border-top:1px solid #ddd}
+.v6 td:first-child{font-weight:700}
+.v6 .st{color:#e4002b;font-weight:700}.v6 .st i{background:#e4002b;border-radius:0}
+.v6 .big{font:700 64px/0.9 "Helvetica Neue",Arial,sans-serif;letter-spacing:-.05em;color:#e4002b;grid-column:2;grid-row:1}
+.v6 .buf{grid-template-columns:1fr auto auto}.v6 .buf label{align-self:end}
+.v6 .meter{height:4px;background:#ddd}.v6 .meter u{background:#e4002b}
+.v6 .seg b{text-align:left;border-top:2px solid #111;padding:6px 8px;font-weight:700}
+.v6 .seg b.on{background:#e4002b;color:#fff}
+.v6 .sw span{background:#ddd;border-radius:0}.v6 .sw span::after{background:#111;border-radius:0}.v6 .sw input:checked+span{background:#e4002b}.v6 .sw input:checked+span::after{background:#fff}
+.v6 button{background:#111;color:#fff;border:0;font-weight:700;border-radius:0}
+.v6 footer{color:#777}
+
+/* 7 Brutalista */
+.v7{background:#ffe600;border:4px solid #000;box-shadow:8px 8px 0 #000;color:#000;font-family:"Arial Black","Helvetica Neue",Arial,sans-serif;margin:0 8px 8px 0;width:calc(100% - 8px)}
+.v7 h3{font:900 22px "Arial Black",Arial,sans-serif;text-transform:none;background:#000;color:#ffe600;padding:2px 8px}
+.v7 h4{font:900 14px "Arial Black",Arial,sans-serif;margin-bottom:2px;display:inline-block;border-bottom:5px solid #ff6fc8}
+.v7 .blk{background:#fff;border:3px solid #000;padding:8px 10px;box-shadow:4px 4px 0 #000}
+.v7 table{font:700 13px "Courier New",monospace}
+.v7 td,.v7 th{border:2px solid #000}.v7 th{background:#000;color:#ffe600}
+.v7 .st{font-weight:900}.v7 .st i{background:#e0001a;border:2px solid #000;border-radius:0}
+.v7 .big{font:900 40px "Arial Black",Arial,sans-serif}
+.v7 .meter{height:14px;border:3px solid #000;background:#fff}.v7 .meter u{background:#ff6fc8;border-right:3px solid #000}
+.v7 .seg b{border:3px solid #000;margin-right:-3px;background:#fff;font-weight:900}.v7 .seg b.on{background:#ff6fc8}
+.v7 .sw span{border:3px solid #000;background:#fff;border-radius:0;width:46px}.v7 .sw span::after{background:#000;border-radius:0;top:1px}.v7 .sw input:checked+span::after{left:26px}
+.v7 button{background:#000;color:#ffe600;border:3px solid #000;font-weight:900;border-radius:0;box-shadow:4px 4px 0 #ff6fc8}
+.v7 footer{font-weight:900}
+
+/* 8 Carta náutica */
+.v8{background-color:#dce9ec;background-image:repeating-radial-gradient(circle at 100% 0,transparent 0 22px,rgba(88,140,160,.22) 22px 23px);border:1px solid #6d96a6;outline:3px double #6d96a6;outline-offset:-8px;color:#15304f;font-family:Palatino,"Palatino Linotype",Georgia,serif;padding:24px}
+.v8 h3{font:italic 700 20px Palatino,Georgia,serif}
+.v8 h4{font:italic 600 14px Palatino,Georgia,serif}
+.v8 .blk{border-top:2px dashed #c43b3b;padding-top:6px}
+.v8 th{font-style:italic;border-bottom:1px solid #15304f}
+.v8 td{border-bottom:1px solid rgba(21,48,79,.25)}
+.v8 .st i{background:#c43b3b}
+.v8 .big{font:italic 700 30px Palatino,Georgia,serif}
+.v8 .meter{background:repeating-linear-gradient(90deg,#15304f 0 1px,transparent 1px 12px);height:9px;border-bottom:1px solid #15304f}.v8 .meter u{background:rgba(196,59,59,.4)}
+.v8 .seg b{font-style:italic;border-bottom:1px solid #15304f}
+.v8 .seg b.on{border:2px solid #c43b3b;border-radius:50%/60%;color:#c43b3b;font-weight:700}
+.v8 .sw span{background:transparent;border:1.5px solid #15304f;border-radius:10px}.v8 .sw span::after{background:#15304f;border-radius:50%}
+.v8 button{background:#c43b3b;color:#fff;border:0;border-radius:50%/60%;font:italic 700 14px Palatino,Georgia,serif;padding:8px 22px;box-shadow:0 0 0 3px #dce9ec,0 0 0 4px #c43b3b}
+.v8 footer{font-style:italic;color:#4d6d85}
+
+/* 9 LCD portátil */
+.v9{background:#9bbc0f;border:4px solid #0f380f;box-shadow:0 0 0 4px #306230;color:#0f380f;font:700 12px "Courier New",monospace;border-radius:2px}
+.v9 h3{font:700 16px "Courier New",monospace;text-shadow:1px 1px 0 #8bac0f}
+.v9 h4{font:700 12px "Courier New",monospace;border-bottom:2px solid #0f380f;display:block}
+.v9 th{color:#306230}
+.v9 td,.v9 th{border-bottom:1px dotted #306230}
+.v9 tr:nth-child(2) td:first-child::before{content:"▶ "}
+.v9 td:first-child{padding-left:2px}
+.v9 .st i{background:#0f380f;border-radius:0}
+.v9 .big{font:700 30px "Courier New",monospace;letter-spacing:.1em}
+.v9 .meter{border:2px solid #0f380f;height:12px;background:repeating-linear-gradient(90deg,#8bac0f 0 5px,#9bbc0f 5px 7px)}.v9 .meter u{background:repeating-linear-gradient(90deg,#0f380f 0 5px,transparent 5px 7px)}
+.v9 .seg b{border:2px solid #0f380f;margin-right:-2px}.v9 .seg b.on{background:#0f380f;color:#9bbc0f}
+.v9 .sw span{border:2px solid #0f380f;border-radius:0;background:#8bac0f}.v9 .sw span::after{background:#0f380f;border-radius:0}
+.v9 button{background:#0f380f;color:#9bbc0f;border:0;border-radius:0;font:700 13px "Courier New",monospace;box-shadow:3px 3px 0 #306230}
+.v9 footer{color:#306230}
+
+/* 10 Prancha de engenharia */
+.v10{background-color:#1b4fa3;background-image:linear-gradient(rgba(255,255,255,.1) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.1) 1px,transparent 1px);background-size:20px 20px;border:2px solid #eaf2ff;outline:1px solid rgba(234,242,255,.6);outline-offset:-8px;color:#eaf2ff;font-family:"Lucida Sans Typewriter","Consolas","Courier New",monospace;padding:24px 22px 12px}
+.v10 h3{font:400 17px "Consolas","Courier New",monospace;letter-spacing:.04em}
+.v10 h4{font:400 12px "Consolas",monospace;border:1px solid #eaf2ff;padding:0 6px;display:inline-block}
+.v10 th{border-bottom:1px solid #eaf2ff;font-size:11px;opacity:.8}
+.v10 td{border-bottom:1px solid rgba(234,242,255,.3)}
+.v10 .st i{background:#ffd23f;border-radius:0;transform:rotate(45deg)}
+.v10 .big{font:400 28px "Consolas",monospace}
+.v10 .meter{height:12px;border-left:1px solid #eaf2ff;border-right:1px solid #eaf2ff;background:linear-gradient(#eaf2ff,#eaf2ff) center/100% 1px no-repeat}
+.v10 .meter u{background:transparent;border-right:1px solid #ffd23f;top:-2px;bottom:-2px;width:30%;background:repeating-linear-gradient(45deg,rgba(255,210,63,.55) 0 2px,transparent 2px 5px)}
+.v10 .seg b{border:1px solid #eaf2ff;margin-right:-1px}
+.v10 .seg b.on{background:repeating-linear-gradient(45deg,rgba(234,242,255,.22) 0 2px,transparent 2px 6px);box-shadow:0 0 0 2px #ffd23f inset}
+.v10 .sw span{border:1px solid #eaf2ff;border-radius:0}.v10 .sw span::after{background:#eaf2ff;border-radius:0}
+.v10 button{background:transparent;color:#eaf2ff;border:1px solid #eaf2ff;border-radius:0}
+.v10 footer{border:1px solid #eaf2ff;padding:4px 8px;text-align:right;width:max-content;margin-left:auto;margin-top:16px}
+</style></head><body>
+<h1>Clutch Replay: 10 direções visuais</h1>
+<p class="lead">O mesmo trecho da tela de configuração em dez estilos. Só HTML e CSS, fontes do sistema, sem imagens nem scripts: o peso é o do texto.</p>
+<main><figure><article class="v v1">
+<header><h3>Clutch Replay</h3><span class="st"><i></i>Gravando LoL</span></header>
+<section class="blk"><h4>Fontes de eventos</h4>
+<table><tr><th>Jogo</th><th>Estado</th><th>Dado</th><th>Evento</th></tr><tr><td>League of Legends</td><td>Conectado à API</td><td>3 s</td><td>41 s</td></tr><tr><td>Counter-Strike 2</td><td>Aguardando dados</td><td>nunca</td><td>nunca</td></tr><tr><td>PUBG</td><td>Desligado</td><td>nunca</td><td>nunca</td></tr></table></section>
+<section class="blk"><h4>Buffer</h4>
+<div class="buf"><label>Segundos guardados</label><b class="big">60</b><span class="unit">s</span>
+<div class="meter"><u></u></div></div>
+<div class="seg"><b>Leve</b><b class="on">Equilibrado</b><b>Qualidade</b></div></section>
+<section class="blk row"><label class="sw"><input type="checkbox" checked><span></span>Separar por partida</label>
+<button>Salvar</button></section>
+<footer>Folha 1/1 · versão 0.2.0</footer>
+</article><figcaption><b>1. Instrumentação</b>Painel de bancada: chapa verde-acinzentada, rótulos gravados, leituras em âmbar iluminado.</figcaption></figure><figure><article class="v v2">
+<header><h3>Clutch Replay</h3><span class="st"><i></i>Gravando LoL</span></header>
+<section class="blk"><h4>Fontes de eventos</h4>
+<table><tr><th>Jogo</th><th>Estado</th><th>Dado</th><th>Evento</th></tr><tr><td>League of Legends</td><td>Conectado à API</td><td>3 s</td><td>41 s</td></tr><tr><td>Counter-Strike 2</td><td>Aguardando dados</td><td>nunca</td><td>nunca</td></tr><tr><td>PUBG</td><td>Desligado</td><td>nunca</td><td>nunca</td></tr></table></section>
+<section class="blk"><h4>Buffer</h4>
+<div class="buf"><label>Segundos guardados</label><b class="big">60</b><span class="unit">s</span>
+<div class="meter"><u></u></div></div>
+<div class="seg"><b>Leve</b><b class="on">Equilibrado</b><b>Qualidade</b></div></section>
+<section class="blk row"><label class="sw"><input type="checkbox" checked><span></span>Separar por partida</label>
+<button>Salvar</button></section>
+<footer>Folha 1/1 · versão 0.2.0</footer>
+</article><figcaption><b>2. Carta de registro</b>Papel milimetrado de registrador: a tela é uma tira de gráfico, o traço vermelho é a gravação.</figcaption></figure><figure><article class="v v3">
+<header><h3>Clutch Replay</h3><span class="st"><i></i>Gravando LoL</span></header>
+<section class="blk"><h4>Fontes de eventos</h4>
+<table><tr><th>Jogo</th><th>Estado</th><th>Dado</th><th>Evento</th></tr><tr><td>League of Legends</td><td>Conectado à API</td><td>3 s</td><td>41 s</td></tr><tr><td>Counter-Strike 2</td><td>Aguardando dados</td><td>nunca</td><td>nunca</td></tr><tr><td>PUBG</td><td>Desligado</td><td>nunca</td><td>nunca</td></tr></table></section>
+<section class="blk"><h4>Buffer</h4>
+<div class="buf"><label>Segundos guardados</label><b class="big">60</b><span class="unit">s</span>
+<div class="meter"><u></u></div></div>
+<div class="seg"><b>Leve</b><b class="on">Equilibrado</b><b>Qualidade</b></div></section>
+<section class="blk row"><label class="sw"><input type="checkbox" checked><span></span>Separar por partida</label>
+<button>Salvar</button></section>
+<footer>Folha 1/1 · versão 0.2.0</footer>
+</article><figcaption><b>3. Aviônica</b>Vidro de cabine: azul-marinho profundo, dados em ciano, aviso em âmbar, teclas na borda.</figcaption></figure><figure><article class="v v4">
+<header><h3>Clutch Replay</h3><span class="st"><i></i>Gravando LoL</span></header>
+<section class="blk"><h4>Fontes de eventos</h4>
+<table><tr><th>Jogo</th><th>Estado</th><th>Dado</th><th>Evento</th></tr><tr><td>League of Legends</td><td>Conectado à API</td><td>3 s</td><td>41 s</td></tr><tr><td>Counter-Strike 2</td><td>Aguardando dados</td><td>nunca</td><td>nunca</td></tr><tr><td>PUBG</td><td>Desligado</td><td>nunca</td><td>nunca</td></tr></table></section>
+<section class="blk"><h4>Buffer</h4>
+<div class="buf"><label>Segundos guardados</label><b class="big">60</b><span class="unit">s</span>
+<div class="meter"><u></u></div></div>
+<div class="seg"><b>Leve</b><b class="on">Equilibrado</b><b>Qualidade</b></div></section>
+<section class="blk row"><label class="sw"><input type="checkbox" checked><span></span>Separar por partida</label>
+<button>Salvar</button></section>
+<footer>Folha 1/1 · versão 0.2.0</footer>
+</article><figcaption><b>4. Rack de áudio</b>Frente de equipamento de estúdio: alumínio escovado, parafusos de rack e um medidor VU.</figcaption></figure><figure><article class="v v5">
+<header><h3>Clutch Replay</h3><span class="st"><i></i>Gravando LoL</span></header>
+<section class="blk"><h4>Fontes de eventos</h4>
+<table><tr><th>Jogo</th><th>Estado</th><th>Dado</th><th>Evento</th></tr><tr><td>League of Legends</td><td>Conectado à API</td><td>3 s</td><td>41 s</td></tr><tr><td>Counter-Strike 2</td><td>Aguardando dados</td><td>nunca</td><td>nunca</td></tr><tr><td>PUBG</td><td>Desligado</td><td>nunca</td><td>nunca</td></tr></table></section>
+<section class="blk"><h4>Buffer</h4>
+<div class="buf"><label>Segundos guardados</label><b class="big">60</b><span class="unit">s</span>
+<div class="meter"><u></u></div></div>
+<div class="seg"><b>Leve</b><b class="on">Equilibrado</b><b>Qualidade</b></div></section>
+<section class="blk row"><label class="sw"><input type="checkbox" checked><span></span>Separar por partida</label>
+<button>Salvar</button></section>
+<footer>Folha 1/1 · versão 0.2.0</footer>
+</article><figcaption><b>5. Cartão perfurado</b>Cartão de mainframe dos anos 60: cartolina creme-amarelada, tinta azul, furos na borda.</figcaption></figure><figure><article class="v v6">
+<header><h3>Clutch Replay</h3><span class="st"><i></i>Gravando LoL</span></header>
+<section class="blk"><h4>Fontes de eventos</h4>
+<table><tr><th>Jogo</th><th>Estado</th><th>Dado</th><th>Evento</th></tr><tr><td>League of Legends</td><td>Conectado à API</td><td>3 s</td><td>41 s</td></tr><tr><td>Counter-Strike 2</td><td>Aguardando dados</td><td>nunca</td><td>nunca</td></tr><tr><td>PUBG</td><td>Desligado</td><td>nunca</td><td>nunca</td></tr></table></section>
+<section class="blk"><h4>Buffer</h4>
+<div class="buf"><label>Segundos guardados</label><b class="big">60</b><span class="unit">s</span>
+<div class="meter"><u></u></div></div>
+<div class="seg"><b>Leve</b><b class="on">Equilibrado</b><b>Qualidade</b></div></section>
+<section class="blk row"><label class="sw"><input type="checkbox" checked><span></span>Separar por partida</label>
+<button>Salvar</button></section>
+<footer>Folha 1/1 · versão 0.2.0</footer>
+</article><figcaption><b>6. Suíço</b>Tipografia internacional: branco, preto e um vermelho só, números grandes, grade rígida.</figcaption></figure><figure><article class="v v7">
+<header><h3>Clutch Replay</h3><span class="st"><i></i>Gravando LoL</span></header>
+<section class="blk"><h4>Fontes de eventos</h4>
+<table><tr><th>Jogo</th><th>Estado</th><th>Dado</th><th>Evento</th></tr><tr><td>League of Legends</td><td>Conectado à API</td><td>3 s</td><td>41 s</td></tr><tr><td>Counter-Strike 2</td><td>Aguardando dados</td><td>nunca</td><td>nunca</td></tr><tr><td>PUBG</td><td>Desligado</td><td>nunca</td><td>nunca</td></tr></table></section>
+<section class="blk"><h4>Buffer</h4>
+<div class="buf"><label>Segundos guardados</label><b class="big">60</b><span class="unit">s</span>
+<div class="meter"><u></u></div></div>
+<div class="seg"><b>Leve</b><b class="on">Equilibrado</b><b>Qualidade</b></div></section>
+<section class="blk row"><label class="sw"><input type="checkbox" checked><span></span>Separar por partida</label>
+<button>Salvar</button></section>
+<footer>Folha 1/1 · versão 0.2.0</footer>
+</article><figcaption><b>7. Brutalista</b>Cru e grosso: amarelo, contornos pretos, sombras duras, nada arredondado.</figcaption></figure><figure><article class="v v8">
+<header><h3>Clutch Replay</h3><span class="st"><i></i>Gravando LoL</span></header>
+<section class="blk"><h4>Fontes de eventos</h4>
+<table><tr><th>Jogo</th><th>Estado</th><th>Dado</th><th>Evento</th></tr><tr><td>League of Legends</td><td>Conectado à API</td><td>3 s</td><td>41 s</td></tr><tr><td>Counter-Strike 2</td><td>Aguardando dados</td><td>nunca</td><td>nunca</td></tr><tr><td>PUBG</td><td>Desligado</td><td>nunca</td><td>nunca</td></tr></table></section>
+<section class="blk"><h4>Buffer</h4>
+<div class="buf"><label>Segundos guardados</label><b class="big">60</b><span class="unit">s</span>
+<div class="meter"><u></u></div></div>
+<div class="seg"><b>Leve</b><b class="on">Equilibrado</b><b>Qualidade</b></div></section>
+<section class="blk row"><label class="sw"><input type="checkbox" checked><span></span>Separar por partida</label>
+<button>Salvar</button></section>
+<footer>Folha 1/1 · versão 0.2.0</footer>
+</article><figcaption><b>8. Carta náutica</b>Carta de navegação: papel azul-claro, tinta marinha, rota vermelha tracejada, serifa.</figcaption></figure><figure><article class="v v9">
+<header><h3>Clutch Replay</h3><span class="st"><i></i>Gravando LoL</span></header>
+<section class="blk"><h4>Fontes de eventos</h4>
+<table><tr><th>Jogo</th><th>Estado</th><th>Dado</th><th>Evento</th></tr><tr><td>League of Legends</td><td>Conectado à API</td><td>3 s</td><td>41 s</td></tr><tr><td>Counter-Strike 2</td><td>Aguardando dados</td><td>nunca</td><td>nunca</td></tr><tr><td>PUBG</td><td>Desligado</td><td>nunca</td><td>nunca</td></tr></table></section>
+<section class="blk"><h4>Buffer</h4>
+<div class="buf"><label>Segundos guardados</label><b class="big">60</b><span class="unit">s</span>
+<div class="meter"><u></u></div></div>
+<div class="seg"><b>Leve</b><b class="on">Equilibrado</b><b>Qualidade</b></div></section>
+<section class="blk row"><label class="sw"><input type="checkbox" checked><span></span>Separar por partida</label>
+<button>Salvar</button></section>
+<footer>Folha 1/1 · versão 0.2.0</footer>
+</article><figcaption><b>9. LCD portátil</b>Tela de portátil de 4 tons de verde: pixel, inversão para seleção, seta no item ativo.</figcaption></figure><figure><article class="v v10">
+<header><h3>Clutch Replay</h3><span class="st"><i></i>Gravando LoL</span></header>
+<section class="blk"><h4>Fontes de eventos</h4>
+<table><tr><th>Jogo</th><th>Estado</th><th>Dado</th><th>Evento</th></tr><tr><td>League of Legends</td><td>Conectado à API</td><td>3 s</td><td>41 s</td></tr><tr><td>Counter-Strike 2</td><td>Aguardando dados</td><td>nunca</td><td>nunca</td></tr><tr><td>PUBG</td><td>Desligado</td><td>nunca</td><td>nunca</td></tr></table></section>
+<section class="blk"><h4>Buffer</h4>
+<div class="buf"><label>Segundos guardados</label><b class="big">60</b><span class="unit">s</span>
+<div class="meter"><u></u></div></div>
+<div class="seg"><b>Leve</b><b class="on">Equilibrado</b><b>Qualidade</b></div></section>
+<section class="blk row"><label class="sw"><input type="checkbox" checked><span></span>Separar por partida</label>
+<button>Salvar</button></section>
+<footer>Folha 1/1 · versão 0.2.0</footer>
+</article><figcaption><b>10. Prancha de engenharia</b>Cianotipia: fundo azul com linhas brancas, cotas e um carimbo de folha no canto.</figcaption></figure></main></body></html>
