@@ -88,7 +88,9 @@ fn main() -> anyhow::Result<()> {
             *game.lock().unwrap() = game_now;
         }
         // A leitura de tela do PUBG só fica ativa com o PUBG aberto e o recurso ligado.
-        pubg_active.store(game_now == Some(Game::Pubg) && cfg.read().unwrap().pubg.enabled, Relaxed);
+        let pubg_on = cfg.read().unwrap().pubg.enabled;
+        pubg_active.store(game_now == Some(Game::Pubg) && pubg_on, Relaxed);
+        base::health::status("pubg", if !pubg_on { "Desligado (ative na tela de configuração)" } else if game_now == Some(Game::Pubg) { "Lendo a tela" } else { "Aguardando o PUBG abrir" });
         // Liga a gravação quando um jogo abre e desliga quando fecha (ou troca de processo).
         match (detected, recording_pid) {
             (Some((_, pid)), None) => {

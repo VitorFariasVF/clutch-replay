@@ -56,6 +56,7 @@ pub fn run(cfg: SharedCfg, ring: SharedRing, rx: Receiver<TriggerEvent>) {
         match rx.recv_timeout(wait) {
             Ok(ev) => {
                 let c = cfg.read().unwrap().clone();
+                crate::base::health::event(ev.game);
                 let day_dir = clip_dir(&c, ev.game, chrono::Local::now().date_naive());
                 let m = matches.handle(c.separate_matches, &day_dir, &ev, chrono::Local::now());
                 if matches!(ev.kind, Kind::MatchStart | Kind::MatchEnd) {

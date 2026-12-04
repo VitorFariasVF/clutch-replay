@@ -70,6 +70,7 @@ fn state(ctx: &Ctx, errors: Vec<String>) -> serde_json::Value {
         "audio_devices": audio::list_capture_devices(),
         "voice_status": { "samples": voice::status(&voice::voice_dir()).0, "trained": voice::status(&voice::voice_dir()).1,
                           "min_samples": voice::MIN_SAMPLES, "max_samples": voice::MAX_SAMPLES },
+        "sources": crate::base::health::snapshot(),
         "errors": errors,
         "buffer_mb": cfg.buffer_mb(),
         "effective_max_clip": cfg.effective_max_clip(),

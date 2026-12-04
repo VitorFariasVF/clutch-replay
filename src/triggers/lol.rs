@@ -12,6 +12,8 @@ fn get(agent: &ureq::Agent, path: &str) -> Option<Value> {
 }
 
 pub fn run(tx: Sender<TriggerEvent>) {
+    use crate::base::health;
+    health::status("lol", "Aguardando partida (a API só existe durante a partida)");
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .tls_config(ureq::tls::TlsConfig::builder().disable_verification(true).build())
         .timeout_global(Some(Duration::from_secs(2)))
@@ -25,6 +27,7 @@ pub fn run(tx: Sender<TriggerEvent>) {
         sleep(Duration::from_secs(3));
     };
     let mut t = LolTracker::new(&me);
+    health::status("lol", "Conectado à API da partida");
     // Dados soltos da partida para o match.json (melhor esforço).
     if let Some(g) = get(&agent, "/gamestats") {
         for (key, from) in [("mode", "gameMode"), ("map", "mapName")] {
@@ -46,6 +49,7 @@ pub fn run(tx: Sender<TriggerEvent>) {
     loop {
         match get(&agent, "/eventlist") {
             Some(v) => {
+                health::data("lol");
                 let found = t.feed_timed(&v);
                 if !found.is_empty() {
                     // O jogo diz quando o evento aconteceu; a gente só o vê no próximo
@@ -68,6 +72,7 @@ pub fn run(tx: Sender<TriggerEvent>) {
                 }
             }
             None => {
+                health::status("lol", "Aguardando partida (a API só existe durante a partida)");
                 let _ = tx.send(TriggerEvent::now(Game::Lol, Kind::MatchEnd));
                 return; // partida acabou: o supervisor reinicia quando voltar
             }

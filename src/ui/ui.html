@@ -25,6 +25,10 @@
 
 <p><label><input id="separate_matches" type="checkbox"> Separar por partida (uma subpasta por partida, com os clips, a linha do tempo e um resumo)</label></p>
 
+<h2>Fontes de eventos</h2>
+<table id="sources"></table>
+<p><small>Se uma fonte diz "Aguardando" com o jogo aberto, ela não está recebendo dados: veja a mensagem. Atualiza a cada 5 s.</small></p>
+
 <h2>Gatilhos</h2>
 <p><label><input id="auto_enabled" type="checkbox"> Automáticos (kills, multikills, objetivos)</label></p>
 <p>Gatilhos automáticos por jogo (campos cinza = o app não detecta nesse jogo):</p>
@@ -132,6 +136,7 @@ function show(s) {
   $('v_dev').innerHTML = '<option value="">Padrão do Windows</option>' + s.audio_devices.map(d => '<option value="' + d.id.replace(/"/g, '&quot;') + '">' + d.name + '</option>').join('');
   $('v_dev').value = vc.device;
   $('v_status').textContent = 'Amostras: ' + vs.samples + '/' + vs.max_samples + ' (mínimo ' + vs.min_samples + ') | Modelo treinado: ' + (vs.trained ? 'sim' : 'não');
+  renderSources(s.sources);
   $('p_enabled').checked = c.pubg.enabled;
   const ps = s.pubg_status;
   $('p_status').textContent = 'Quadros guardados: ' + ps.shots + ' | Modelos: ' + ps.templates.length + '/' + ps.max_templates;
@@ -178,6 +183,12 @@ function psave() {
   if (pshot === null || !rect) { $('msg').textContent = 'Escolha um quadro e arraste um retângulo em volta do aviso.'; return; }
   post('/api/pubg/template', { shot: pshot, x: rect.x, y: rect.y, w: rect.w, h: rect.h, kind: $('p_kind').value, threshold: $('p_thr').value / 100 });
 }
+function ago(s) { return s === null ? 'nunca' : s < 60 ? 'há ' + s + ' s' : 'há ' + Math.floor(s / 60) + ' min'; }
+function renderSources(list) {
+  $('sources').innerHTML = '<tr><th>Jogo</th><th>Estado</th><th>Último dado</th><th>Último evento</th></tr>' +
+    list.map(s => '<tr><td>' + s.name + '</td><td>' + s.status + '</td><td>' + ago(s.data_secs_ago) + '</td><td>' + ago(s.event_secs_ago) + '</td></tr>').join('');
+}
+setInterval(() => fetch('/api/state').then(r => r.json()).then(s => renderSources(s.sources)), 5000);
 function cs2install() {
   fetch('/api/cs2/install', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
     .then(r => r.json()).then(j => { $('cs2msg').textContent = j.ok ? 'Gravado em ' + j.path : j.error; });
