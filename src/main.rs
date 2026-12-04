@@ -33,12 +33,27 @@ fn main() -> anyhow::Result<()> {
         clutch_core::clog!("[config] {e} Corrija na tela de configuração.");
     }
     let ui_port = cfg0.ui_port;
+    let url = format!("http://127.0.0.1:{ui_port}");
+    // Já há uma cópia aberta (a porta da tela está em uso): não grava em dobro, só mostra a tela.
+    if std::net::TcpListener::bind(("127.0.0.1", ui_port)).is_err() {
+        clutch_core::clog!("A porta {ui_port} já está em uso: o Clutch Replay parece estar aberto. {url}");
+        if args.get(1).map(String::as_str) != Some("--background") {
+            open_browser(&url);
+        }
+        return Ok(());
+    }
+    // Iniciado pelo Windows: solta o console para não ficar uma janela preta aberta.
+    #[cfg(windows)]
+    if args.get(1).map(String::as_str) == Some("--background") {
+        unsafe {
+            let _ = windows::Win32::System::Console::FreeConsole();
+        }
+    }
     let engine = Engine::start(cfg0, path.clone(), None);
     let engine = std::sync::Arc::new(engine);
     on_close(engine.clone());
     { let engine = engine.clone(); thread::spawn(move || ui::run(engine)); }
 
-    let url = format!("http://127.0.0.1:{ui_port}");
     clutch_core::clog!("Clutch Replay ativo. Configuração: {url}");
     if args.get(1).map(String::as_str) == Some("--config") {
         open_browser(&url);

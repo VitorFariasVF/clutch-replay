@@ -45,6 +45,7 @@ impl Engine {
         let (samples, trained) = voice::status(&voice::voice_dir());
         json!({
             "config": cfg,
+            "game": self.current_game().map(crate::overlay::game_label),
             "presets": presets(),
             "gpu": report,
             "trigger_available": {

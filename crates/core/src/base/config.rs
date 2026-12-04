@@ -270,6 +270,8 @@ pub struct Config {
     pub hotkey_mode: String,
     /// "auto", "nvidia", "amd" ou "intel".
     pub gpu: String,
+    /// Nome do encoder H.264 de hardware. Vazio = o da GPU escolhida.
+    pub encoder: String,
     pub cs2_port: u16,
     /// Senha que o CS2 manda junto dos dados (gravada no arquivo de integração). Vazio = não confere
     /// (instalações antigas); a próxima instalação da integração cria uma.
@@ -298,6 +300,7 @@ impl Default for Config {
             hotkey_vk: 0x77,
             hotkey_mode: "sistema".into(),
             gpu: "auto".into(),
+            encoder: String::new(),
             cs2_port: 3000,
             cs2_token: String::new(),
             ui_port: 7878,

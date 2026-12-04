@@ -264,8 +264,8 @@ fn start_recorder(cfg: &SharedCfg, ring: ring::SharedRing, stop: Arc<AtomicBool>
                 continue;
             };
             let vendor = report.adapters.iter().find(|v| v.adapter.index == idx).map(|v| v.adapter.vendor).unwrap_or(gpu::Vendor::Other);
-            let s = win::Settings { fps: c.fps, bitrate_bps: c.bitrate_kbps * 1000, resolution: c.resolution, adapter: Some(idx), vendor_kw: vendor.keyword(), pid };
-            let video = |c: &Config| (c.fps, c.bitrate_kbps, c.resolution, c.gpu.clone());
+            let s = win::Settings { fps: c.fps, bitrate_bps: c.bitrate_kbps * 1000, resolution: c.resolution, encoder: c.encoder.clone(), adapter: Some(idx), vendor_kw: vendor.keyword(), pid };
+            let video = |c: &Config| (c.fps, c.bitrate_kbps, c.resolution, c.gpu.clone(), c.encoder.clone());
             let used = video(&c);
             let changed = || video(&cfg.read().unwrap()) != used;
             let result = win::run(s, ring.clone(), &stop, sink.clone(), &changed);

@@ -1,98 +1,98 @@
 <!DOCTYPE html>
-<html lang="pt-BR" data-theme="carta-registro"><head><meta charset="utf-8"><title>Clutch Replay — Configuração</title>
+<html lang="pt-BR" data-theme="carta-registro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Clutch Replay</title>
 <link rel="stylesheet" href="/theme.css"></head>
 <body>
-<header class="top"><h1>Clutch Replay</h1>
-<nav><a href="/" class="on">Configuração</a><a href="/biblioteca">Biblioteca</a></nav>
-<label>Tema <select id="theme">
-<option value="instrumentacao">Instrumentação</option><option value="carta-registro">Carta de registro</option><option value="avionica">Aviônica</option>
-<option value="rack-audio">Rack de áudio</option><option value="cartao-perfurado">Cartão perfurado</option><option value="suico">Suíço</option>
-<option value="brutalista">Brutalista</option><option value="carta-nautica">Carta náutica</option><option value="lcd">LCD portátil</option><option value="prancha">Prancha de engenharia</option>
-</select></label></header>
+<svg style="display:none">
+<symbol id="brand" viewBox="0 0 24 24"><path fill="currentColor" d="M7 6.5L1.5 12 7 17.5zM12 6.5L6.5 12l5.5 5.5z"/><path d="M15 6v12M16.5 12.5L21 18"/><path fill="currentColor" d="M15 6l7.5 3.5L15 13z"/></symbol>
+<symbol id="logo-instrumentacao" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 13l4-4M7 13h1M12 8V7M17 13h-1"/></symbol>
+<symbol id="logo-carta-registro" viewBox="0 0 24 24"><path d="M3 3v18h18M6 15l4-5 3 3 6-7"/></symbol>
+<symbol id="logo-avionica" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h5l4 3 4-3h5M9 7h6"/></symbol>
+<symbol id="logo-rack-audio" viewBox="0 0 24 24"><path d="M5 4v16M12 4v16M19 4v16M3 15h4M10 8h4M17 13h4"/></symbol>
+<symbol id="logo-cartao-perfurado" viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5z"/><path d="M8 9h1M12 9h1M8 13h1M15 13h1M12 17h1"/></symbol>
+<symbol id="logo-suico" viewBox="0 0 24 24"><path d="M9 4h6v5h5v6h-5v5H9v-5H4V9h5z"/></symbol>
+<symbol id="logo-brutalista" viewBox="0 0 24 24"><path d="M4 4h12v12H4zM8 16v4h12V8h-4"/></symbol>
+<symbol id="logo-carta-nautica" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 5l2.5 7L12 19l-2.5-7zM5 12h2M17 12h2"/></symbol>
+<symbol id="logo-lcd" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M8 5h8v7H8zM8 17h4M10 15v4M16 17h.1"/></symbol>
+<symbol id="logo-prancha" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"/><path d="M11 7L6 21M13 7l5 14M8 15h8"/></symbol>
+<symbol id="home" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v10h14V10"/></symbol>
+<symbol id="lib" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/></symbol>
+<symbol id="cfg" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></symbol>
+<symbol id="kill" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/></symbol>
+<symbol id="death" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="assist" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="star" viewBox="0 0 24 24"><path d="M12 3l3 6 6 1-4.500 4.500 1 6.500-5.500-3-5.500 3 1-6.500L3 10l6-1z"/></symbol>
+</svg>
+<aside>
+<h1 class="brand"><span class="logo"><svg aria-hidden="true"><use href="#brand"/></svg></span>Clutch Replay</h1>
+<nav aria-label="Telas">
+<a href="/#inicio"><svg aria-hidden="true"><use href="#home"/></svg>Início</a>
+<a href="/biblioteca"><svg aria-hidden="true"><use href="#lib"/></svg>Biblioteca</a>
+<a href="/#config"><svg aria-hidden="true"><use href="#cfg"/></svg>Configurações</a>
+</nav>
+<div class="foot"><strong class="rec"><span class="dot"></span><span id="rec">Carregando…</span></strong><label for="theme">Tema</label><select id="theme"><button><selectedcontent></selectedcontent></button><option value="instrumentacao">Instrumentação</option><option value="carta-registro">Carta de registro</option><option value="avionica">Aviônica</option><option value="rack-audio">Rack de áudio</option><option value="cartao-perfurado">Cartão perfurado</option><option value="suico">Suíço</option><option value="brutalista">Brutalista</option><option value="carta-nautica">Carta náutica</option><option value="lcd">LCD portátil</option><option value="prancha">Prancha de engenharia</option></select><span id="ver" class="note"></span></div>
+</aside>
+<main>
+<div class="page" id="inicio">
+<h2>Status</h2>
+<div class="cards">
+<div class="card"><span class="note">Jogo detectado</span><strong id="st_game">—</strong></div>
+<div class="card"><span class="note">Áudio dos clips</span><strong id="st_audio">—</strong></div>
+<div class="card"><span class="note">Clip manual</span><strong id="st_key">—</strong></div>
+</div>
+<h2>Últimos clips</h2>
+<div class="empty" id="firstClip" hidden>Nenhum clip ainda. Abra um jogo e aperte a tecla de clip. <a href="#config">Ver configurações</a></div>
+<div class="cards" id="recent"></div>
+</div>
 
-<nav id="menu" aria-label="Seções da configuração"></nav>
-<nav id="submenu" aria-label="Subseções"></nav>
-
-<section class="blk" data-m="Geral" data-s="Preset">
-<h2>Preset</h2>
-<p id="presets"></p>
+<div class="page" id="config" hidden>
+<div class="topbar"><input type="search" id="find" placeholder="Buscar configuração" aria-label="Buscar configuração"><span id="jump"></span></div>
+<div class="empty" id="nofind" hidden>Nenhuma opção encontrada.</div>
+<section class="set">
+<h2><svg aria-hidden="true"><use href="#lib"/></svg>Vídeo</h2>
+<div class="box">
+<div class="row"><div><label for="preset">Perfil</label><br><span class="note"><span id="presetDesc"></span></span></div><div><select id="preset"></select></div></div>
+<div class="row"><div><label for="resolution">Resolução de saída</label><br><span class="note">Nunca é ampliada além da do jogo.</span></div><div><select id="resolution"><option value="0">A mesma do jogo</option><option value="1440">1440p</option><option value="1080">1080p (recomendado)</option><option value="900">900p</option><option value="720">720p</option><option value="480">480p</option></select></div></div>
+<div class="row"><div><label for="fps">FPS</label></div><div><output id="fps_n"></output><input id="fps" type="range" min="15" max="144"></div></div>
+<div class="row"><div><label for="bitrate_kbps">Taxa de bits de vídeo</label><br><span class="note">Confortável: até 20 Mbps (1440p: 30). Mudar o vídeo esvazia o buffer.</span></div><div><output id="bitrate_n"></output><input id="bitrate_kbps" type="range" min="1000" max="100000" step="1000"></div></div>
+</div>
 </section>
-<section class="blk" data-m="Geral" data-s="Pastas">
-<h2>Pastas</h2>
-<p>Pasta base: <input id="output_dir" size="50"></p>
-<p>Pasta de cada jogo (criada dentro da base, com uma subpasta por dia):</p>
-<table>
-<tr><td>Counter-Strike 2</td><td><input id="f_cs2"></td><td id="p_cs2"></td></tr>
-<tr><td>League of Legends</td><td><input id="f_lol"></td><td id="p_lol"></td></tr>
-<tr><td>PUBG</td><td><input id="f_pubg"></td><td id="p_pubg"></td></tr>
-<tr><td>Outros / sem jogo</td><td><input id="f_other"></td><td id="p_outros"></td></tr>
-</table>
+<section class="set">
+<h2><svg aria-hidden="true"><use href="#cfg"/></svg>Memória e tempos</h2>
+<div class="box">
+<div class="row"><div><label for="buffer_secs">Duração do buffer (s)</label><br><span class="note">Vídeo guardado na RAM.</span></div><div><output id="buf_n"></output><input id="buffer_secs" type="range" min="10" max="600"><span id="ram"></span></div></div>
+<div class="row"><div><label for="pre_secs">Automático: segundos antes</label></div><div><input id="pre_secs" type="number" min="1"></div></div>
+<div class="row"><div><label for="post_secs">Automático: segundos depois</label></div><div><input id="post_secs" type="number" min="1"></div></div>
+<div class="row"><div><label for="manual_pre_secs">Manual: segundos antes</label></div><div><input id="manual_pre_secs" type="number" min="1"></div></div>
+<div class="row"><div><label for="manual_post_secs">Manual: segundos depois</label></div><div><input id="manual_post_secs" type="number" min="1"></div></div>
+<div class="row"><div><label for="max_clip_secs">Duração máxima ao fundir eventos (s)</label></div><div><input id="max_clip_secs" type="number" min="5"><span id="effmax"></span></div></div>
+<div class="wide"><label><input id="separate_matches" type="checkbox"> Separar por partida (uma subpasta por partida, com os clips, a linha do tempo e um resumo)</label></div>
+</div>
 </section>
-<section class="blk" data-m="Gravação" data-s="Tempos">
-<h2>Tempos (segundos)</h2>
-<p>Buffer (vídeo guardado na RAM): <input id="buffer_secs" type="number" min="10" max="600"> <span id="ram"></span></p>
-<p>Gatilho automático — antes: <input id="pre_secs" type="number" min="1"> depois: <input id="post_secs" type="number" min="1"></p>
-<p>Gatilho manual — antes: <input id="manual_pre_secs" type="number" min="1"> depois: <input id="manual_post_secs" type="number" min="1"></p>
-<p>Duração máxima ao fundir eventos próximos: <input id="max_clip_secs" type="number" min="5"> <span id="effmax"></span></p>
-
-<p><label><input id="separate_matches" type="checkbox"> Separar por partida (uma subpasta por partida, com os clips, a linha do tempo e um resumo)</label></p>
+<section class="set">
+<h2><svg aria-hidden="true"><use href="#assist"/></svg>Áudio</h2>
+<div class="box">
+<div class="row"><div><label for="a_what">O que gravar</label><br><span class="note">"Tudo do PC" já inclui o jogo, então o som não entra em dobro.</span></div><div><select id="a_what"><option value="none">Sem áudio</option><option value="game">Só o jogo</option><option value="game-mic">Jogo e microfone</option><option value="pc-mic">Tudo do PC e microfone</option><option value="custom">Personalizado</option></select></div></div>
+<input id="a_mode" type="hidden">
+<div id="mixer"><div class="row"><div><label><label><input id="a_game_en" type="checkbox"> Jogo</label></label></div><div><div class="vol"><input id="a_game_vol" type="range" min="0" max="200" aria-label="Volume: Jogo"><meter id="m_Game" min="-60" max="0" low="-18" high="-6" optimum="-40" value="-60" aria-label="Nível: Jogo"></meter><span class="note"><span id="a_game_vol_n"></span> · <span id="db_Game">sem sinal</span></span></div></div></div><div class="row"><div><label><label><input id="a_sys_en" type="checkbox"> Sistema</label></label></div><div><div class="vol"><input id="a_sys_vol" type="range" min="0" max="200" aria-label="Volume: Sistema"><meter id="m_System" min="-60" max="0" low="-18" high="-6" optimum="-40" value="-60" aria-label="Nível: Sistema"></meter><span class="note"><span id="a_sys_vol_n"></span> · <span id="db_System">sem sinal</span></span></div></div></div><div class="row"><div><label><label><input id="a_mic_en" type="checkbox"> Microfone</label></label></div><div><div class="vol"><input id="a_mic_vol" type="range" min="0" max="200" aria-label="Volume: Microfone"><meter id="m_Mic" min="-60" max="0" low="-18" high="-6" optimum="-40" value="-60" aria-label="Nível: Microfone"></meter><span class="note"><span id="a_mic_vol_n"></span> · <span id="db_Mic">sem sinal</span></span></div><select id="a_mic_dev" aria-label="Microfone"></select></div></div></div>
+<div class="row"><div>Mistura (vai para o clip)<br><span class="note">Só mede com um jogo aberto.</span></div><div><div class="vol"><meter id="m_Mix" min="-60" max="0" low="-18" high="-6" optimum="-40" value="-60" aria-label="Nível da mistura"></meter><span class="note" id="db_Mix">sem sinal</span></div></div></div>
+<div class="row"><div><label for="a_kbps">Qualidade do áudio (kbps)</label></div><div><select id="a_kbps"><option>96</option><option>128</option><option>160</option><option>192</option></select></div></div>
+</div>
 </section>
-<section class="blk" data-m="Avisos" data-s="Na tela">
-<h2>Avisos na tela</h2>
-<p><label><input id="ov_enabled" type="checkbox"> Mostrar um aviso pequeno ao iniciar e ao encerrar a partida (com o nome dos replays salvos)</label></p>
-<p><strong>Atenção: ligar os avisos pode causar lag no jogo</strong> quando a janela aparece ou some. Por isso vêm desligados.</p>
-<p>Canto: <select id="ov_corner"><option value="topo-direita">Topo, direita</option><option value="topo-esquerda">Topo, esquerda</option><option value="baixo-direita">Baixo, direita</option><option value="baixo-esquerda">Baixo, esquerda</option></select>
- Tamanho: <select id="ov_size"><option value="pequeno">Pequeno</option><option value="medio">Médio</option><option value="grande">Grande</option></select></p>
-<p>Fica na tela por <input id="ov_secs" type="number" min="2" max="30"> s · Margem da borda <input id="ov_margin" type="number" min="0" max="400"> px · Opacidade <input id="ov_opacity" type="number" min="30" max="100"> %
- · Som <select id="ov_sound"><option value="tela-cheia">Só se o aviso não puder aparecer</option><option value="sempre">Sempre</option><option value="nunca">Nunca</option></select>
- <button onclick="ovtest()">Testar</button></p>
-<p><small>É uma janela comum por cima do jogo, sem tocar nele. Aparece com o jogo em janela, tela cheia sem bordas e, na maioria dos casos, em tela cheia no Windows 10/11. Se o jogo estiver em tela cheia exclusiva de verdade, o app toca um som e mostra o aviso quando a tela voltar (fim da partida ou alt-tab). Para ver sempre, use "tela cheia sem bordas" / "janela sem bordas" no jogo (no CS2, sem a opção -vulkan).</small></p>
-</section>
-<section class="blk" data-m="Diagnóstico" data-s="Fontes de eventos">
-<h2>Fontes de eventos</h2>
-<table id="sources"></table>
-<p><label><input id="record_raw" type="checkbox"> Gravar os dados crus do LoL e do CS2 (depuração: vira material de teste com partidas reais)</label></p>
-<p><small>Se uma fonte diz "Aguardando" com o jogo aberto, ela não está recebendo dados: veja a mensagem. Atualiza a cada 5 s.</small></p>
-<p><small>Registro do app (para mandar quando algo falhar): <code id="logdir"></code> · dados crus: <code id="rawdir"></code></small></p>
-</section>
-<section class="blk" data-m="Gatilhos" data-s="Eventos e tecla">
-<h2>Gatilhos</h2>
-<p><label><input id="auto_enabled" type="checkbox"> Automáticos (kills, multikills, objetivos)</label></p>
-<p>Gatilhos automáticos por jogo (campos cinza = o app não detecta nesse jogo):</p>
-<table id="trig"></table>
-<p><label><input id="manual_enabled" type="checkbox"> Manual (tecla de atalho)</label>
- Tecla: <select id="hotkey_vk"></select></p>
-<p>Como captar a tecla:
- <select id="hotkey_mode">
+<section class="set">
+<h2><svg aria-hidden="true"><use href="#kill"/></svg>Gatilhos e atalho</h2>
+<div class="box">
+<div class="wide"><label><input id="auto_enabled" type="checkbox"> Automáticos (kills, multikills, objetivos)</label><p class="note">Por jogo (campos cinza = o app não detecta nesse jogo):</p><table id="trig"></table></div>
+<div class="row"><div><label><input id="manual_enabled" type="checkbox"> Manual (tecla de atalho)</label></div><div><select id="hotkey_vk" aria-label="Tecla"></select></div></div>
+<div class="row"><div><label for="hotkey_mode">Como captar a tecla</label></div><div><select id="hotkey_mode">
   <option value="sistema">Atalho do sistema (mais discreto; a tecla NÃO chega ao jogo)</option>
   <option value="leitura">Leitura de teclado (a tecla continua chegando ao jogo)</option>
- </select></p>
-</section>
-<section class="blk" data-m="Áudio" data-s="Fontes e volume">
-<h2>Áudio</h2>
-<p>Modo:
- <select id="a_mode">
-  <option value="none">Sem áudio</option>
-  <option value="game">Só o áudio do jogo</option>
-  <option value="mixer">Mixer (várias fontes)</option>
- </select></p>
-<div id="mixer">
-<table>
-<tr><th>Fonte</th><th>Ligada</th><th>Volume (%)</th><th>Dispositivo</th></tr>
-<tr><td>Jogo (só o processo do jogo)</td><td><input id="a_game_en" type="checkbox"></td><td><input id="a_game_vol" type="number" min="0" max="200"></td><td></td></tr>
-<tr><td>Sistema (todo o som do PC)</td><td><input id="a_sys_en" type="checkbox"></td><td><input id="a_sys_vol" type="number" min="0" max="200"></td><td></td></tr>
-<tr><td>Microfone</td><td><input id="a_mic_en" type="checkbox"></td><td><input id="a_mic_vol" type="number" min="0" max="200"></td><td><select id="a_mic_dev"></select></td></tr>
-</table>
-<p><small>Volume 0 = mudo. No modo "Só o áudio do jogo" vale o volume do jogo. Volumes mudam ao vivo; ligar/desligar fontes vale ao clicar em Salvar.</small></p>
+ </select></div></div>
 </div>
-<h3>Medidor de volume</h3>
-<div id="meters"></div>
-<p><small>Mostra o pico ao vivo, já com o volume salvo. Só mede enquanto um jogo está aberto e o app está gravando. "No limite" na mistura indica som estourando: baixe o volume ou desligue uma fonte.</small></p>
-<p>Qualidade do áudio (kbps): <select id="a_kbps"><option>96</option><option>128</option><option>160</option><option>192</option></select></p>
 </section>
-<section class="blk" data-m="Gatilhos" data-s="Voz">
-<h2>Gatilho por voz</h2>
-<p><label><input id="v_enabled" type="checkbox"> Ativar (escuta o microfone só com um jogo aberto)</label></p>
+<section class="set">
+<h2><svg aria-hidden="true"><use href="#assist"/></svg>Gatilho por voz</h2>
+<div class="box">
+<div class="wide"><p><label><input id="v_enabled" type="checkbox"> Ativar (escuta o microfone só com um jogo aberto)</label></p>
 <p>Frase: <input id="v_phrase" size="24"> <small>(só um lembrete; vale o que você gravar abaixo)</small></p>
 <p>Sensibilidade: <input id="v_sens" type="range" min="0" max="100"> <span id="v_sens_n"></span>
  <small>(maior = dispara mais fácil, mas erra mais)</small></p>
@@ -104,10 +104,13 @@
 <p><small>Grave de 3 a 10 amostras falando a frase do jeito normal de jogo. O áudio é processado só no seu PC,
  na memória; só as amostras que você grava aqui ficam salvas, e dá para apagá-las. Ligar/desligar vale na hora;
  depois de gravar amostras novas, clique em Treinar.</small></p>
+</div>
+</div>
 </section>
-<section class="blk" data-m="Jogos" data-s="PUBG">
-<h2>PUBG: reconhecimento do aviso na tela</h2>
-<p><label><input id="p_enabled" type="checkbox"> Ativar (lê uma imagem pequena da tela 4x por segundo, só com o PUBG aberto)</label></p>
+<section class="set">
+<h2><svg aria-hidden="true"><use href="#kill"/></svg>PUBG: reconhecimento na tela</h2>
+<div class="box">
+<div class="wide"><p><label><input id="p_enabled" type="checkbox"> Ativar (lê uma imagem pequena da tela 4x por segundo, só com o PUBG aberto)</label></p>
 <p><small>Calibrar, uma vez por tipo de aviso: (1) em partida, quando o aviso aparecer na tela (kill, morte ou vitória),
  aperte a tecla do clip manual: o app guarda os últimos 12 s como quadros pequenos. (2) Aqui, clique no quadro em que
  o aviso aparece e arraste um retângulo em volta dele. (3) Escolha o tipo e salve.
@@ -121,34 +124,79 @@
 </div>
 <p id="p_status"></p>
 <ul id="p_templates"></ul>
+</div>
+</div>
 </section>
-<section class="blk" data-m="Gravação" data-s="Vídeo">
-<h2>Vídeo</h2>
-<p><label>Resolução de saída: <select id="resolution"><option value="0">A mesma do jogo</option><option value="1440">1440p</option><option value="1080">1080p (recomendado)</option><option value="900">900p</option><option value="720">720p</option><option value="480">480p</option></select></label></p>
-<p><label>FPS: <input id="fps" type="range" min="15" max="144" style="width:320px; vertical-align:middle"></label> <span id="fps_n"></span></p>
-<p><label>Bitrate: <input id="bitrate_kbps" type="range" min="1000" max="100000" step="1000" style="width:320px; vertical-align:middle"></label> <span id="bitrate_n"></span></p>
-<p><small>Confortável num PC bom: 1080p, 60 fps, até 20 Mbps (1440p: até 30 Mbps). Máximo: 144 fps e 100 Mbps; acima do recomendado pesa mais no jogo, no disco e na RAM. A resolução nunca é ampliada além da do jogo.</small></p>
-<p><small>Salvar aplica na hora, mesmo com o jogo aberto, e esvazia o buffer de vídeo. Portas exigem reiniciar o app.</small></p>
+<section class="set">
+<h2><svg aria-hidden="true"><use href="#kill"/></svg>CS2</h2>
+<div class="box">
+<div class="wide"><p><button onclick="cs2install()">Instalar integração do CS2</button> <span id="cs2msg"></span> <small>(grava o arquivo que faz o CS2 enviar kills, mapa e round; reinicie o CS2 depois)</small></p>
+</div>
+</div>
 </section>
-<section class="blk" data-m="Gravação" data-s="Placa de vídeo">
-<h2>Placa de vídeo</h2>
-<p>Preferência: <select id="gpu"><option>auto</option><option>nvidia</option><option>amd</option><option>intel</option></select>
+<section class="set">
+<h2><svg aria-hidden="true"><use href="#home"/></svg>Armazenamento</h2>
+<div class="box">
+<div class="row"><div><label for="output_dir">Pasta base</label></div><div><input id="output_dir"></div></div>
+<div class="row"><div><label for="f_cs2">Counter-Strike 2</label><br><span class="note" id="p_cs2"></span></div><div><input id="f_cs2"></div></div>
+<div class="row"><div><label for="f_lol">League of Legends</label><br><span class="note" id="p_lol"></span></div><div><input id="f_lol"></div></div>
+<div class="row"><div><label for="f_pubg">PUBG</label><br><span class="note" id="p_pubg"></span></div><div><input id="f_pubg"></div></div>
+<div class="row"><div><label for="f_other">Outros / sem jogo</label><br><span class="note" id="p_outros"></span></div><div><input id="f_other"></div></div>
+</div>
+</section>
+<section class="set">
+<h2><svg aria-hidden="true"><use href="#cfg"/></svg>Placa de vídeo</h2>
+<div class="box">
+<div class="wide"><p>Preferência: <select id="gpu"><option>auto</option><option>nvidia</option><option>amd</option><option>intel</option></select>
  <button onclick="post('/api/gpu/refresh')">Detectar de novo</button></p>
+<p><label for="encoder">Encoder: </label><select id="encoder"></select> <span class="note">Automático usa o da placa escolhida. Trocar esvazia o buffer.</span></p>
 <p id="gpusum"></p><ul id="gpulist"></ul><p><small id="encs"></small></p>
+</div>
+</div>
 </section>
-<section class="blk" data-m="Jogos" data-s="CS2">
-<h2>CS2</h2>
-<p><button onclick="cs2install()">Instalar integração do CS2</button> <span id="cs2msg"></span> <small>(grava o arquivo que faz o CS2 enviar kills, mapa e round; reinicie o CS2 depois)</small></p>
+<section class="set">
+<h2><svg aria-hidden="true"><use href="#assist"/></svg>Avisos na tela</h2>
+<div class="box">
+<div class="row"><div>Avisos na tela<br><span class="note"><strong>Podem causar lag no jogo</strong> quando a janela aparece ou some.</span></div><div><input id="ov_enabled" type="checkbox" class="switch" role="switch" aria-label="Avisos na tela"><span id="ov_state"></span></div></div>
+<div class="row"><div>Canto e tamanho</div><div><select id="ov_corner" aria-label="Canto"><option value="topo-direita">Topo, direita</option><option value="topo-esquerda">Topo, esquerda</option><option value="baixo-direita">Baixo, direita</option><option value="baixo-esquerda">Baixo, esquerda</option></select><select id="ov_size" aria-label="Tamanho"><option value="pequeno">Pequeno</option><option value="medio">Médio</option><option value="grande">Grande</option></select></div></div>
+<div class="row"><div><label for="ov_secs">Tempo na tela (s)</label></div><div><input id="ov_secs" type="number" min="2" max="30"></div></div>
+<div class="row"><div><label for="ov_margin">Margem da borda (px)</label></div><div><input id="ov_margin" type="number" min="0" max="400"></div></div>
+<div class="row"><div><label for="ov_opacity">Opacidade (%)</label></div><div><input id="ov_opacity" type="number" min="30" max="100"></div></div>
+<div class="row"><div>Som</div><div><select id="ov_sound" aria-label="Som"><option value="tela-cheia">Só se o aviso não puder aparecer</option><option value="sempre">Sempre</option><option value="nunca">Nunca</option></select><button onclick="ovtest()">Testar aviso</button></div></div>
+<div class="wide"><p><small>É uma janela comum por cima do jogo, sem tocar nele. Aparece com o jogo em janela, tela cheia sem bordas e, na maioria dos casos, em tela cheia no Windows 10/11. Se o jogo estiver em tela cheia exclusiva de verdade, o app toca um som e mostra o aviso quando a tela voltar (fim da partida ou alt-tab). Para ver sempre, use "tela cheia sem bordas" / "janela sem bordas" no jogo (no CS2, sem a opção -vulkan).</small></p>
+</div>
+</div>
 </section>
-<p class="savebar"><button id="savebtn" onclick="save()">Salvar</button> <span id="msg" role="status"></span></p>
-<footer id="ver"></footer>
+<section class="set">
+<h2><svg aria-hidden="true"><use href="#cfg"/></svg>Diagnóstico</h2>
+<div class="box">
+<div class="wide"><table id="sources"></table>
+<p><label><input id="record_raw" type="checkbox"> Gravar os dados crus do LoL e do CS2 (depuração: vira material de teste com partidas reais)</label></p>
+<p><small>Se uma fonte diz "Aguardando" com o jogo aberto, ela não está recebendo dados: veja a mensagem. Atualiza a cada 5 s.</small></p>
+<p><small>Registro do app (para mandar quando algo falhar): <code id="logdir"></code> · dados crus: <code id="rawdir"></code></small></p>
+</div>
+</div>
+</section>
+<section class="set">
+<h2><svg aria-hidden="true"><use href="#cfg"/></svg>Sistema</h2>
+<div class="box">
+<div class="row"><div><label for="autostart">Iniciar com o Windows</label><br><span class="note">Abre em segundo plano, sem janela.</span></div><div><input id="autostart" type="checkbox" class="switch" role="switch"><span id="autostart_msg"></span></div></div>
+<div class="row"><div>Encerrar o app<br><span class="note">Para a gravação. Para voltar, abra o app de novo.</span></div><div><button id="quit" class="danger">Encerrar</button></div></div>
+</div>
+</section>
+<p class="note">As mudanças são salvas na hora. Portas exigem reiniciar o app.</p>
+</div>
+<div id="saved"><span id="msg" role="status"></span> <button id="undo" hidden>Desfazer</button></div>
+</main>
 <script>
 const $ = id => document.getElementById(id);
 const NUM = ['buffer_secs','pre_secs','post_secs','manual_pre_secs','manual_post_secs','max_clip_secs','fps','bitrate_kbps','resolution'];
 function videoLabels() {
-  const f = Number($('fps').value), b = Number($('bitrate_kbps').value);
-  $('fps_n').textContent = f + ' fps' + (f > 60 ? ' (acima do recomendado)' : '');
-  $('bitrate_n').textContent = b / 1000 + ' Mbps' + (b > 30000 ? ' (acima do recomendado)' : '') + ' · buffer ≈ ' + Math.round(b * Number($('buffer_secs').value) / 8000) + ' MB';
+  const f = Number($('fps').value), b = Number($('bitrate_kbps').value), s = Number($('buffer_secs').value);
+  $('fps_n').value = f + (f > 60 ? ' (alto)' : '');
+  $('bitrate_n').value = b / 1000 + ' Mbps' + (b > 30000 ? ' (alto)' : '');
+  $('buf_n').value = s + ' s';
+  $('ram').textContent = '≈ ' + Math.round(b * s / 8000) + ' MB de RAM';
 }
 ['fps','bitrate_kbps','buffer_secs'].forEach(k => $(k).addEventListener('input', videoLabels));
 const THEMES = ['instrumentacao','carta-registro','avionica','rack-audio','cartao-perfurado','suico','brutalista','carta-nautica','lcd','prancha'];
@@ -179,7 +227,7 @@ function show(s) {
   $('a_sys_en').checked = a.system.enabled; $('a_sys_vol').value = a.system.volume;
   $('a_mic_en').checked = a.mic.enabled; $('a_mic_vol').value = a.mic.volume;
   fillDevices('a_mic_dev', s.audio_devices, a.mic.device);
-  $('mixer').style.display = a.mode === 'mixer' ? '' : 'none';
+  audioWhat();
   const vc = c.voice, vs = s.voice_status;
   $('v_enabled').checked = vc.enabled; $('v_phrase').value = vc.phrase; $('v_sens').value = vc.sensitivity; $('v_sens_n').textContent = vc.sensitivity;
   fillDevices('v_dev', s.audio_devices, vc.device);
@@ -198,13 +246,17 @@ function show(s) {
   $('ov_secs').value = c.overlay.secs; $('ov_margin').value = c.overlay.margin; $('ov_opacity').value = c.overlay.opacity; $('ov_sound').value = c.overlay.sound;
   if (![...$('hotkey_vk').options].some(o => Number(o.value) === c.hotkey_vk)) { const o = document.createElement('option'); o.value = c.hotkey_vk; o.textContent = 'Tecla ' + c.hotkey_vk + ' (definida fora desta tela)'; $('hotkey_vk').appendChild(o); }
   $('hotkey_vk').value = c.hotkey_vk; $('hotkey_mode').value = c.hotkey_mode; $('gpu').value = c.gpu;
-  $('ram').textContent = '≈ ' + s.buffer_mb + ' MB de RAM';
   $('effmax').textContent = '(efetivo: ' + s.effective_max_clip + ' s)';
   for (const [k, v] of Object.entries(s.example_paths)) $('p_' + k).textContent = v;
-  $('presets').innerHTML = '';
-  s.presets.forEach(p => { const b = document.createElement('button'); b.textContent = p.name + (c.preset === p.name ? ' ✓' : '');
-    b.title = p.description; b.onclick = async () => { if (await save()) post('/api/preset/' + p.name); }; // salva o que foi mudado antes, senão o preset descartaria
-    $('presets').append(b, ' ', p.description, ' | '); });
+  presets = s.presets;
+  $('preset').innerHTML = presets.map(p => '<option value="' + esc(p.name) + '">' + esc(p.name[0].toUpperCase() + p.name.slice(1)) + '</option>').join('') + '<option value="personalizado">Personalizado</option>';
+  $('preset').value = presets.some(p => p.name === c.preset) ? c.preset : 'personalizado';
+  lockVideo();
+  $('ov_state').textContent = c.overlay.enabled ? 'Ativado' : 'Desativado';
+  status(s);
+  const encs = [...new Set(s.gpu.encoders.concat(c.encoder || []))];
+  $('encoder').innerHTML = '<option value="">Automático</option>' + encs.map(n => '<option value="' + esc(n) + '">' + esc(n) + '</option>').join('');
+  $('encoder').value = c.encoder;
   $('gpusum').textContent = s.gpu.summary;
   $('gpulist').innerHTML = s.gpu.adapters.map(v => '<li>' + esc(v.adapter.name) + ' [' + esc(v.adapter.vendor) + ', ' + esc(v.adapter.vram_mb) + ' MB] — ' + esc(v.status) + ': ' + esc(v.message) + '</li>').join('');
   $('encs').textContent = s.gpu.encoders.length ? 'Encoders de hardware: ' + s.gpu.encoders.join(', ') : '';
@@ -225,7 +277,9 @@ async function post(url, body) {
     r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : '{}' });
     s = await r.json();
   } catch (e) { $('msg').textContent = 'Sem resposta do app (ele está aberto?).'; return false; }
-  show(s); if (r.ok) $('msg').textContent = 'Salvo.';
+  const focus = document.activeElement && document.activeElement.id;
+  show(s); if (focus && $(focus)) $(focus).focus();
+  if (r.ok) $('msg').textContent = 'Salvo.';
   return r.ok;
 }
 $('v_sens').oninput = () => $('v_sens_n').textContent = $('v_sens').value;
@@ -258,7 +312,7 @@ function renderSources(list) {
   $('sources').innerHTML = '<tr><th>Jogo</th><th>Estado</th><th>Último dado</th><th>Último evento</th></tr>' +
     list.map(s => '<tr><td>' + esc(s.name) + '</td><td>' + esc(s.status) + '</td><td>' + ago(s.data_secs_ago) + '</td><td>' + ago(s.event_secs_ago) + '</td></tr>').join('');
 }
-setInterval(() => fetch('/api/state').then(r => r.json()).then(s => renderSources(s.sources)), 5000);
+setInterval(() => fetch('/api/state').then(r => r.json()).then(s => { renderSources(s.sources); status(s); }).catch(() => $('rec').textContent = 'App sem resposta'), 5000);
 function cs2install() {
   fetch('/api/cs2/install', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
     .then(r => r.json()).then(j => { $('cs2msg').textContent = j.ok ? 'Gravado em ' + j.path : j.error; });
@@ -280,40 +334,145 @@ function save() {
   c.pubg.enabled = $('p_enabled').checked;
   c.theme = $('theme').value;
   c.overlay = { enabled: $('ov_enabled').checked, corner: $('ov_corner').value, size: $('ov_size').value, secs: Number($('ov_secs').value), margin: Number($('ov_margin').value), opacity: Number($('ov_opacity').value), sound: $('ov_sound').value };
-  c.hotkey_vk = Number($('hotkey_vk').value); c.hotkey_mode = $('hotkey_mode').value; c.gpu = $('gpu').value; c.preset = 'personalizado';
+  c.hotkey_vk = Number($('hotkey_vk').value); c.hotkey_mode = $('hotkey_mode').value; c.gpu = $('gpu').value; c.encoder = $('encoder').value; c.preset = $('preset').value;
   return post('/api/config', c);
 }
 async function ovtest() { if (!await save()) return; fetch('/api/overlay/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); }
-$('theme').onchange = () => { setTheme($('theme').value); save(); };
-$('a_mode').onchange = () => $('mixer').style.display = $('a_mode').value === 'mixer' ? '' : 'none';
-// Menus saem de data-m / data-s das seções; a seção aberta fica no endereço (#2), então recarregar mantém.
-const SECS = [...document.querySelectorAll('section[data-m]')];
-const MENUS = ['Geral','Gravação','Áudio','Gatilhos','Jogos','Avisos','Diagnóstico'];
-function link(i, text, on) { const a = document.createElement('a'); a.href = '#' + i; a.textContent = text; if (on) { a.className = 'on'; a.setAttribute('aria-current', 'page'); } return a; }
-function navigate() {
-  const cur = SECS[Number(location.hash.slice(1))] || SECS[0], m = cur.dataset.m;
-  SECS.forEach(s => s.hidden = s !== cur);
-  $('menu').replaceChildren(...MENUS.map(n => link(SECS.findIndex(s => s.dataset.m === n), n, n === m)));
-  const subs = SECS.filter(s => s.dataset.m === m);
-  $('submenu').replaceChildren(...subs.map(s => link(SECS.indexOf(s), s.dataset.s, s === cur)));
-  $('submenu').hidden = subs.length < 2;
+let presets = [], previous = null;
+
+// Um ícone por tema na lista, cada um nas cores do próprio tema.
+[...$('theme').options].forEach(o => {
+  const now = document.documentElement.dataset.theme;
+  const logo = document.createElement('span');
+  logo.className = 'logo';
+  logo.innerHTML = '<svg aria-hidden="true"><use href="#logo-' + o.value + '"/></svg>';
+  document.documentElement.dataset.theme = o.value;
+  const css = getComputedStyle(document.documentElement);
+  logo.style.background = css.getPropertyValue('--accent');
+  logo.style.color = css.getPropertyValue('--on-accent');
+  document.documentElement.dataset.theme = now;
+  o.prepend(logo);
+});
+
+// Início: o que está acontecendo agora e os últimos clips.
+function status(s) {
+  const audio = s.sources.find(x => x.id === 'audio');
+  $('rec').textContent = s.game ? s.game + ' detectado' : 'Aguardando um jogo';
+  $('st_game').textContent = s.game || 'Nenhum';
+  $('st_audio').textContent = audio ? audio.status : 'Parado';
+  $('st_key').textContent = s.config.manual_enabled ? $('hotkey_vk').selectedOptions[0].textContent : 'Desligado';
 }
-window.onhashchange = navigate;
-navigate();
-const METER = { Game: 'Jogo', System: 'Sistema', Mic: 'Microfone', Mix: 'Mistura (vai para o clip)' };
+async function recent() {
+  let lib;
+  try { lib = await (await fetch('/api/library')).json(); } catch (e) { return; }
+  const clips = lib.days.flatMap(d => d.matches.flatMap(m => m.clips).concat(d.loose).map(c => ({ ...c, game: d.game_label, date: d.date })));
+  clips.sort((a, b) => (b.date + b.name).localeCompare(a.date + a.name));
+  $('firstClip').hidden = clips.length > 0;
+  $('recent').innerHTML = clips.slice(0, 4).map(c => '<a class="card" href="/biblioteca"><video muted preload="metadata" tabindex="-1" src="/clip/' + c.file.split('/').map(encodeURIComponent).join('/') + '#t=1"></video><strong>' + esc(c.name) + '</strong><span class="note">' + esc(c.game) + ' · ' + esc(c.date.split('-').reverse().join('/')) + '</span></a>').join('');
+}
+
+// Áudio: modos prontos por cima das fontes; "Personalizado" mostra as três.
+const AUDIO = { 'game-mic': [true, false, true], 'pc-mic': [false, true, true] };
+const SOURCES_EN = ['a_game_en', 'a_sys_en', 'a_mic_en'];
+let custom = false;
+function audioWhat() {
+  const mode = $('a_mode').value, on = SOURCES_EN.map(i => $(i).checked);
+  const known = mode === 'mixer' ? Object.keys(AUDIO).find(k => AUDIO[k].every((v, i) => v === on[i])) : mode;
+  $('a_what').value = custom || !known ? 'custom' : known;
+  $('mixer').hidden = $('a_what').value === 'none';
+  ['a_game_vol', 'a_sys_vol', 'a_mic_vol'].forEach(i => $(i + '_n').textContent = $(i).value + '%');
+}
+function pickAudio() {
+  const w = $('a_what').value;
+  custom = w === 'custom';
+  if (custom) $('a_mode').value = 'mixer';
+  else if (AUDIO[w]) { $('a_mode').value = 'mixer'; SOURCES_EN.forEach((i, n) => $(i).checked = AUDIO[w][n]); }
+  else $('a_mode').value = w;
+}
+['a_game_vol', 'a_sys_vol', 'a_mic_vol'].forEach(i => $(i).oninput = () => $(i + '_n').textContent = $(i).value + '%');
+
+const VIDEO = ['resolution', 'fps', 'bitrate_kbps'];
+function lockVideo() {
+  const p = presets.find(x => x.name === $('preset').value);
+  VIDEO.forEach(i => $(i).disabled = !!p);
+  $('presetDesc').textContent = p ? p.description : 'Ajuste resolução, FPS e bitrate.';
+}
+
+// Tudo é salvo na hora; "Desfazer" devolve a configuração anterior.
+async function apply(id) {
+  const before = JSON.parse(JSON.stringify(cur));
+  let ok;
+  if (id === 'preset' && presets.some(p => p.name === $('preset').value)) {
+    ok = await post('/api/preset/' + $('preset').value);
+  } else {
+    // Mexer em algo que o perfil define transforma em Personalizado.
+    if (VIDEO.concat('buffer_secs', 'pre_secs', 'post_secs', 'manual_pre_secs', 'manual_post_secs', 'max_clip_secs', 'preset').includes(id)) $('preset').value = 'personalizado';
+    if (id === 'a_what') pickAudio();
+    else if (SOURCES_EN.includes(id)) $('a_mode').value = 'mixer';
+    ok = await save();
+  }
+  if (ok) { previous = before; $('undo').hidden = false; }
+}
+$('config').addEventListener('change', e => {
+  const id = e.target.id;
+  if (['find', 'p_kind', 'p_thr', 'autostart'].includes(id)) return;
+  apply(id);
+});
+$('theme').onchange = () => { setTheme($('theme').value); apply('theme'); };
+$('undo').onclick = async () => { $('undo').hidden = true; custom = false; await post('/api/config', previous); };
+
+// Telas, atalhos de seção e busca.
+function page() {
+  const id = location.hash === '#config' ? 'config' : 'inicio';
+  document.querySelectorAll('main>div.page').forEach(d => d.hidden = d.id !== id);
+  document.querySelectorAll('aside nav a').forEach(a => a.hash === '#' + id ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  scrollTo({ top: 0, behavior: 'instant' });
+  if (id === 'inicio') recent();
+  spy();
+}
+const norm = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const SECS = [...document.querySelectorAll('section.set')];
+SECS.forEach(s => { const b = document.createElement('button'); b.textContent = s.querySelector('h2').textContent.trim(); b.onclick = () => s.querySelector('h2').scrollIntoView(); $('jump').append(b); });
+$('find').oninput = () => {
+  const q = norm($('find').value); let total = 0;
+  SECS.forEach(s => { const ok = norm(s.textContent).includes(q); s.hidden = !ok; if (ok) total++; });
+  $('nofind').hidden = total > 0;
+};
+function spy() {
+  const end = scrollY > 0 && innerHeight + scrollY >= document.body.scrollHeight - 4;
+  let on = end ? SECS.length - 1 : 0;
+  if (!end) SECS.forEach((s, i) => { if (s.getBoundingClientRect().top < 140) on = i; });
+  [...$('jump').children].forEach((b, i) => i === on ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current'));
+}
+addEventListener('scroll', spy, { passive: true });
+window.onhashchange = page;
+
+const METER = ['Game', 'System', 'Mic', 'Mix'];
 function renderLevels(list) {
-  if (!list.length) { $('meters').textContent = 'Sem sinal: abra um jogo com o áudio ligado.'; return; }
-  $('meters').replaceChildren(...list.map(l => {
-    const db = l.peak > 0 ? Math.max(-60, Math.min(0, 20 * Math.log10(l.peak))) : -60;
-    const row = document.createElement('p'), m = document.createElement('meter');
-    m.min = -60; m.max = 0; m.low = -18; m.high = -6; m.optimum = -40; m.value = db;
-    m.style.width = '240px'; m.setAttribute('aria-label', METER[l.name] || l.name);
+  METER.forEach(n => {
+    const l = list.find(x => x.name === n);
+    const db = l && l.peak > 0 ? Math.max(-60, Math.min(0, 20 * Math.log10(l.peak))) : -60;
+    $('m_' + n).value = db;
     // 0,8 é onde o limitador do mixer começa a achatar o som.
-    row.append(m, ' ' + (METER[l.name] || l.name) + ': ' + Math.round(db) + ' dB' + (l.peak >= 0.8 ? ' — no limite' : ''));
-    return row;
-  }));
+    $('db_' + n).textContent = l ? Math.round(db) + ' dB' + (l.peak >= 0.8 ? ' · no limite' : '') : 'sem sinal';
+  });
 }
-setInterval(() => { if (!$('meters').closest('section').hidden) fetch('/api/levels').then(r => r.json()).then(renderLevels).catch(() => renderLevels([])); }, 200);
-fetch('/api/state').then(r => r.json()).then(show);
+setInterval(() => { if (!$('config').hidden) fetch('/api/levels').then(r => r.json()).then(renderLevels).catch(() => renderLevels([])); }, 200);
+// Iniciar com o Windows fica no registro, não na configuração do motor.
+function autostart(on) {
+  const opts = on === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on }) };
+  fetch('/api/autostart', opts).then(r => r.json()).then(j => {
+    $('autostart').checked = j.on;
+    $('autostart_msg').textContent = j.error || (j.on ? 'Ativado' : 'Desativado');
+  }).catch(() => $('autostart_msg').textContent = 'Sem resposta do app.');
+}
+$('autostart').onchange = () => autostart($('autostart').checked);
+autostart();
+$('quit').onclick = async () => {
+  if (!confirm('Encerrar o Clutch Replay? A gravação para.')) return;
+  await fetch('/api/quit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  document.body.textContent = 'Clutch Replay encerrado. Pode fechar esta aba.';
+};
+fetch('/api/state').then(r => r.json()).then(s => { show(s); page(); });
 </script>
 </body></html>

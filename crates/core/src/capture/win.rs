@@ -16,8 +16,10 @@ use windows::{
     },
 };
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct Settings {
+    /// Encoder pedido pelo nome; vazio ou ausente = o do fabricante da GPU.
+    pub encoder: String,
     pub fps: u32,
     pub bitrate_bps: u32,
     /// Altura de saída (0 = a do jogo).
@@ -122,9 +124,11 @@ pub fn run(s: Settings, ring: SharedRing, stop: &std::sync::atomic::AtomicBool, 
         // Usa o encoder do mesmo fabricante da GPU escolhida (importante em notebooks com 2 GPUs).
         let encoders = crate::capture::gpu::enum_encoders();
         let kw = s.vendor_kw;
-        let (_, act) = encoders.iter().find(|(n, _)| !kw.is_empty() && n.to_lowercase().contains(kw))
+        let (name, act) = encoders.iter().find(|(n, _)| *n == s.encoder)
+            .or_else(|| encoders.iter().find(|(n, _)| !kw.is_empty() && n.to_lowercase().contains(kw)))
             .or(encoders.first())
             .ok_or_else(|| anyhow!("nenhum encoder H.264 de hardware encontrado"))?;
+        crate::clog!("[rec] encoder: {name}");
         let mft: IMFTransform = act.ActivateObject()?;
 
         let attrs = mft.GetAttributes()?;
