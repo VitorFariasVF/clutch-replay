@@ -10,7 +10,9 @@ use crate::{
     mixer::{self, Mixer},
     mux,
     ring::{AudioPacket, SharedRing},
+    voice,
 };
+use crate::events::{Game, Kind, SharedGame, TriggerEvent};
 use anyhow::{anyhow, Result};
 use std::{
     sync::{atomic::{AtomicBool, Ordering::Relaxed}, mpsc, Arc},
@@ -291,6 +293,69 @@ fn run_inner(cfg: &SharedCfg, pid: u32, ring: &SharedRing, stop: &AtomicBool) ->
             produced += mixer::CHUNK as u64;
         }
         std::thread::sleep(Duration::from_millis(10));
+    }
+    Ok(())
+}
+
+/// Grava `secs` do microfone para treinar a frase de voz (mono 16 kHz).
+pub fn record_mic(device: &str, secs: f32) -> Result<Vec<f32>> {
+    unsafe { let _ = CoInitializeEx(None, COINIT_MULTITHREADED); }
+    let cap = Capture::start(endpoint_client(eCapture, device)?, false)?;
+    let (mut raw, end) = (Vec::new(), std::time::Instant::now() + Duration::from_secs_f32(secs));
+    while std::time::Instant::now() < end {
+        cap.read(&mut raw)?;
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    Ok(voice::downmix_16k(&raw))
+}
+
+/// Gatilho por voz: escuta o microfone SÓ enquanto o jogo estiver aberto (`stop` desliga)
+/// e a configuração tiver a voz ligada e um modelo treinado. Áudio só em memória.
+pub fn run_voice(cfg: SharedCfg, game: SharedGame, tx: std::sync::mpsc::Sender<TriggerEvent>, stop: Arc<AtomicBool>) {
+    unsafe { let _ = CoInitializeEx(None, COINIT_MULTITHREADED); }
+    while !stop.load(Relaxed) {
+        let v = cfg.read().unwrap().voice.clone();
+        let model = voice::model_path(&voice::voice_dir());
+        if !v.enabled || !model.exists() {
+            std::thread::sleep(Duration::from_secs(1));
+            continue;
+        }
+        if let Err(e) = listen(&cfg, &game, &tx, &stop, &v, &model) {
+            eprintln!("[voz] erro: {e}; tentando de novo em 5 s");
+            std::thread::sleep(Duration::from_secs(5));
+        }
+    }
+}
+
+fn listen(
+    cfg: &SharedCfg,
+    game: &SharedGame,
+    tx: &std::sync::mpsc::Sender<TriggerEvent>,
+    stop: &AtomicBool,
+    v: &crate::config::VoiceCfg,
+    model: &std::path::Path,
+) -> Result<()> {
+    let cap = Capture::start(endpoint_client(eCapture, &v.device)?, false)?;
+    let mut det = voice::Detector::new(model, v.sensitivity)?;
+    println!("[voz] ouvindo a frase \"{}\"", v.phrase);
+    let (mut raw, mut carry) = (Vec::new(), Vec::new());
+    let mut last_hit = std::time::Instant::now() - Duration::from_secs(60);
+    while !stop.load(Relaxed) {
+        let now = cfg.read().unwrap().voice.clone();
+        if !now.enabled || now.device != v.device || now.sensitivity != v.sensitivity {
+            return Ok(()); // recarrega com a configuração nova
+        }
+        raw.clear();
+        cap.read(&mut raw)?;
+        carry.extend_from_slice(&raw);
+        let n = carry.len() / 6 * 6; // 6 amostras f32 = 3 quadros estéreo → 1 amostra de 16 kHz
+        if n > 0 && det.feed(&voice::downmix_16k(&carry[..n])) && last_hit.elapsed() > Duration::from_secs(4) {
+            last_hit = std::time::Instant::now();
+            let g = game.lock().unwrap().unwrap_or(Game::Manual);
+            let _ = tx.send(TriggerEvent::now(g, Kind::Voice));
+        }
+        carry.drain(..n);
+        std::thread::sleep(Duration::from_millis(20));
     }
     Ok(())
 }

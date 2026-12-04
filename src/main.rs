@@ -15,6 +15,7 @@ mod ring;
 mod saver;
 mod triggers;
 mod ui;
+mod voice;
 
 use config::{Config, SharedCfg};
 use events::{Game, SharedGame};
@@ -69,7 +70,7 @@ fn main() -> anyhow::Result<()> {
             (Some((_, pid)), None) => {
                 stop = Arc::new(AtomicBool::new(false));
                 recording_pid = Some(pid);
-                start_recorder(&cfg, ring.clone(), stop.clone(), pid);
+                start_recorder(&cfg, ring.clone(), stop.clone(), pid, game.clone(), tx.clone());
             }
             (Some((_, pid)), Some(rec)) if pid != rec => {
                 stop.store(true, Relaxed); // reinicia no próximo ciclo com o PID novo
@@ -93,7 +94,8 @@ fn open_browser(url: &str) {
 }
 
 #[cfg(windows)]
-fn start_recorder(cfg: &SharedCfg, ring: ring::SharedRing, stop: Arc<AtomicBool>, pid: u32) {
+fn start_recorder(cfg: &SharedCfg, ring: ring::SharedRing, stop: Arc<AtomicBool>, pid: u32, game: SharedGame, tx: mpsc::Sender<events::TriggerEvent>) {
+    { let (cfg, stop) = (cfg.clone(), stop.clone()); thread::spawn(move || win_audio::run_voice(cfg, game, tx, stop)); }
     { let (cfg, ring, stop) = (cfg.clone(), ring.clone(), stop.clone()); thread::spawn(move || win_audio::run(cfg, pid, ring, stop)); }
     let cfg = cfg.clone();
     thread::spawn(move || {
@@ -117,6 +119,6 @@ fn start_recorder(cfg: &SharedCfg, ring: ring::SharedRing, stop: Arc<AtomicBool>
 }
 
 #[cfg(not(windows))]
-fn start_recorder(_: &SharedCfg, _: ring::SharedRing, _: Arc<AtomicBool>, _: u32) {
+fn start_recorder(_: &SharedCfg, _: ring::SharedRing, _: Arc<AtomicBool>, _: u32, _: SharedGame, _: mpsc::Sender<events::TriggerEvent>) {
     eprintln!("[rec] captura só existe no Windows");
 }

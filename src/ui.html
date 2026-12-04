@@ -52,6 +52,20 @@
 </div>
 <p>Qualidade do áudio (kbps): <select id="a_kbps"><option>96</option><option>128</option><option>160</option><option>192</option></select></p>
 
+<h2>Gatilho por voz</h2>
+<p><label><input id="v_enabled" type="checkbox"> Ativar (escuta o microfone só com um jogo aberto)</label></p>
+<p>Frase: <input id="v_phrase" size="24"> <small>(só um lembrete; vale o que você gravar abaixo)</small></p>
+<p>Sensibilidade: <input id="v_sens" type="range" min="0" max="100"> <span id="v_sens_n"></span>
+ <small>(maior = dispara mais fácil, mas erra mais)</small></p>
+<p>Microfone: <select id="v_dev"></select></p>
+<p id="v_status"></p>
+<p><button onclick="vrec()">Gravar amostra (2,5 s)</button>
+ <button onclick="post('/api/voice/train')">Treinar</button>
+ <button onclick="if (confirm('Apagar as amostras e o modelo de voz?')) post('/api/voice/clear')">Apagar amostras</button></p>
+<p><small>Grave de 3 a 10 amostras falando a frase do jeito normal de jogo. O áudio é processado só no seu PC,
+ na memória; só as amostras que você grava aqui ficam salvas, e dá para apagá-las. Ligar/desligar vale na hora;
+ depois de gravar amostras novas, clique em Treinar.</small></p>
+
 <h2>Vídeo</h2>
 <p>FPS: <input id="fps" type="number" min="15" max="144"> Bitrate (kbps): <input id="bitrate_kbps" type="number" min="1000"></p>
 <p><small>FPS, bitrate e GPU valem na próxima vez que um jogo for aberto. Portas exigem reiniciar o app.</small></p>
@@ -83,6 +97,11 @@ function show(s) {
   $('a_mic_dev').innerHTML = '<option value="">Padrão do Windows</option>' + s.audio_devices.map(d => '<option value="' + d.id.replace(/"/g, '&quot;') + '">' + d.name + '</option>').join('');
   $('a_mic_dev').value = a.mic.device;
   $('mixer').style.display = a.mode === 'mixer' ? '' : 'none';
+  const vc = c.voice, vs = s.voice_status;
+  $('v_enabled').checked = vc.enabled; $('v_phrase').value = vc.phrase; $('v_sens').value = vc.sensitivity; $('v_sens_n').textContent = vc.sensitivity;
+  $('v_dev').innerHTML = '<option value="">Padrão do Windows</option>' + s.audio_devices.map(d => '<option value="' + d.id.replace(/"/g, '&quot;') + '">' + d.name + '</option>').join('');
+  $('v_dev').value = vc.device;
+  $('v_status').textContent = 'Amostras: ' + vs.samples + '/' + vs.max_samples + ' (mínimo ' + vs.min_samples + ') | Modelo treinado: ' + (vs.trained ? 'sim' : 'não');
   $('hotkey_vk').value = c.hotkey_vk; $('hotkey_mode').value = c.hotkey_mode; $('gpu').value = c.gpu;
   $('ram').textContent = '≈ ' + s.buffer_mb + ' MB de RAM';
   $('effmax').textContent = '(efetivo: ' + s.effective_max_clip + ' s)';
@@ -99,6 +118,8 @@ async function post(url, body) {
   const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : '{}' });
   const s = await r.json(); show(s); if (r.ok) $('msg').textContent = 'Salvo.';
 }
+$('v_sens').oninput = () => $('v_sens_n').textContent = $('v_sens').value;
+async function vrec() { $('msg').textContent = 'Gravando 2,5 s… fale a frase agora.'; await post('/api/voice/record'); }
 function save() {
   const c = JSON.parse(JSON.stringify(cur));
   c.output_dir = $('output_dir').value;
@@ -110,6 +131,7 @@ function save() {
   c.audio.system.enabled = $('a_sys_en').checked; c.audio.system.volume = Number($('a_sys_vol').value);
   c.audio.mic.enabled = $('a_mic_en').checked; c.audio.mic.volume = Number($('a_mic_vol').value);
   c.audio.mic.device = $('a_mic_dev').value;
+  c.voice.enabled = $('v_enabled').checked; c.voice.phrase = $('v_phrase').value; c.voice.sensitivity = Number($('v_sens').value); c.voice.device = $('v_dev').value;
   c.hotkey_vk = Number($('hotkey_vk').value); c.hotkey_mode = $('hotkey_mode').value; c.gpu = $('gpu').value; c.preset = 'personalizado';
   post('/api/config', c);
 }

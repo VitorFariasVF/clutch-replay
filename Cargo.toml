@@ -13,6 +13,7 @@ tiny_http = "0.12"
 ureq = { version = "3", features = ["json"] }
 mp4 = "0.14"
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
+rustpotter = { version = "3.0.2", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
 windows-core = "0.61"

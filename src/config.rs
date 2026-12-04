@@ -92,10 +92,30 @@ impl AudioCfg {
     }
 }
 
+/// Gatilho por voz (frase fixa, offline). Só escuta com um jogo aberto.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct VoiceCfg {
+    pub enabled: bool,
+    /// Texto da frase, só para você lembrar (o reconhecimento usa as amostras gravadas).
+    pub phrase: String,
+    /// 0–100: maior dispara mais fácil (e erra mais).
+    pub sensitivity: u32,
+    /// Microfone ("" = padrão do Windows).
+    pub device: String,
+}
+
+impl Default for VoiceCfg {
+    fn default() -> Self {
+        Self { enabled: false, phrase: "clipa isso".into(), sensitivity: 50, device: String::new() }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
     pub audio: AudioCfg,
+    pub voice: VoiceCfg,
     /// Pasta base. Estrutura: <base>/<jogo>/<AAAA-MM-DD>/<clip>.mp4
     pub output_dir: PathBuf,
     pub folders: GameFolders,
@@ -132,6 +152,7 @@ impl Default for Config {
             output_dir: default_output_dir(),
             folders: GameFolders::default(),
             audio: AudioCfg::default(),
+            voice: VoiceCfg::default(),
             preset: "equilibrado".into(),
             buffer_secs: 0, pre_secs: 0, post_secs: 0, manual_pre_secs: 0, manual_post_secs: 0,
             max_clip_secs: 0, fps: 0, bitrate_kbps: 0,
@@ -250,6 +271,13 @@ impl Config {
         }
         if self.cs2_port < 1024 || self.ui_port < 1024 || self.cs2_port == self.ui_port {
             e.push("Portas devem ser ≥ 1024 e diferentes entre si.".into());
+        }
+        if self.voice.sensitivity > 100 {
+            e.push("Sensibilidade da voz deve estar entre 0 e 100.".into());
+        }
+        let plen = self.voice.phrase.trim().chars().count();
+        if plen == 0 || plen > 40 {
+            e.push("A frase de voz deve ter de 1 a 40 caracteres.".into());
         }
         if !matches!(self.hotkey_mode.as_str(), "sistema" | "leitura") {
             e.push("Modo do atalho deve ser sistema ou leitura.".into());
@@ -372,6 +400,16 @@ mod tests {
         assert!(c.validate().is_empty());
         c.hotkey_mode = "outro".into();
         assert!(c.validate().iter().any(|m| m.contains("Modo do atalho")));
+    }
+
+    #[test]
+    fn voice_validation() {
+        let mut c = Config::default();
+        assert!(!c.voice.enabled, "voz desligada por padrão");
+        c.voice.sensitivity = 150;
+        c.voice.phrase = " ".into();
+        let e = c.validate();
+        assert!(e.iter().any(|m| m.contains("Sensibilidade")) && e.iter().any(|m| m.contains("frase")));
     }
 
     #[test]

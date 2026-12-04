@@ -46,6 +46,14 @@ Não há garantia contra nenhum anticheat; confira a política de terceiros de c
 Três modos: sem áudio, só o áudio do jogo (captura por processo) ou mixer com
 jogo, sistema e microfone, com volume e mudo por fonte.
 
+## Gatilho por voz (frase fixa)
+
+Ouve uma frase que você treina (por exemplo "clipa isso") e salva um clip com os tempos do
+gatilho manual. Usa `rustpotter` (Rust puro, offline). Na tela de configuração: grave de 3 a
+10 amostras da frase, clique em Treinar e ative. Só escuta o microfone com um jogo aberto; o
+áudio é processado na memória e nada é enviado. Só as amostras de treino ficam salvas em
+`%APPDATA%\clutch-replay\voice`, e dá para apagá-las pela tela.
+
 ## Configuração
 
 Abra `http://127.0.0.1:7878` (ou rode `clutch-replay --config`). A config fica em

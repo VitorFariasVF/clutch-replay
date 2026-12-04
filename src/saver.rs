@@ -26,6 +26,7 @@ struct Pending {
 pub fn allowed(c: &Config, k: Kind) -> bool {
     match k {
         Kind::Manual => c.manual_enabled,
+        Kind::Voice => c.voice.enabled,
         Kind::Death => c.auto_enabled && c.clip_deaths,
         _ => c.auto_enabled,
     }
@@ -33,7 +34,8 @@ pub fn allowed(c: &Config, k: Kind) -> bool {
 
 /// (antes, depois) conforme o gatilho seja manual ou automático.
 pub fn window_secs(c: &Config, k: Kind) -> (u64, u64) {
-    if k == Kind::Manual { (c.manual_pre_secs, c.manual_post_secs) } else { (c.pre_secs, c.post_secs) }
+    // O clip por voz usa os mesmos tempos do manual: é um pedido explícito seu.
+    if matches!(k, Kind::Manual | Kind::Voice) { (c.manual_pre_secs, c.manual_post_secs) } else { (c.pre_secs, c.post_secs) }
 }
 
 pub fn run(cfg: SharedCfg, ring: SharedRing, rx: Receiver<TriggerEvent>) {
@@ -114,6 +116,11 @@ mod tests {
         c.manual_pre_secs = 33; c.manual_post_secs = 7; c.pre_secs = 11; c.post_secs = 3;
         assert_eq!(window_secs(&c, Kind::Manual), (33, 7));
         assert_eq!(window_secs(&c, Kind::Kill), (11, 3));
+        assert_eq!(window_secs(&c, Kind::Voice), (33, 7));
+        c.voice.enabled = true;
+        assert!(allowed(&c, Kind::Voice));
+        c.voice.enabled = false;
+        assert!(!allowed(&c, Kind::Voice));
         c.manual_enabled = false;
         assert!(!allowed(&c, Kind::Manual) && allowed(&c, Kind::Kill));
         c.clip_deaths = false;

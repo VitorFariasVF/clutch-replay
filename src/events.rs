@@ -18,6 +18,7 @@ pub enum Kind {
     Death,
     Objective,
     Manual,
+    Voice,
 }
 
 impl Kind {
@@ -28,6 +29,7 @@ impl Kind {
             Kind::Death => "death".into(),
             Kind::Objective => "objective".into(),
             Kind::Manual => "manual".into(),
+            Kind::Voice => "voz".into(),
         }
     }
 }

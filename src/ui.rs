@@ -6,6 +6,7 @@ use crate::{
     events::Game,
     gpu,
     ring::SharedRing,
+    voice,
 };
 use serde_json::json;
 use std::{path::PathBuf, sync::Mutex};
@@ -57,6 +58,8 @@ fn state(ctx: &Ctx, errors: Vec<String>) -> serde_json::Value {
         "presets": presets(),
         "gpu": report,
         "audio_devices": audio::list_capture_devices(),
+        "voice_status": { "samples": voice::status(&voice::voice_dir()).0, "trained": voice::status(&voice::voice_dir()).1,
+                          "min_samples": voice::MIN_SAMPLES, "max_samples": voice::MAX_SAMPLES },
         "errors": errors,
         "buffer_mb": cfg.buffer_mb(),
         "effective_max_clip": cfg.effective_max_clip(),
@@ -73,6 +76,9 @@ fn apply(ctx: &Ctx, new: Config) -> Result<(), Vec<String>> {
     let errs = new.validate();
     if !errs.is_empty() {
         return Err(errs);
+    }
+    if new.voice.enabled && !voice::status(&voice::voice_dir()).1 {
+        return Err(vec!["Treine a frase de voz antes de ativar o gatilho por voz.".into()]);
     }
     new.save(&ctx.path).map_err(|e| vec![format!("Falha ao salvar: {e}")])?;
     ctx.ring.lock().unwrap().set_keep(new.buffer_secs);
@@ -113,6 +119,30 @@ fn handle(ctx: &Ctx, port: u16, mut req: Request) {
             },
             Err(e) => json_resp(400, state(ctx, vec![format!("JSON inválido: {e}")])),
         },
+        (Method::Post, "/api/voice/record") => {
+            let dev = ctx.cfg.read().unwrap().voice.device.clone();
+            match crate::audio::record_voice_sample(&dev, 2.5).and_then(|pcm| voice::save_sample(&voice::voice_dir(), &pcm)) {
+                Ok(_) => json_resp(200, state(ctx, vec![])),
+                Err(e) => json_resp(400, state(ctx, vec![format!("Falha ao gravar a amostra: {e}")])),
+            }
+        }
+        (Method::Post, "/api/voice/train") => {
+            let phrase = ctx.cfg.read().unwrap().voice.phrase.clone();
+            match voice::train(&voice::voice_dir(), &phrase) {
+                Ok(_) => json_resp(200, state(ctx, vec![])),
+                Err(e) => json_resp(400, state(ctx, vec![e.to_string()])),
+            }
+        }
+        (Method::Post, "/api/voice/clear") => {
+            voice::clear(&voice::voice_dir());
+            let mut new = ctx.cfg.read().unwrap().clone();
+            if new.voice.enabled {
+                new.voice.enabled = false; // sem modelo não há o que ouvir
+                let _ = new.save(&ctx.path);
+                *ctx.cfg.write().unwrap() = new;
+            }
+            json_resp(200, state(ctx, vec![]))
+        }
         (Method::Post, u) if u.starts_with("/api/preset/") => {
             let mut new = ctx.cfg.read().unwrap().clone();
             if new.apply_preset(&u["/api/preset/".len()..]) {
