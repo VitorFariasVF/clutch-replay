@@ -1,0 +1,114 @@
+//! LoL via Live Client Data API (https://127.0.0.1:2999), exposta pelo
+//! próprio cliente durante a partida. Certificado autoassinado, só localhost.
+use crate::events::{Game, Kind, TriggerEvent};
+use serde_json::Value;
+use std::{sync::mpsc::Sender, thread::sleep, time::Duration};
+
+const BASE: &str = "https://127.0.0.1:2999/liveclientdata";
+
+pub struct LolTracker {
+    me: String,
+    next_id: i64,
+}
+
+impl LolTracker {
+    pub fn new(me: &str) -> Self {
+        // activeplayername pode vir como "Nome#TAG"; os eventos usam só o nome.
+        Self { me: me.split('#').next().unwrap_or(me).to_string(), next_id: 0 }
+    }
+
+    fn is_me(&self, name: Option<&str>) -> bool {
+        name.map(|n| n.split('#').next().unwrap_or(n) == self.me).unwrap_or(false)
+    }
+
+    /// Recebe o JSON de /eventlist e devolve os eventos novos relevantes.
+    pub fn feed(&mut self, list: &Value, clip_deaths: bool) -> Vec<Kind> {
+        let mut out = vec![];
+        let Some(events) = list.get("Events").and_then(Value::as_array) else { return out };
+        for e in events {
+            let id = e.get("EventID").and_then(Value::as_i64).unwrap_or(-1);
+            if id < self.next_id {
+                continue;
+            }
+            self.next_id = id + 1;
+            let killer = e.get("KillerName").and_then(Value::as_str);
+            match e.get("EventName").and_then(Value::as_str) {
+                Some("ChampionKill") => {
+                    if self.is_me(killer) {
+                        out.push(Kind::Kill);
+                    } else if clip_deaths && self.is_me(e.get("VictimName").and_then(Value::as_str)) {
+                        out.push(Kind::Death);
+                    }
+                }
+                Some("Multikill") if self.is_me(killer) => {
+                    let n = e.get("KillStreak").and_then(Value::as_i64).unwrap_or(2);
+                    out.push(Kind::MultiKill(n.clamp(2, 5) as u8));
+                }
+                Some("DragonKill") | Some("BaronKill") | Some("HeraldKill") if self.is_me(killer) => {
+                    out.push(Kind::Objective)
+                }
+                _ => {}
+            }
+        }
+        out
+    }
+}
+
+fn get(agent: &ureq::Agent, path: &str) -> Option<Value> {
+    agent.get(format!("{BASE}{path}")).call().ok()?.body_mut().read_json().ok()
+}
+
+pub fn run(tx: Sender<TriggerEvent>) {
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .tls_config(ureq::tls::TlsConfig::builder().disable_verification(true).build())
+        .timeout_global(Some(Duration::from_secs(2)))
+        .build()
+        .into();
+    // A API só responde quando a partida começa; espera aqui.
+    let me = loop {
+        if let Some(Value::String(n)) = get(&agent, "/activeplayername") {
+            break n;
+        }
+        sleep(Duration::from_secs(3));
+    };
+    let mut t = LolTracker::new(&me);
+    loop {
+        match get(&agent, "/eventlist") {
+            Some(v) => {
+                for k in t.feed(&v, true) {
+                    let _ = tx.send(TriggerEvent::now(Game::Lol, k));
+                }
+            }
+            None => return, // partida acabou: o supervisor reinicia quando voltar
+        }
+        sleep(Duration::from_millis(1000));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn kills_multikill_objectives_only_mine() {
+        let mut t = LolTracker::new("Eu#BR1");
+        let list = json!({"Events": [
+            {"EventID":0,"EventName":"GameStart"},
+            {"EventID":1,"EventName":"ChampionKill","KillerName":"Eu","VictimName":"X"},
+            {"EventID":2,"EventName":"ChampionKill","KillerName":"Outro","VictimName":"Y"},
+            {"EventID":3,"EventName":"Multikill","KillerName":"Eu","KillStreak":3},
+            {"EventID":4,"EventName":"BaronKill","KillerName":"Eu"},
+            {"EventID":5,"EventName":"DragonKill","KillerName":"Outro"},
+        ]});
+        assert_eq!(t.feed(&list, false), vec![Kind::Kill, Kind::MultiKill(3), Kind::Objective]);
+        assert!(t.feed(&list, false).is_empty(), "não repete eventos já vistos");
+    }
+
+    #[test]
+    fn death_when_enabled() {
+        let mut t = LolTracker::new("Eu");
+        let list = json!({"Events":[{"EventID":0,"EventName":"ChampionKill","KillerName":"A","VictimName":"Eu"}]});
+        assert_eq!(t.feed(&list, true), vec![Kind::Death]);
+    }
+}

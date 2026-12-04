@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Clutch Replay — Configuração</title></head>
+<body>
+<h1>Clutch Replay — Configuração</h1>
+<p id="msg"></p>
+
+<h2>Preset</h2>
+<p id="presets"></p>
+
+<h2>Pastas</h2>
+<p>Pasta base: <input id="output_dir" size="50"></p>
+<p>Pasta de cada jogo (criada dentro da base, com uma subpasta por dia):</p>
+<table>
+<tr><td>Counter-Strike 2</td><td><input id="f_cs2"></td><td id="p_cs2"></td></tr>
+<tr><td>League of Legends</td><td><input id="f_lol"></td><td id="p_lol"></td></tr>
+<tr><td>PUBG</td><td><input id="f_pubg"></td><td id="p_pubg"></td></tr>
+<tr><td>Outros / sem jogo</td><td><input id="f_other"></td><td id="p_outros"></td></tr>
+</table>
+
+<h2>Tempos (segundos)</h2>
+<p>Buffer (vídeo guardado na RAM): <input id="buffer_secs" type="number" min="10" max="600"> <span id="ram"></span></p>
+<p>Gatilho automático — antes: <input id="pre_secs" type="number" min="1"> depois: <input id="post_secs" type="number" min="1"></p>
+<p>Gatilho manual — antes: <input id="manual_pre_secs" type="number" min="1"> depois: <input id="manual_post_secs" type="number" min="1"></p>
+<p>Duração máxima ao fundir eventos próximos: <input id="max_clip_secs" type="number" min="5"> <span id="effmax"></span></p>
+
+<h2>Gatilhos</h2>
+<p><label><input id="auto_enabled" type="checkbox"> Automáticos (kills, multikills, objetivos)</label></p>
+<p><label><input id="clip_deaths" type="checkbox"> Clipar também as minhas mortes</label></p>
+<p><label><input id="manual_enabled" type="checkbox"> Manual (tecla de atalho)</label>
+ Tecla: <select id="hotkey_vk"></select></p>
+
+<h2>Áudio</h2>
+<p>Modo:
+ <select id="a_mode">
+  <option value="none">Sem áudio</option>
+  <option value="game">Só o áudio do jogo</option>
+  <option value="mixer">Mixer (várias fontes)</option>
+ </select></p>
+<div id="mixer">
+<table>
+<tr><th>Fonte</th><th>Ligada</th><th>Volume (%)</th><th>Dispositivo</th></tr>
+<tr><td>Jogo (só o processo do jogo)</td><td><input id="a_game_en" type="checkbox"></td><td><input id="a_game_vol" type="number" min="0" max="200"></td><td></td></tr>
+<tr><td>Sistema (todo o som do PC)</td><td><input id="a_sys_en" type="checkbox"></td><td><input id="a_sys_vol" type="number" min="0" max="200"></td><td></td></tr>
+<tr><td>Microfone</td><td><input id="a_mic_en" type="checkbox"></td><td><input id="a_mic_vol" type="number" min="0" max="200"></td><td><select id="a_mic_dev"></select></td></tr>
+</table>
+<p><small>Volume 0 = mudo. No modo "Só o áudio do jogo" vale o volume do jogo. Volumes mudam ao vivo; ligar/desligar fontes vale na próxima vez que o jogo abrir.</small></p>
+</div>
+<p>Qualidade do áudio (kbps): <select id="a_kbps"><option>96</option><option>128</option><option>160</option><option>192</option></select></p>
+
+<h2>Vídeo</h2>
+<p>FPS: <input id="fps" type="number" min="15" max="144"> Bitrate (kbps): <input id="bitrate_kbps" type="number" min="1000"></p>
+<p><small>FPS, bitrate e GPU valem na próxima vez que um jogo for aberto. Portas exigem reiniciar o app.</small></p>
+
+<h2>Placa de vídeo</h2>
+<p>Preferência: <select id="gpu"><option>auto</option><option>nvidia</option><option>amd</option><option>intel</option></select>
+ <button onclick="post('/api/gpu/refresh')">Detectar de novo</button></p>
+<p id="gpusum"></p><ul id="gpulist"></ul><p><small id="encs"></small></p>
+
+<p><button onclick="save()">Salvar</button></p>
+<script>
+const $ = id => document.getElementById(id);
+const NUM = ['buffer_secs','pre_secs','post_secs','manual_pre_secs','manual_post_secs','max_clip_secs','fps','bitrate_kbps'];
+const CHK = ['auto_enabled','clip_deaths','manual_enabled'];
+let cur = null;
+for (let i = 1; i <= 12; i++) { const o = document.createElement('option'); o.value = 0x6F + i; o.textContent = 'F' + i; $('hotkey_vk').appendChild(o); }
+
+function show(s) {
+  cur = s.config; const c = s.config;
+  $('output_dir').value = c.output_dir;
+  ['cs2','lol','pubg','other'].forEach(k => $('f_' + k).value = c.folders[k]);
+  NUM.forEach(k => $(k).value = c[k]);
+  CHK.forEach(k => $(k).checked = c[k]);
+  const a = c.audio;
+  $('a_mode').value = a.mode; $('a_kbps').value = a.bitrate_kbps;
+  $('a_game_en').checked = a.game.enabled; $('a_game_vol').value = a.game.volume;
+  $('a_sys_en').checked = a.system.enabled; $('a_sys_vol').value = a.system.volume;
+  $('a_mic_en').checked = a.mic.enabled; $('a_mic_vol').value = a.mic.volume;
+  $('a_mic_dev').innerHTML = '<option value="">Padrão do Windows</option>' + s.audio_devices.map(d => '<option value="' + d.id.replace(/"/g, '&quot;') + '">' + d.name + '</option>').join('');
+  $('a_mic_dev').value = a.mic.device;
+  $('mixer').style.display = a.mode === 'mixer' ? '' : 'none';
+  $('hotkey_vk').value = c.hotkey_vk; $('gpu').value = c.gpu;
+  $('ram').textContent = '≈ ' + s.buffer_mb + ' MB de RAM';
+  $('effmax').textContent = '(efetivo: ' + s.effective_max_clip + ' s)';
+  for (const [k, v] of Object.entries(s.example_paths)) $('p_' + k).textContent = v;
+  $('presets').innerHTML = '';
+  s.presets.forEach(p => { const b = document.createElement('button'); b.textContent = p.name + (c.preset === p.name ? ' ✓' : '');
+    b.title = p.description; b.onclick = () => post('/api/preset/' + p.name); $('presets').append(b, ' ', p.description, ' | '); });
+  $('gpusum').textContent = s.gpu.summary;
+  $('gpulist').innerHTML = s.gpu.adapters.map(v => '<li>' + v.adapter.name + ' [' + v.adapter.vendor + ', ' + v.adapter.vram_mb + ' MB] — ' + v.status + ': ' + v.message + '</li>').join('');
+  $('encs').textContent = s.gpu.encoders.length ? 'Encoders de hardware: ' + s.gpu.encoders.join(', ') : '';
+  $('msg').textContent = s.errors.length ? 'Erros: ' + s.errors.join(' ') : '';
+}
+async function post(url, body) {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : '{}' });
+  const s = await r.json(); show(s); if (r.ok) $('msg').textContent = 'Salvo.';
+}
+function save() {
+  const c = JSON.parse(JSON.stringify(cur));
+  c.output_dir = $('output_dir').value;
+  ['cs2','lol','pubg','other'].forEach(k => c.folders[k] = $('f_' + k).value);
+  NUM.forEach(k => c[k] = Number($(k).value));
+  CHK.forEach(k => c[k] = $(k).checked);
+  c.audio.mode = $('a_mode').value; c.audio.bitrate_kbps = Number($('a_kbps').value);
+  c.audio.game.enabled = $('a_game_en').checked; c.audio.game.volume = Number($('a_game_vol').value);
+  c.audio.system.enabled = $('a_sys_en').checked; c.audio.system.volume = Number($('a_sys_vol').value);
+  c.audio.mic.enabled = $('a_mic_en').checked; c.audio.mic.volume = Number($('a_mic_vol').value);
+  c.audio.mic.device = $('a_mic_dev').value;
+  c.hotkey_vk = Number($('hotkey_vk').value); c.gpu = $('gpu').value; c.preset = 'personalizado';
+  post('/api/config', c);
+}
+$('a_mode').onchange = () => $('mixer').style.display = $('a_mode').value === 'mixer' ? '' : 'none';
+fetch('/api/state').then(r => r.json()).then(show);
+</script>
+</body></html>

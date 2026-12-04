@@ -1,0 +1,53 @@
+# Clutch Replay
+
+Clipador automático de jogos, leve, **em Rust** (Windows). Grava um buffer circular
+e salva os últimos segundos quando algo acontece, como o Outplayed, sem o Overwolf.
+
+> Versão 0.1.0 (pré-lançamento): ainda não foi testado em Windows real.
+
+## Como funciona
+
+- Detecta o jogo pelo processo (`cs2.exe`, `League of Legends.exe`, `TslGame.exe`).
+- Captura a tela com Windows Graphics Capture; converte a cor na GPU; codifica com o
+  encoder H.264 de hardware (NVIDIA, AMD ou Intel) via Media Foundation.
+- Guarda vídeo e áudio (AAC) já codificados num buffer em RAM.
+- Ao disparar um gatilho, grava o trecho em MP4 sem recodificar (crate `mp4`).
+- Pastas: `<base>/<jogo>/<AAAA-MM-DD>/<hora>_<evento>.mp4`.
+
+## Gatilhos
+
+| Jogo | Gatilho automático | Manual |
+|---|---|---|
+| CS2 | Game State Integration (servidor local, porta 3000) | F8 |
+| LoL | Live Client Data API (`127.0.0.1:2999`) | F8 |
+| PUBG | (em breve) | F8 |
+
+Para o CS2, gere o arquivo de integração e salve em `.../Counter-Strike Global Offensive/game/csgo/cfg/gamestate_integration_clutchreplay.cfg`:
+
+```
+clutch-replay --print-cs2-cfg
+```
+
+## Áudio
+
+Três modos: sem áudio, só o áudio do jogo (captura por processo) ou mixer com
+jogo, sistema e microfone, com volume e mudo por fonte.
+
+## Configuração
+
+Abra `http://127.0.0.1:7878` (ou rode `clutch-replay --config`). A config fica em
+`%APPDATA%\clutch-replay\config.toml`.
+
+## Compilar (Windows)
+
+```
+cargo build --release
+```
+
+Requer Windows 10 2004+ para o áudio por processo.
+
+## Testes
+
+```
+cargo test
+```

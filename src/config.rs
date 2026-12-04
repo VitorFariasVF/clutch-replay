@@ -1,0 +1,367 @@
+use crate::events::Game;
+use serde::{Deserialize, Serialize};
+use std::{
+    path::{Path, PathBuf},
+    sync::{Arc, RwLock},
+};
+
+pub type SharedCfg = Arc<RwLock<Config>>;
+
+/// Nome da pasta de cada jogo dentro da pasta base.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GameFolders {
+    pub cs2: String,
+    pub lol: String,
+    pub pubg: String,
+    pub other: String,
+}
+
+impl Default for GameFolders {
+    fn default() -> Self {
+        Self { cs2: "Counter-Strike 2".into(), lol: "League of Legends".into(), pubg: "PUBG".into(), other: "Outros".into() }
+    }
+}
+
+impl GameFolders {
+    pub fn for_game(&self, g: Game) -> &str {
+        match g {
+            Game::Cs2 => &self.cs2,
+            Game::Lol => &self.lol,
+            Game::Pubg => &self.pubg,
+            Game::Manual => &self.other,
+        }
+    }
+}
+
+/// Uma fonte do mixer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AudioSource {
+    pub enabled: bool,
+    /// Volume em % (0 = mudo, 100 = normal, até 200).
+    pub volume: u32,
+    /// Só para o microfone: id do dispositivo ("" = padrão do Windows).
+    pub device: String,
+}
+
+impl Default for AudioSource {
+    fn default() -> Self { Self { enabled: false, volume: 100, device: String::new() } }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AudioCfg {
+    /// "none" = sem áudio, "game" = só o áudio do jogo, "mixer" = fontes abaixo.
+    pub mode: String,
+    pub game: AudioSource,
+    pub system: AudioSource,
+    pub mic: AudioSource,
+    /// 96, 128, 160 ou 192 (limites do encoder AAC do Windows).
+    pub bitrate_kbps: u32,
+}
+
+impl Default for AudioCfg {
+    fn default() -> Self {
+        Self {
+            mode: "game".into(),
+            game: AudioSource { enabled: true, ..Default::default() },
+            system: AudioSource::default(),
+            mic: AudioSource::default(),
+            bitrate_kbps: 160,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SourceKind { Game, System, Mic }
+
+impl AudioCfg {
+    /// Fontes ativas e seu ganho (1.0 = 100 %), conforme o modo.
+    pub fn active_sources(&self) -> Vec<(SourceKind, f32, String)> {
+        let g = |s: &AudioSource| s.volume as f32 / 100.0;
+        match self.mode.as_str() {
+            "game" => vec![(SourceKind::Game, g(&self.game), String::new())],
+            "mixer" => [(SourceKind::Game, &self.game), (SourceKind::System, &self.system), (SourceKind::Mic, &self.mic)]
+                .into_iter()
+                .filter(|(_, s)| s.enabled)
+                .map(|(k, s)| (k, g(s), s.device.clone()))
+                .collect(),
+            _ => vec![],
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Config {
+    pub audio: AudioCfg,
+    /// Pasta base. Estrutura: <base>/<jogo>/<AAAA-MM-DD>/<clip>.mp4
+    pub output_dir: PathBuf,
+    pub folders: GameFolders,
+    pub preset: String,
+    /// Quanto vídeo fica guardado na RAM.
+    pub buffer_secs: u64,
+    /// Gatilhos automáticos: segundos antes / depois do evento.
+    pub pre_secs: u64,
+    pub post_secs: u64,
+    /// Gatilho manual (hotkey): segundos antes / depois.
+    pub manual_pre_secs: u64,
+    pub manual_post_secs: u64,
+    /// Duração máxima ao fundir eventos próximos.
+    pub max_clip_secs: u64,
+    pub fps: u32,
+    pub bitrate_kbps: u32,
+    pub manual_enabled: bool,
+    pub auto_enabled: bool,
+    pub clip_deaths: bool,
+    /// Tecla do clip manual (código VK do Windows). 0x77 = F8.
+    pub hotkey_vk: i32,
+    /// "auto", "nvidia", "amd" ou "intel".
+    pub gpu: String,
+    pub cs2_port: u16,
+    pub ui_port: u16,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        let mut c = Self {
+            output_dir: default_output_dir(),
+            folders: GameFolders::default(),
+            audio: AudioCfg::default(),
+            preset: "equilibrado".into(),
+            buffer_secs: 0, pre_secs: 0, post_secs: 0, manual_pre_secs: 0, manual_post_secs: 0,
+            max_clip_secs: 0, fps: 0, bitrate_kbps: 0,
+            manual_enabled: true,
+            auto_enabled: true,
+            clip_deaths: false,
+            hotkey_vk: 0x77,
+            gpu: "auto".into(),
+            cs2_port: 3000,
+            ui_port: 7878,
+        };
+        c.apply_preset("equilibrado");
+        c
+    }
+}
+
+fn default_output_dir() -> PathBuf {
+    let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"));
+    match home {
+        Some(h) => PathBuf::from(h).join("Videos").join("Clutch Replay"),
+        None => PathBuf::from("clips"),
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Preset {
+    pub name: &'static str,
+    pub description: &'static str,
+    pub fps: u32,
+    pub bitrate_kbps: u32,
+    pub buffer_secs: u64,
+    pub pre_secs: u64,
+    pub post_secs: u64,
+    pub manual_pre_secs: u64,
+    pub manual_post_secs: u64,
+    pub max_clip_secs: u64,
+}
+
+pub fn presets() -> Vec<Preset> {
+    vec![
+        Preset { name: "leve", description: "Pouca RAM e GPU: 30 fps, 6 Mbps, buffer de 30 s",
+            fps: 30, bitrate_kbps: 6000, buffer_secs: 30, pre_secs: 12, post_secs: 4, manual_pre_secs: 20, manual_post_secs: 4, max_clip_secs: 22 },
+        Preset { name: "equilibrado", description: "60 fps, 8 Mbps, buffer de 60 s",
+            fps: 60, bitrate_kbps: 8000, buffer_secs: 60, pre_secs: 20, post_secs: 6, manual_pre_secs: 30, manual_post_secs: 6, max_clip_secs: 45 },
+        Preset { name: "qualidade", description: "60 fps, 16 Mbps, buffer de 90 s (mais RAM)",
+            fps: 60, bitrate_kbps: 16000, buffer_secs: 90, pre_secs: 25, post_secs: 8, manual_pre_secs: 45, manual_post_secs: 8, max_clip_secs: 70 },
+    ]
+}
+
+impl Config {
+    pub fn apply_preset(&mut self, name: &str) -> bool {
+        let Some(p) = presets().into_iter().find(|p| p.name == name) else { return false };
+        self.preset = p.name.into();
+        self.fps = p.fps;
+        self.bitrate_kbps = p.bitrate_kbps;
+        self.buffer_secs = p.buffer_secs;
+        self.pre_secs = p.pre_secs;
+        self.post_secs = p.post_secs;
+        self.manual_pre_secs = p.manual_pre_secs;
+        self.manual_post_secs = p.manual_post_secs;
+        self.max_clip_secs = p.max_clip_secs;
+        true
+    }
+
+    /// Duração máxima efetiva ao fundir eventos: nunca passa do que cabe no buffer.
+    pub fn effective_max_clip(&self) -> u64 {
+        let post = self.post_secs.max(self.manual_post_secs);
+        self.max_clip_secs.min(self.buffer_secs.saturating_sub(post))
+    }
+
+    /// Estimativa de RAM do buffer, em MB.
+    pub fn buffer_mb(&self) -> u64 {
+        self.bitrate_kbps as u64 * self.buffer_secs / 8 / 1000
+    }
+
+    /// Lista de problemas; vazia = configuração válida.
+    pub fn validate(&self) -> Vec<String> {
+        let mut e = vec![];
+        if self.output_dir.as_os_str().is_empty() {
+            e.push("A pasta base não pode ser vazia.".into());
+        }
+        for (label, name) in [("CS2", &self.folders.cs2), ("LoL", &self.folders.lol), ("PUBG", &self.folders.pubg), ("Outros", &self.folders.other)] {
+            if !valid_folder_name(name) {
+                e.push(format!("Nome de pasta inválido para {label}: use um nome simples, sem / \\ : * ? \" < > | nem \"..\"."));
+            }
+        }
+        let range = |v: u64, lo: u64, hi: u64, what: &str, e: &mut Vec<String>| {
+            if !(lo..=hi).contains(&v) { e.push(format!("{what} deve estar entre {lo} e {hi}.")); }
+        };
+        range(self.pre_secs, 1, 300, "Segundos antes (automático)", &mut e);
+        range(self.post_secs, 1, 300, "Segundos depois (automático)", &mut e);
+        range(self.manual_pre_secs, 1, 300, "Segundos antes (manual)", &mut e);
+        range(self.manual_post_secs, 1, 300, "Segundos depois (manual)", &mut e);
+        range(self.buffer_secs, 10, 600, "Buffer", &mut e);
+        range(self.max_clip_secs, 5, 600, "Duração máxima do clip", &mut e);
+        range(self.fps as u64, 15, 144, "FPS", &mut e);
+        range(self.bitrate_kbps as u64, 1000, 100_000, "Bitrate (kbps)", &mut e);
+        let need = (self.pre_secs + self.post_secs).max(self.manual_pre_secs + self.manual_post_secs) + 2;
+        if self.buffer_secs < need {
+            e.push(format!("O buffer ({} s) é menor que o necessário ({need} s = antes + depois + 2 s de margem).", self.buffer_secs));
+        }
+        if !matches!(self.audio.mode.as_str(), "none" | "game" | "mixer") {
+            e.push("Modo de áudio deve ser none, game ou mixer.".into());
+        } else if self.audio.mode == "mixer" && self.audio.active_sources().is_empty() {
+            e.push("Mixer sem nenhuma fonte ativa: ligue o jogo, o sistema ou o microfone (ou escolha \"sem áudio\").".into());
+        }
+        for (label, s) in [("jogo", &self.audio.game), ("sistema", &self.audio.system), ("microfone", &self.audio.mic)] {
+            if s.volume > 200 { e.push(format!("Volume de {label} deve estar entre 0 e 200.")); }
+        }
+        if ![96, 128, 160, 192].contains(&self.audio.bitrate_kbps) {
+            e.push("Bitrate de áudio deve ser 96, 128, 160 ou 192 kbps.".into());
+        }
+        if !matches!(self.gpu.as_str(), "auto" | "nvidia" | "amd" | "intel") {
+            e.push("GPU deve ser auto, nvidia, amd ou intel.".into());
+        }
+        if self.cs2_port < 1024 || self.ui_port < 1024 || self.cs2_port == self.ui_port {
+            e.push("Portas devem ser ≥ 1024 e diferentes entre si.".into());
+        }
+        if !(1..=254).contains(&self.hotkey_vk) {
+            e.push("Tecla de atalho inválida.".into());
+        }
+        e
+    }
+
+    pub fn load(path: &Path) -> anyhow::Result<Self> {
+        match std::fs::read_to_string(path) {
+            Ok(s) => Ok(toml::from_str(&s)?),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    pub fn save(&self, path: &Path) -> anyhow::Result<()> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        std::fs::write(path, toml::to_string_pretty(self)?)?;
+        Ok(())
+    }
+}
+
+/// Um único componente de caminho, sem tentativa de escapar da pasta base.
+pub fn valid_folder_name(n: &str) -> bool {
+    let t = n.trim();
+    !t.is_empty()
+        && t == n
+        && t != "."
+        && !t.contains("..")
+        && !t.ends_with('.')
+        && !t.chars().any(|c| matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || c.is_control())
+}
+
+/// Onde fica o config.toml: %APPDATA%\clutch-replay no Windows, senão a pasta atual.
+pub fn config_path() -> PathBuf {
+    match std::env::var_os("APPDATA") {
+        Some(a) => PathBuf::from(a).join("clutch-replay").join("config.toml"),
+        None => PathBuf::from("config.toml"),
+    }
+}
+
+/// <base>/<jogo>/<AAAA-MM-DD>
+pub fn clip_dir(cfg: &Config, game: Game, date: chrono::NaiveDate) -> PathBuf {
+    cfg.output_dir.join(cfg.folders.for_game(game)).join(date.format("%Y-%m-%d").to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_and_presets_are_valid() {
+        assert!(Config::default().validate().is_empty());
+        for p in presets() {
+            let mut c = Config::default();
+            assert!(c.apply_preset(p.name));
+            assert!(c.validate().is_empty(), "{}: {:?}", p.name, c.validate());
+        }
+        assert!(!Config::default().clone().apply_preset("nao-existe"));
+    }
+
+    #[test]
+    fn folder_per_game_and_day() {
+        let c = Config { output_dir: "/base".into(), ..Config::default() };
+        let d = chrono::NaiveDate::from_ymd_opt(2026, 12, 4).unwrap();
+        assert_eq!(clip_dir(&c, Game::Cs2, d), PathBuf::from("/base/Counter-Strike 2/2026-12-04"));
+        assert_eq!(clip_dir(&c, Game::Manual, d), PathBuf::from("/base/Outros/2026-12-04"));
+    }
+
+    #[test]
+    fn rejects_path_traversal_and_small_buffer() {
+        let mut c = Config::default();
+        c.folders.cs2 = "../fora".into();
+        c.buffer_secs = 10;
+        let e = c.validate();
+        assert!(e.iter().any(|m| m.contains("CS2")));
+        assert!(e.iter().any(|m| m.contains("buffer")));
+        assert!(!valid_folder_name("a/b") && !valid_folder_name("C:") && valid_folder_name("Counter-Strike 2"));
+    }
+
+    #[test]
+    fn max_clip_never_exceeds_buffer() {
+        let mut c = Config::default();
+        c.buffer_secs = 40; c.max_clip_secs = 300; c.post_secs = 6; c.manual_post_secs = 10;
+        assert_eq!(c.effective_max_clip(), 30);
+    }
+
+    #[test]
+    fn audio_modes_pick_sources() {
+        let mut a = AudioCfg::default();
+        assert_eq!(a.active_sources().len(), 1); // game
+        a.mode = "none".into();
+        assert!(a.active_sources().is_empty());
+        a.mode = "mixer".into();
+        a.system.enabled = true; a.mic.enabled = true; a.mic.volume = 150; a.game.volume = 80;
+        let s = a.active_sources();
+        assert_eq!(s.iter().map(|x| x.0).collect::<Vec<_>>(), [SourceKind::Game, SourceKind::System, SourceKind::Mic]);
+        assert!((s[0].1 - 0.8).abs() < 1e-6 && (s[2].1 - 1.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn audio_validation() {
+        let mut c = Config::default();
+        c.audio.mode = "mixer".into(); c.audio.game.enabled = false;
+        assert!(c.validate().iter().any(|m| m.contains("Mixer sem nenhuma fonte")));
+        c.audio.mode = "none".into(); c.audio.bitrate_kbps = 100;
+        assert!(c.validate().iter().any(|m| m.contains("Bitrate de áudio")));
+    }
+
+    #[test]
+    fn toml_roundtrip() {
+        let c = Config::default();
+        let back: Config = toml::from_str(&toml::to_string_pretty(&c).unwrap()).unwrap();
+        assert_eq!(back.fps, c.fps);
+        assert_eq!(back.folders, c.folders);
+    }
+}

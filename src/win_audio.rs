@@ -1,0 +1,296 @@
+//! Áudio no Windows (WASAPI):
+//!  - jogo:    loopback só do processo do jogo (Windows 10 2004+)
+//!  - sistema: loopback do dispositivo de saída padrão
+//!  - mic:     dispositivo de captura (padrão ou escolhido)
+//! Tudo chega em f32 estéreo 48 kHz → mixer → AAC (Media Foundation) → buffer em RAM.
+use crate::{
+    audio::Device,
+    clock,
+    config::{SharedCfg, SourceKind},
+    mixer::{self, Mixer},
+    mux,
+    ring::{AudioPacket, SharedRing},
+};
+use anyhow::{anyhow, Result};
+use std::{
+    sync::{atomic::{AtomicBool, Ordering::Relaxed}, mpsc, Arc},
+    time::Duration,
+};
+use windows::{
+    core::*,
+    Win32::{
+        Devices::FunctionDiscovery::PKEY_Device_FriendlyName,
+        Media::{Audio::*, MediaFoundation::*},
+        System::Com::{StructuredStorage::*, *},
+        System::Variant::*,
+    },
+};
+
+/// Atraso do relógio do mixer: dá tempo das fontes entregarem dados.
+const LATENCY_US: u64 = 60_000;
+
+fn wave_format() -> WAVEFORMATEX {
+    WAVEFORMATEX {
+        wFormatTag: 3, // WAVE_FORMAT_IEEE_FLOAT
+        nChannels: mixer::CHANNELS as u16,
+        nSamplesPerSec: mixer::RATE,
+        nAvgBytesPerSec: mixer::RATE * 8,
+        nBlockAlign: 8,
+        wBitsPerSample: 32,
+        cbSize: 0,
+    }
+}
+
+struct Capture {
+    _client: IAudioClient,
+    cap: IAudioCaptureClient,
+}
+
+impl Capture {
+    fn start(client: IAudioClient, loopback: bool) -> Result<Self> {
+        unsafe {
+            let fmt = wave_format();
+            let mut flags = AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
+            if loopback {
+                flags |= AUDCLNT_STREAMFLAGS_LOOPBACK;
+            }
+            client.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 2_000_000, 0, &fmt, None)?;
+            let cap: IAudioCaptureClient = client.GetService()?;
+            client.Start()?;
+            Ok(Self { _client: client, cap })
+        }
+    }
+
+    /// Anexa em `out` tudo que chegou desde a última leitura.
+    fn read(&self, out: &mut Vec<f32>) -> Result<()> {
+        unsafe {
+            while self.cap.GetNextPacketSize()? > 0 {
+                let (mut data, mut frames, mut flags) = (std::ptr::null_mut(), 0u32, 0u32);
+                self.cap.GetBuffer(&mut data, &mut frames, &mut flags, None, None)?;
+                let n = frames as usize * mixer::CHANNELS;
+                if flags & AUDCLNT_BUFFERFLAGS_SILENT.0 as u32 != 0 {
+                    out.extend(std::iter::repeat(0.0).take(n));
+                } else {
+                    out.extend_from_slice(std::slice::from_raw_parts(data as *const f32, n));
+                }
+                self.cap.ReleaseBuffer(frames)?;
+            }
+            Ok(())
+        }
+    }
+}
+
+#[implement(IActivateAudioInterfaceCompletionHandler)]
+struct Done(mpsc::Sender<()>);
+
+impl IActivateAudioInterfaceCompletionHandler_Impl for Done_Impl {
+    fn ActivateCompleted(&self, _op: Ref<'_, IActivateAudioInterfaceAsyncOperation>) -> windows::core::Result<()> {
+        let _ = self.0.send(());
+        Ok(())
+    }
+}
+
+/// Loopback só do processo do jogo (e filhos).
+fn process_loopback(pid: u32) -> Result<IAudioClient> {
+    unsafe {
+        let mut params = AUDIOCLIENT_ACTIVATION_PARAMS::default();
+        params.ActivationType = AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK;
+        params.Anonymous.ProcessLoopbackParams = AUDIOCLIENT_PROCESS_LOOPBACK_PARAMS {
+            TargetProcessId: pid,
+            ProcessLoopbackMode: PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE,
+        };
+        let mut pv = PROPVARIANT::default();
+        let inner = &mut *pv.Anonymous.Anonymous;
+        inner.vt = VT_BLOB;
+        inner.Anonymous.blob = BLOB { cbSize: std::mem::size_of_val(&params) as u32, pBlobData: &mut params as *mut _ as *mut u8 };
+
+        let (tx, rx) = mpsc::channel();
+        let handler: IActivateAudioInterfaceCompletionHandler = Done(tx).into();
+        let op = ActivateAudioInterfaceAsync(VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK, &IAudioClient::IID, Some(&pv), &handler)?;
+        rx.recv_timeout(Duration::from_secs(5)).map_err(|_| anyhow!("timeout ativando o áudio do processo"))?;
+        let (mut hr, mut unk) = (HRESULT(0), None);
+        op.GetActivateResult(&mut hr, &mut unk)?;
+        hr.ok()?;
+        std::mem::forget(pv); // o blob aponta para `params` na pilha; nada a liberar
+        Ok(unk.ok_or_else(|| anyhow!("sem interface de áudio"))?.cast()?)
+    }
+}
+
+fn endpoint_client(flow: EDataFlow, id: &str) -> Result<IAudioClient> {
+    unsafe {
+        let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+        let dev = if id.is_empty() { en.GetDefaultAudioEndpoint(flow, eConsole)? } else { en.GetDevice(&HSTRING::from(id))? };
+        Ok(dev.Activate::<IAudioClient>(CLSCTX_ALL, None)?)
+    }
+}
+
+pub fn list_capture_devices() -> Vec<Device> {
+    let mut out = vec![];
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let Ok(en) = CoCreateInstance::<_, IMMDeviceEnumerator>(&MMDeviceEnumerator, None, CLSCTX_ALL) else { return out };
+        let Ok(coll) = en.EnumAudioEndpoints(eCapture, DEVICE_STATE_ACTIVE) else { return out };
+        for i in 0..coll.GetCount().unwrap_or(0) {
+            let Ok(dev) = coll.Item(i) else { continue };
+            let Ok(idp) = dev.GetId() else { continue };
+            let id = idp.to_string().unwrap_or_default();
+            CoTaskMemFree(Some(idp.0 as _));
+            let name = dev
+                .OpenPropertyStore(STGM_READ)
+                .and_then(|ps| ps.GetValue(&PKEY_Device_FriendlyName))
+                .and_then(|v| PropVariantToStringAlloc(&v))
+                .map(|p| { let s = p.to_string().unwrap_or_default(); CoTaskMemFree(Some(p.0 as _)); s })
+                .unwrap_or_else(|_| id.clone());
+            out.push(Device { id, name });
+        }
+    }
+    out
+}
+
+struct Aac {
+    mft: IMFTransform,
+    out_size: u32,
+}
+
+impl Aac {
+    fn new(kbps: u32) -> Result<Self> {
+        unsafe {
+            let mft: IMFTransform = CoCreateInstance(&AACMFTEncoder, None, CLSCTX_INPROC_SERVER)?;
+            let o = MFCreateMediaType()?;
+            o.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Audio)?;
+            o.SetGUID(&MF_MT_SUBTYPE, &MFAudioFormat_AAC)?;
+            o.SetUINT32(&MF_MT_AUDIO_BITS_PER_SAMPLE, 16)?;
+            o.SetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND, mixer::RATE)?;
+            o.SetUINT32(&MF_MT_AUDIO_NUM_CHANNELS, 2)?;
+            o.SetUINT32(&MF_MT_AUDIO_AVG_BYTES_PER_SECOND, kbps * 125)?;
+            o.SetUINT32(&MF_MT_AAC_PAYLOAD_TYPE, 1)?; // ADTS
+            o.SetUINT32(&MF_MT_AAC_AUDIO_PROFILE_LEVEL_INDICATION, 0x29)?;
+            mft.SetOutputType(0, &o, 0)?;
+            let i = MFCreateMediaType()?;
+            i.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Audio)?;
+            i.SetGUID(&MF_MT_SUBTYPE, &MFAudioFormat_PCM)?;
+            i.SetUINT32(&MF_MT_AUDIO_BITS_PER_SAMPLE, 16)?;
+            i.SetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND, mixer::RATE)?;
+            i.SetUINT32(&MF_MT_AUDIO_NUM_CHANNELS, 2)?;
+            i.SetUINT32(&MF_MT_AUDIO_BLOCK_ALIGNMENT, 4)?;
+            i.SetUINT32(&MF_MT_AUDIO_AVG_BYTES_PER_SECOND, mixer::RATE * 4)?;
+            mft.SetInputType(0, &i, 0)?;
+            mft.ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0)?;
+            mft.ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0)?;
+            let out_size = mft.GetOutputStreamInfo(0)?.cbSize.max(4096);
+            Ok(Self { mft, out_size })
+        }
+    }
+
+    /// Codifica um quadro PCM; devolve quadros AAC brutos (sem ADTS).
+    fn encode(&self, pcm: &[i16]) -> Result<Vec<Vec<u8>>> {
+        unsafe {
+            let bytes = std::slice::from_raw_parts(pcm.as_ptr() as *const u8, pcm.len() * 2);
+            let buf = MFCreateMemoryBuffer(bytes.len() as u32)?;
+            let (mut p, mut max) = (std::ptr::null_mut(), 0u32);
+            buf.Lock(&mut p, Some(&mut max), None)?;
+            std::ptr::copy_nonoverlapping(bytes.as_ptr(), p, bytes.len());
+            buf.Unlock()?;
+            buf.SetCurrentLength(bytes.len() as u32)?;
+            let sample = MFCreateSample()?;
+            sample.AddBuffer(&buf)?;
+            self.mft.ProcessInput(0, &sample, 0)?;
+
+            let mut frames = vec![];
+            loop {
+                let out_sample = MFCreateSample()?;
+                out_sample.AddBuffer(&MFCreateMemoryBuffer(self.out_size)?)?;
+                let mut out = [MFT_OUTPUT_DATA_BUFFER { pSample: std::mem::ManuallyDrop::new(Some(out_sample)), ..Default::default() }];
+                let mut status = 0u32;
+                match self.mft.ProcessOutput(0, &mut out, &mut status) {
+                    Ok(()) => {
+                        let s = std::mem::ManuallyDrop::take(&mut out[0].pSample).ok_or_else(|| anyhow!("sem saída"))?;
+                        let b = s.ConvertToContiguousBuffer()?;
+                        let (mut p, mut len) = (std::ptr::null_mut(), 0u32);
+                        b.Lock(&mut p, None, Some(&mut len))?;
+                        let data = std::slice::from_raw_parts(p, len as usize).to_vec();
+                        b.Unlock()?;
+                        frames.extend(mux::adts_frames(&data).into_iter().map(|f| f.to_vec()));
+                    }
+                    Err(e) if e.code() == MF_E_TRANSFORM_NEED_MORE_INPUT => break,
+                    Err(e) => return Err(e.into()),
+                }
+            }
+            Ok(frames)
+        }
+    }
+}
+
+/// Roda até `stop`. Erros são só registrados: sem áudio o clip sai mudo, não falha.
+pub fn run(cfg: SharedCfg, pid: u32, ring: SharedRing, stop: Arc<AtomicBool>) {
+    if cfg.read().unwrap().audio.active_sources().is_empty() {
+        return;
+    }
+    if let Err(e) = run_inner(&cfg, pid, &ring, &stop) {
+        eprintln!("[audio] erro: {e}. Os clips sairão sem áudio.");
+    }
+}
+
+fn run_inner(cfg: &SharedCfg, pid: u32, ring: &SharedRing, stop: &AtomicBool) -> Result<()> {
+    unsafe {
+        CoInitializeEx(None, COINIT_MULTITHREADED).ok()?;
+        MFStartup(MF_VERSION, MFSTARTUP_FULL)?;
+    }
+    let audio = cfg.read().unwrap().audio.clone();
+    let sources = audio.active_sources();
+    let mut caps: Vec<Option<Capture>> = vec![];
+    for (kind, _, dev) in &sources {
+        let cap = match kind {
+            SourceKind::Game => process_loopback(pid).and_then(|c| Capture::start(c, true)),
+            SourceKind::System => endpoint_client(eRender, "").and_then(|c| Capture::start(c, true)),
+            SourceKind::Mic => endpoint_client(eCapture, dev).and_then(|c| Capture::start(c, false)),
+        };
+        match cap {
+            Ok(c) => caps.push(Some(c)),
+            Err(e) => { eprintln!("[audio] fonte {kind:?} indisponível: {e}"); caps.push(None); }
+        }
+    }
+    if caps.iter().all(Option::is_none) {
+        return Err(anyhow!("nenhuma fonte de áudio pôde ser aberta"));
+    }
+    let aac = Aac::new(audio.bitrate_kbps)?;
+    let mut mx = Mixer::new(sources.len());
+    for (i, (_, gain, _)) in sources.iter().enumerate() {
+        mx.set_gain(i, *gain);
+    }
+
+    let anchor = clock::now_us();
+    let mut produced: u64 = 0; // amostras já enviadas ao encoder
+    let mut buf = Vec::new();
+    let mut last_gain_check = std::time::Instant::now();
+    while !stop.load(Relaxed) {
+        // Volumes e mudo valem ao vivo.
+        if last_gain_check.elapsed() > Duration::from_millis(500) {
+            last_gain_check = std::time::Instant::now();
+            let now = cfg.read().unwrap().audio.active_sources();
+            for (i, (kind, _, _)) in sources.iter().enumerate() {
+                mx.set_gain(i, now.iter().find(|n| n.0 == *kind).map(|n| n.1).unwrap_or(0.0));
+            }
+        }
+        for (i, cap) in caps.iter_mut().enumerate() {
+            let Some(c) = cap else { continue };
+            buf.clear();
+            if let Err(e) = c.read(&mut buf) {
+                eprintln!("[audio] fonte {:?} caiu: {e}", sources[i].0);
+                *cap = None;
+                continue;
+            }
+            mx.push(i, &buf);
+        }
+        let elapsed = clock::now_us().saturating_sub(anchor);
+        while produced * 1_000_000 / mixer::RATE as u64 + LATENCY_US <= elapsed {
+            let pts = anchor + produced * 1_000_000 / mixer::RATE as u64;
+            for f in aac.encode(&mx.mix())? {
+                ring.lock().unwrap().push_audio(AudioPacket { data: f, pts_us: pts });
+            }
+            produced += mixer::CHUNK as u64;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    Ok(())
+}

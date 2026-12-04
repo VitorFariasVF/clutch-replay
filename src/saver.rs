@@ -1,0 +1,124 @@
+//! Recebe eventos, funde os próximos (kills em sequência viram 1 clip) e,
+//! quando a janela fecha, extrai os pacotes do buffer em RAM e grava o MP4
+//! em <base>/<jogo>/<AAAA-MM-DD>/.
+use crate::{
+    clock,
+    config::{clip_dir, Config, SharedCfg},
+    events::{Kind, TriggerEvent},
+    mux,
+    ring::SharedRing,
+};
+use std::{
+    fs,
+    sync::mpsc::{Receiver, RecvTimeoutError},
+    time::{Duration, Instant},
+};
+
+struct Pending {
+    first: TriggerEvent,
+    cfg: Config,
+    date: chrono::NaiveDate,
+    start: Instant,
+    end: Instant,
+}
+
+/// Aplica os interruptores de gatilho da configuração.
+pub fn allowed(c: &Config, k: Kind) -> bool {
+    match k {
+        Kind::Manual => c.manual_enabled,
+        Kind::Death => c.auto_enabled && c.clip_deaths,
+        _ => c.auto_enabled,
+    }
+}
+
+/// (antes, depois) conforme o gatilho seja manual ou automático.
+pub fn window_secs(c: &Config, k: Kind) -> (u64, u64) {
+    if k == Kind::Manual { (c.manual_pre_secs, c.manual_post_secs) } else { (c.pre_secs, c.post_secs) }
+}
+
+pub fn run(cfg: SharedCfg, ring: SharedRing, rx: Receiver<TriggerEvent>) {
+    let mut pending: Option<Pending> = None;
+    loop {
+        let wait = pending
+            .as_ref()
+            .map(|p| p.end.saturating_duration_since(Instant::now()))
+            .unwrap_or(Duration::from_secs(3600));
+        match rx.recv_timeout(wait) {
+            Ok(ev) => {
+                let c = cfg.read().unwrap().clone();
+                if !allowed(&c, ev.kind) {
+                    continue;
+                }
+                let (pre, post) = window_secs(&c, ev.kind);
+                let (pre, post) = (Duration::from_secs(pre), Duration::from_secs(post));
+                let max = Duration::from_secs(c.effective_max_clip());
+                match pending.as_mut() {
+                    Some(p) if ev.at.saturating_duration_since(p.start) < max => p.end = p.end.max(ev.at + post),
+                    _ => {
+                        if let Some(p) = pending.take() {
+                            save(&ring, &p);
+                        }
+                        pending = Some(Pending {
+                            first: ev,
+                            cfg: c,
+                            date: chrono::Local::now().date_naive(),
+                            start: ev.at.checked_sub(pre).unwrap_or(ev.at),
+                            end: ev.at + post,
+                        });
+                    }
+                }
+            }
+            Err(RecvTimeoutError::Timeout) => {
+                if let Some(p) = pending.take() {
+                    save(&ring, &p);
+                }
+            }
+            Err(RecvTimeoutError::Disconnected) => return,
+        }
+    }
+}
+
+fn save(ring: &SharedRing, p: &Pending) {
+    // Instant → µs do relógio do capturador.
+    let (now_i, now_us) = (Instant::now(), clock::now_us());
+    let to_us = |i: Instant| now_us.saturating_sub(now_i.saturating_duration_since(i).as_micros() as u64);
+    let (from, to) = (to_us(p.start), to_us(p.end));
+    let (packets, audio) = ring.lock().unwrap().clip(from, to);
+    if packets.is_empty() {
+        return eprintln!("[saver] buffer vazio para a janela do clip (gravação ativa?)");
+    }
+    let dir = clip_dir(&p.cfg, p.first.game, p.date);
+    if let Err(e) = fs::create_dir_all(&dir) {
+        return eprintln!("[saver] não consegui criar {}: {e}", dir.display());
+    }
+    let base = format!("{}_{}", chrono::Local::now().format("%H-%M-%S"), p.first.kind.slug());
+    let mut out = dir.join(format!("{base}.mp4"));
+    let mut n = 2;
+    while out.exists() {
+        out = dir.join(format!("{base}_{n}.mp4"));
+        n += 1;
+    }
+    match mux::save(&out, &packets, &audio, p.cfg.audio.bitrate_kbps) {
+        Ok(()) => println!("[saver] clip salvo: {} ({} quadros, áudio: {})", out.display(), packets.len(), if audio.is_empty() { "não" } else { "sim" }),
+        Err(e) => eprintln!("[saver] falha ao gravar {}: {e}", out.display()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn manual_uses_own_window_and_switches() {
+        let mut c = Config::default();
+        c.manual_pre_secs = 33; c.manual_post_secs = 7; c.pre_secs = 11; c.post_secs = 3;
+        assert_eq!(window_secs(&c, Kind::Manual), (33, 7));
+        assert_eq!(window_secs(&c, Kind::Kill), (11, 3));
+        c.manual_enabled = false;
+        assert!(!allowed(&c, Kind::Manual) && allowed(&c, Kind::Kill));
+        c.clip_deaths = false;
+        assert!(!allowed(&c, Kind::Death));
+        c.auto_enabled = false;
+        assert!(!allowed(&c, Kind::Kill));
+    }
+}

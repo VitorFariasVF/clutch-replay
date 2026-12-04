@@ -1,0 +1,123 @@
+mod audio;
+mod clock;
+mod config;
+mod gpu;
+mod detect;
+mod events;
+mod hotkey;
+mod mixer;
+mod mux;
+#[cfg(windows)]
+mod win;
+#[cfg(windows)]
+mod win_audio;
+mod ring;
+mod saver;
+mod triggers;
+mod ui;
+
+use config::{Config, SharedCfg};
+use events::{Game, SharedGame};
+use std::{sync::{atomic::{AtomicBool, Ordering::Relaxed}, mpsc, Arc, Mutex, RwLock}, thread, time::Duration};
+use sysinfo::System;
+
+fn main() -> anyhow::Result<()> {
+    let args: Vec<String> = std::env::args().collect();
+    let path = config::config_path();
+    let cfg0 = Config::load(&path)?;
+    if args.get(1).map(String::as_str) == Some("--print-cs2-cfg") {
+        print!("{}", triggers::cs2::GSI_CFG.replace("{PORT}", &cfg0.cs2_port.to_string()));
+        return Ok(());
+    }
+    if let Some(e) = cfg0.validate().first() {
+        eprintln!("[config] {e} Corrija na tela de configuração.");
+    }
+    let ui_port = cfg0.ui_port;
+    let cfg: SharedCfg = Arc::new(RwLock::new(cfg0));
+    let game: SharedGame = Arc::new(Mutex::new(None));
+    let (tx, rx) = mpsc::channel();
+    let keep = cfg.read().unwrap().buffer_secs;
+    let ring: ring::SharedRing = Arc::new(Mutex::new(ring::Ring::new(keep)));
+
+    { let (cfg, ring) = (cfg.clone(), ring.clone()); thread::spawn(move || saver::run(cfg, ring, rx)); }
+    { let (cfg, game, tx) = (cfg.clone(), game.clone(), tx.clone()); thread::spawn(move || hotkey::run(cfg, game, tx)); }
+    { let tx = tx.clone(); let port = cfg.read().unwrap().cs2_port; thread::spawn(move || triggers::cs2::run(port, tx)); }
+    { // LoL: a API só existe durante a partida; relança quando ela cai.
+        let tx = tx.clone();
+        thread::spawn(move || loop { triggers::lol::run(tx.clone()); thread::sleep(Duration::from_secs(5)); });
+    }
+    { let (cfg, ring) = (cfg.clone(), ring.clone()); thread::spawn(move || ui::run(cfg, ring, path)); }
+
+    let url = format!("http://127.0.0.1:{ui_port}");
+    println!("Clutch Replay ativo. Configuração: {url}");
+    if args.get(1).map(String::as_str) == Some("--config") {
+        open_browser(&url);
+    }
+    let mut sys = System::new();
+    let mut stop = Arc::new(AtomicBool::new(true));
+    let mut recording_pid: Option<u32> = None;
+    let mut last: Option<Game> = None;
+    loop {
+        let detected = detect::running_game(&mut sys);
+        let game_now = detected.map(|d| d.0);
+        if game_now != last {
+            println!("[detect] jogo: {:?}", game_now);
+            last = game_now;
+            *game.lock().unwrap() = game_now;
+        }
+        // Liga a gravação quando um jogo abre e desliga quando fecha (ou troca de processo).
+        match (detected, recording_pid) {
+            (Some((_, pid)), None) => {
+                stop = Arc::new(AtomicBool::new(false));
+                recording_pid = Some(pid);
+                start_recorder(&cfg, ring.clone(), stop.clone(), pid);
+            }
+            (Some((_, pid)), Some(rec)) if pid != rec => {
+                stop.store(true, Relaxed); // reinicia no próximo ciclo com o PID novo
+                recording_pid = None;
+            }
+            (None, Some(_)) => {
+                stop.store(true, Relaxed);
+                recording_pid = None;
+            }
+            _ => {}
+        }
+        thread::sleep(Duration::from_secs(2));
+    }
+}
+
+fn open_browser(url: &str) {
+    #[cfg(windows)]
+    let _ = std::process::Command::new("cmd").args(["/C", "start", "", url]).spawn();
+    #[cfg(not(windows))]
+    let _ = url;
+}
+
+#[cfg(windows)]
+fn start_recorder(cfg: &SharedCfg, ring: ring::SharedRing, stop: Arc<AtomicBool>, pid: u32) {
+    { let (cfg, ring, stop) = (cfg.clone(), ring.clone(), stop.clone()); thread::spawn(move || win_audio::run(cfg, pid, ring, stop)); }
+    let cfg = cfg.clone();
+    thread::spawn(move || {
+        while !stop.load(Relaxed) {
+            // Lê a config e a GPU a cada tentativa: mudanças valem na próxima abertura do jogo.
+            let c = cfg.read().unwrap().clone();
+            let report = gpu::detect();
+            let Some(idx) = gpu::pick(&report, &c.gpu) else {
+                eprintln!("[rec] sem GPU compatível ({}). Veja a tela de configuração.", report.summary);
+                thread::sleep(Duration::from_secs(10));
+                continue;
+            };
+            let vendor = report.adapters.iter().find(|v| v.adapter.index == idx).map(|v| v.adapter.vendor).unwrap_or(gpu::Vendor::Other);
+            let s = win::Settings { fps: c.fps, bitrate_bps: c.bitrate_kbps * 1000, adapter: Some(idx), vendor_kw: vendor.keyword() };
+            if let Err(e) = win::run(s, ring.clone(), &stop) {
+                eprintln!("[rec] erro na captura: {e}; tentando de novo em 5 s");
+                thread::sleep(Duration::from_secs(5));
+            }
+        }
+    });
+}
+
+#[cfg(not(windows))]
+fn start_recorder(_: &SharedCfg, _: ring::SharedRing, _: Arc<AtomicBool>, _: u32) {
+    eprintln!("[rec] captura só existe no Windows");
+}
