@@ -140,6 +140,14 @@ fn handle(ctx: &Ctx, port: u16, mut req: Request) {
             v["theme"] = json!(cfg.theme);
             json_resp(200, v)
         }
+        (Method::Post, "/api/library/delete") => {
+            let root = ctx.cfg.read().unwrap().output_dir.clone();
+            let file = serde_json::from_str::<serde_json::Value>(&body).ok().and_then(|v| v["file"].as_str().map(String::from)).unwrap_or_default();
+            match library::delete_clip(&root, &file) {
+                Ok(()) => json_resp(200, json!({"ok": true})),
+                Err(e) => json_resp(400, json!({"ok": false, "error": e})),
+            }
+        }
         (Method::Get, p) if p.starts_with("/api/timeline?dir=") => {
             let root = ctx.cfg.read().unwrap().output_dir.clone();
             let t = library::percent_decode(&p["/api/timeline?dir=".len()..]).and_then(|d| library::timeline(&root, &d));

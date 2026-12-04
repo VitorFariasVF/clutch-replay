@@ -74,8 +74,9 @@ function play(c) {
 
 function clipCards(clips) {
   $('clips').innerHTML = clips.length ? '<h2>Clips</h2><table>' + clips.map((c, i) =>
-    '<tr><td>' + esc(kindName(c.kind)) + '</td><td>' + esc(c.name) + '</td><td>' + (c.duration_secs ? c.duration_secs + ' s' : '') + '</td><td>' + c.size_mb + ' MB</td><td><button data-i="' + i + '">Assistir</button></td></tr>').join('') + '</table>' : '';
-  $('clips').querySelectorAll('button').forEach(b => b.onclick = () => play(clips[Number(b.dataset.i)]));
+    '<tr><td>' + esc(kindName(c.kind)) + '</td><td>' + esc(c.name) + '</td><td>' + (c.duration_secs ? c.duration_secs + ' s' : '') + '</td><td>' + c.size_mb + ' MB</td><td><button data-i="' + i + '">Assistir</button> <button class="del" data-d="' + i + '">Apagar</button></td></tr>').join('') + '</table>' : '';
+  $('clips').querySelectorAll('button[data-i]').forEach(b => b.onclick = () => play(clips[Number(b.dataset.i)]));
+  $('clips').querySelectorAll('button.del').forEach(b => b.onclick = () => del(clips[Number(b.dataset.d)]));
 }
 
 function openLoose(d) {
@@ -127,6 +128,20 @@ function drawTimeline(m, events) {
 
 function clipAt(m, t) {
   return m.clips.find(c => c.match_start_secs != null && t >= c.match_start_secs - 0.5 && t <= c.match_start_secs + (c.duration_secs || 0) + 0.5);
+}
+
+async function del(c) {
+  if (!confirm('Apagar este clip?\n\n' + c.name + (c.duration_secs ? ' (' + c.duration_secs + ' s)' : '') + '\n\nO arquivo é removido do disco e não dá para desfazer. A linha do tempo da partida continua.')) return;
+  // O player segura o arquivo aberto (no Windows isso impede apagar): solta antes.
+  const v = $('player'); v.pause(); v.removeAttribute('src'); v.load(); v.hidden = true; $('now').textContent = '';
+  await new Promise(r => setTimeout(r, 300));
+  const r = await fetch('/api/library/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file: c.file }) });
+  const j = await r.json();
+  if (!j.ok) { $('hint').textContent = j.error; return; }
+  const keep = curMatch && curMatch.dir; const keepDay = curMatch ? null : $('vtitle').textContent;
+  await load();
+  if (keep) { for (const d of LIB.days) { const m = d.matches.find(x => x.dir === keep); if (m) { openMatch(d, m); return; } } }
+  $('vtitle').textContent = 'Selecione uma partida'; $('clips').innerHTML = ''; $('evt').innerHTML = ''; $('tl').hidden = true; $('meta').innerHTML = '';
 }
 
 $('reload').onclick = load;

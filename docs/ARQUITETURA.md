@@ -55,7 +55,7 @@ Servidor HTTP em `127.0.0.1` (porta `ui_port`), com checagem de `Host`/`Origin` 
 `POST /api/gpu/refresh`, `POST /api/voice/{record,train,clear}`, `POST /api/cs2/install`,
 `POST /api/pubg/template`, `POST /api/pubg/template/delete`, `GET /pubg/shot/<n>.bmp`.
 
-Biblioteca (somente leitura): `GET /biblioteca` (página), `GET /api/library` (dias, partidas e clips), `GET /api/timeline?dir=<pasta da partida>` e `GET /clip/<caminho>.mp4` (com `Range`). Todo caminho vindo do navegador é validado para ficar dentro da pasta base (sem `..`, sem link simbólico para fora, só `.mp4`).
+Biblioteca: `GET /biblioteca` (página), `GET /api/library` (dias, partidas e clips), `GET /api/timeline?dir=<pasta da partida>`, `GET /clip/<caminho>.mp4` (com `Range`) e `POST /api/library/delete` (apaga um clip e o `.json` dele; é a única escrita da biblioteca). Todo caminho vindo do navegador é validado para ficar dentro da pasta base (sem `..`, sem link simbólico para fora, só `.mp4`).
 
 ## Testes
 

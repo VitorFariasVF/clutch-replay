@@ -1,6 +1,6 @@
-//! Biblioteca: lê as pastas de clips e partidas (somente leitura) para a tela de navegação.
-//! Nada aqui escreve ou apaga arquivo; os caminhos que chegam do navegador são sempre
-//! validados para ficarem dentro da pasta base.
+//! Biblioteca: lê as pastas de clips e partidas para a tela de navegação. A única escrita é
+//! `delete_clip` (apagar um clip a pedido do usuário). Os caminhos que chegam do navegador
+//! são sempre validados para ficarem dentro da pasta base.
 use crate::base::config::Config;
 use serde_json::{json, Value};
 use std::{
@@ -139,6 +139,27 @@ pub fn parse_range(h: &str, len: u64) -> Option<(u64, u64)> {
     (start <= end && start < len).then_some((start, end))
 }
 
+/// Apaga UM clip (`.mp4` + o `.json` dele) e tira a entrada de `clip_files` no `match.json`
+/// da partida. Só aceita arquivo `.mp4` que exista dentro da pasta base.
+pub fn delete_clip(root: &Path, rel: &str) -> Result<(), String> {
+    let p = safe_join(root, rel).filter(|p| p.is_file() && p.extension().is_some_and(|e| e == "mp4")).ok_or("Clip não encontrado.")?;
+    let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    fs::remove_file(&p).map_err(|e| format!("Não consegui apagar (o arquivo está aberto em outro programa?): {e}"))?;
+    let _ = fs::remove_file(p.with_extension("json"));
+    if let Some(dir) = p.parent() {
+        let mj = dir.join("match.json");
+        if let Some(mut v) = read_json(&mj) {
+            if let Some(list) = v.get_mut("clip_files").and_then(Value::as_array_mut) {
+                list.retain(|c| c["file"].as_str() != Some(name.as_str()));
+                let n = list.len();
+                v["clips"] = json!(n);
+                let _ = fs::write(&mj, serde_json::to_string_pretty(&v).unwrap_or_default());
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Linha do tempo de uma partida: `match.json` + eventos do `timeline.jsonl`.
 pub fn timeline(root: &Path, rel_dir: &str) -> Option<Value> {
     let dir = safe_join(root, rel_dir)?;
@@ -205,6 +226,24 @@ mod tests {
             std::os::unix::fs::symlink("/etc", tmp.join("link")).unwrap();
             assert!(safe_join(&tmp, "link/passwd").is_none(), "symlink para fora");
         }
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn deletes_only_a_clip_and_its_metadata() {
+        let (tmp, _) = tree();
+        let m = tmp.join("League of Legends/2026-12-04/partida-01_14-00-00");
+        fs::write(m.join("match.json"), r#"{"clips":2,"clip_files":[{"file":"14-05-00_kill.mp4"},{"file":"outro.mp4"}]}"#).unwrap();
+        for bad in ["../x.mp4", "League of Legends/2026-12-04/partida-01_14-00-00/match.json", "League of Legends/2026-12-04/partida-01_14-00-00", "nada.mp4"] {
+            assert!(delete_clip(&tmp, bad).is_err(), "{bad}");
+        }
+        assert!(m.join("match.json").exists() && m.join("timeline.jsonl").exists());
+        delete_clip(&tmp, "League of Legends/2026-12-04/partida-01_14-00-00/14-05-00_kill.mp4").unwrap();
+        assert!(!m.join("14-05-00_kill.mp4").exists() && !m.join("14-05-00_kill.json").exists());
+        assert!(m.join("timeline.jsonl").exists(), "a timeline fica");
+        let v: Value = serde_json::from_str(&fs::read_to_string(m.join("match.json")).unwrap()).unwrap();
+        assert_eq!((v["clips"].as_u64(), v["clip_files"].as_array().map(Vec::len)), (Some(1), Some(1)));
+        assert!(delete_clip(&tmp, "League of Legends/2026-12-04/partida-01_14-00-00/14-05-00_kill.mp4").is_err(), "já apagado");
         let _ = fs::remove_dir_all(&tmp);
     }
 

@@ -76,7 +76,7 @@ Como cada jogo decide "é outra partida":
 
 ### Biblioteca (navegar partidas e clips)
 
-Em `http://127.0.0.1:7878/biblioteca` (link "Biblioteca" no topo da tela de configuração): lista os dias, as partidas e os clips fora de partida; ao abrir uma partida, mostra o player, a linha do tempo (eventos como losangos, cheios = viraram clip, vazios = o filtro ignorou; clips como barras) e a tabela de eventos. Clicar num evento ou barra toca o clip. É só leitura: não apaga nem altera arquivos. Lê os 45 dias mais recentes de cada jogo.
+Em `http://127.0.0.1:7878/biblioteca` (link "Biblioteca" no topo da tela de configuração): lista os dias, as partidas e os clips fora de partida; ao abrir uma partida, mostra o player, a linha do tempo (eventos como losangos, cheios = viraram clip, vazios = o filtro ignorou; clips como barras) e a tabela de eventos. Clicar num evento ou barra toca o clip. Cada clip tem o botão "Apagar", com confirmação: remove o `.mp4` e o `.json` dele (e tira a entrada do `match.json`); a linha do tempo da partida continua. Não dá para desfazer, e não há como apagar uma partida inteira por ali. Lê os 45 dias mais recentes de cada jogo.
 
 ### Temas
 
