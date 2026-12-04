@@ -28,6 +28,17 @@ Para o CS2, gere o arquivo de integração e salve em `.../Counter-Strike Global
 clutch-replay --print-cs2-cfg
 ```
 
+## Segurança com anticheat
+
+Não injeta DLL, não faz hook no DirectX e não lê a memória do jogo. Usa só APIs do
+Windows (captura de tela, áudio por processo), as APIs que os próprios jogos expõem
+(CS2 GSI, LoL Live Client Data) e:
+
+- lista de processos por snapshot do Toolhelp, sem abrir o processo do jogo;
+- atalho do clip manual por `RegisterHotKey` (sem ler o estado do teclado).
+
+Não há garantia contra nenhum anticheat; confira a política de terceiros de cada jogo.
+
 ## Áudio
 
 Três modos: sem áudio, só o áudio do jogo (captura por processo) ou mixer com

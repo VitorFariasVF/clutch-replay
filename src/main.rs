@@ -19,7 +19,6 @@ mod ui;
 use config::{Config, SharedCfg};
 use events::{Game, SharedGame};
 use std::{sync::{atomic::{AtomicBool, Ordering::Relaxed}, mpsc, Arc, Mutex, RwLock}, thread, time::Duration};
-use sysinfo::System;
 
 fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().collect();
@@ -53,12 +52,12 @@ fn main() -> anyhow::Result<()> {
     if args.get(1).map(String::as_str) == Some("--config") {
         open_browser(&url);
     }
-    let mut sys = System::new();
+    let mut detector = detect::Detector::new();
     let mut stop = Arc::new(AtomicBool::new(true));
     let mut recording_pid: Option<u32> = None;
     let mut last: Option<Game> = None;
     loop {
-        let detected = detect::running_game(&mut sys);
+        let detected = detector.running_game();
         let game_now = detected.map(|d| d.0);
         if game_now != last {
             println!("[detect] jogo: {:?}", game_now);
