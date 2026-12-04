@@ -1,4 +1,4 @@
-use crate::events::Game;
+use crate::events::{Game, Kind};
 use serde::{Deserialize, Serialize};
 use std::{
     path::{Path, PathBuf},
@@ -111,9 +111,96 @@ impl Default for VoiceCfg {
     }
 }
 
+/// Quais gatilhos automáticos de UM jogo estão ligados (como o filtro por evento do Outplayed).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TriggerSet {
+    /// Interruptor geral do jogo.
+    pub enabled: bool,
+    pub kill: bool,
+    pub multikill: bool,
+    pub assist: bool,
+    pub death: bool,
+    pub objective: bool,
+    pub knockout: bool,
+    pub headshot: bool,
+    pub knocked: bool,
+    pub first_blood: bool,
+    pub ace: bool,
+    pub victory: bool,
+    pub defeat: bool,
+}
+
+impl Default for TriggerSet {
+    fn default() -> Self {
+        Self { enabled: true, kill: true, multikill: true, assist: false, death: false, objective: true, knockout: true, headshot: false, knocked: false, first_blood: true, ace: true, victory: true, defeat: false }
+    }
+}
+
+impl TriggerSet {
+    pub fn allows(&self, k: Kind) -> bool {
+        self.enabled
+            && match k {
+                Kind::Kill => self.kill,
+                Kind::MultiKill(_) => self.multikill,
+                Kind::Assist => self.assist,
+                Kind::Death => self.death,
+                Kind::Objective => self.objective,
+                Kind::Knockout => self.knockout,
+                Kind::Headshot => self.headshot,
+                Kind::Knocked => self.knocked,
+                Kind::FirstBlood => self.first_blood,
+                Kind::Ace => self.ace,
+                Kind::Victory => self.victory,
+                Kind::Defeat => self.defeat,
+                Kind::MatchStart | Kind::MatchEnd => false,
+                Kind::Manual | Kind::Voice => true,
+            }
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GameTriggers {
+    pub cs2: TriggerSet,
+    pub lol: TriggerSet,
+    pub pubg: TriggerSet,
+}
+
+impl GameTriggers {
+    /// `None` para o clip manual/sem jogo (não tem filtro por jogo).
+    pub fn for_game(&self, g: Game) -> Option<&TriggerSet> {
+        match g {
+            Game::Cs2 => Some(&self.cs2),
+            Game::Lol => Some(&self.lol),
+            Game::Pubg => Some(&self.pubg),
+            Game::Manual => None,
+        }
+    }
+}
+
+/// Gatilhos que o app consegue detectar em cada jogo (a tela desabilita o resto).
+pub fn available_triggers(g: Game) -> &'static [&'static str] {
+    match g {
+        Game::Cs2 => &["kill", "multikill", "assist", "death"],
+        Game::Lol => &["kill", "multikill", "assist", "death", "objective", "first_blood", "ace", "victory", "defeat"],
+        Game::Pubg => &["kill", "knockout", "headshot", "death", "knocked", "objective"],
+        Game::Manual => &[],
+    }
+}
+
+/// Reconhecimento do aviso de kill do PUBG na tela (precisa de calibração do usuário).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PubgCfg {
+    pub enabled: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
+    pub pubg: PubgCfg,
+    pub triggers: GameTriggers,
     pub audio: AudioCfg,
     pub voice: VoiceCfg,
     /// Pasta base. Estrutura: <base>/<jogo>/<AAAA-MM-DD>/<clip>.mp4
@@ -134,7 +221,8 @@ pub struct Config {
     pub bitrate_kbps: u32,
     pub manual_enabled: bool,
     pub auto_enabled: bool,
-    pub clip_deaths: bool,
+    /// Uma subpasta por partida (clips + timeline + match.json).
+    pub separate_matches: bool,
     /// Tecla do clip manual (código VK do Windows). 0x77 = F8.
     pub hotkey_vk: i32,
     /// "sistema": atalho registrado no Windows (mais discreto; a tecla NÃO chega ao jogo).
@@ -151,6 +239,8 @@ impl Default for Config {
         let mut c = Self {
             output_dir: default_output_dir(),
             folders: GameFolders::default(),
+            pubg: PubgCfg::default(),
+            triggers: GameTriggers::default(),
             audio: AudioCfg::default(),
             voice: VoiceCfg::default(),
             preset: "equilibrado".into(),
@@ -158,7 +248,7 @@ impl Default for Config {
             max_clip_secs: 0, fps: 0, bitrate_kbps: 0,
             manual_enabled: true,
             auto_enabled: true,
-            clip_deaths: false,
+            separate_matches: true,
             hotkey_vk: 0x77,
             hotkey_mode: "sistema".into(),
             gpu: "auto".into(),
@@ -410,6 +500,18 @@ mod tests {
         c.voice.phrase = " ".into();
         let e = c.validate();
         assert!(e.iter().any(|m| m.contains("Sensibilidade")) && e.iter().any(|m| m.contains("frase")));
+    }
+
+    #[test]
+    fn per_game_trigger_filters() {
+        let mut t = GameTriggers::default();
+        assert!(t.cs2.allows(Kind::Kill) && t.cs2.allows(Kind::MultiKill(3)) && !t.cs2.allows(Kind::Death));
+        t.lol.assist = true;
+        assert!(t.lol.allows(Kind::Assist) && !t.cs2.allows(Kind::Assist));
+        t.lol.enabled = false;
+        assert!(!t.lol.allows(Kind::Kill), "interruptor geral do jogo desliga tudo");
+        assert!(t.for_game(Game::Manual).is_none());
+        assert!(available_triggers(Game::Pubg).contains(&"objective") && available_triggers(Game::Cs2).contains(&"assist") && !available_triggers(Game::Cs2).contains(&"objective"));
     }
 
     #[test]

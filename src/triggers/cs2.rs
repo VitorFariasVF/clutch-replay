@@ -17,6 +17,7 @@ pub const GSI_CFG: &str = r#""Clutch Replay"
         "player_id"     "1"
         "player_state"  "1"
         "player_match_stats" "1"
+        "map"           "1"
     }
 }
 "#;
@@ -25,12 +26,35 @@ pub const GSI_CFG: &str = r#""Clutch Replay"
 pub struct Cs2Tracker {
     kills: Option<i64>,
     deaths: Option<i64>,
+    assists: Option<i64>,
+    pub map: Option<String>,
+    pub mode: Option<String>,
+    gameover: bool,
+    warmup: bool,
+    /// Round atual (se o GSI mandar).
+    pub round: Option<u16>,
 }
 
 impl Cs2Tracker {
     /// Recebe o JSON do GSI e devolve os eventos detectados.
-    pub fn feed(&mut self, v: &Value, clip_deaths: bool) -> Vec<Kind> {
+    pub fn feed(&mut self, v: &Value) -> Vec<Kind> {
         let mut out = vec![];
+        // Partida: nome do mapa novo = partida nova; fase "gameover" = terminou.
+        if let Some(m) = v.pointer("/map/name").and_then(Value::as_str) {
+            if self.map.as_deref() != Some(m) {
+                out.push(Kind::MatchStart);
+                self.gameover = false;
+            }
+            self.map = Some(m.to_string());
+            self.mode = v.pointer("/map/mode").and_then(Value::as_str).map(str::to_string);
+            self.warmup = v.pointer("/map/phase").and_then(Value::as_str) == Some("warmup");
+            self.round = v.pointer("/map/round").and_then(Value::as_u64).map(|r| r as u16 + 1);
+            let over = v.pointer("/map/phase").and_then(Value::as_str) == Some("gameover");
+            if over && !self.gameover {
+                out.push(Kind::MatchEnd);
+            }
+            self.gameover = over;
+        }
         // Só o próprio jogador (ignora quando está espectando).
         let me = v.pointer("/provider/steamid").and_then(Value::as_str);
         let who = v.pointer("/player/steamid").and_then(Value::as_str);
@@ -46,15 +70,31 @@ impl Cs2Tracker {
                 Some(prev) if k > prev => {
                     out.push(if round_kills >= 3 { Kind::MultiKill(round_kills.min(5) as u8) } else { Kind::Kill });
                 }
+                Some(prev) if k < prev && !out.contains(&Kind::MatchStart) => out.push(Kind::MatchStart), // placar zerou
                 _ => {}
             }
             self.kills = Some(k); // também reinicia se a partida zerou
         }
+        if let Some(a) = v.pointer("/player/match_stats/assists").and_then(Value::as_i64) {
+            if matches!(self.assists, Some(prev) if a > prev) {
+                out.push(Kind::Assist);
+            }
+            self.assists = Some(a);
+        }
         if let Some(d) = deaths {
-            if clip_deaths && matches!(self.deaths, Some(prev) if d > prev) {
+            if matches!(self.deaths, Some(prev) if d > prev) {
                 out.push(Kind::Death);
             }
             self.deaths = Some(d);
+        }
+        if self.warmup {
+            // Aquecimento não vira clip (os contadores já foram atualizados acima).
+            out.retain(|k| matches!(k, Kind::MatchStart | Kind::MatchEnd));
+        }
+        // O fim da partida vai por último: a kill que decidiu o jogo ainda pertence a ela.
+        if let Some(i) = out.iter().position(|k| *k == Kind::MatchEnd) {
+            let end = out.remove(i);
+            out.push(end);
         }
         out
     }
@@ -71,8 +111,17 @@ pub fn run(port: u16, tx: Sender<TriggerEvent>) {
         let _ = req.as_reader().read_to_string(&mut body);
         let _ = req.respond(tiny_http::Response::empty(200));
         if let Ok(v) = serde_json::from_str::<Value>(&body) {
-            for k in tracker.feed(&v, true) {
-                let _ = tx.send(TriggerEvent::now(Game::Cs2, k));
+            let kinds = tracker.feed(&v);
+            if kinds.contains(&Kind::MatchStart) {
+                if let Some(m) = &tracker.map {
+                    crate::events::set_info(Game::Cs2, "map", m);
+                }
+                if let Some(m) = &tracker.mode {
+                    crate::events::set_info(Game::Cs2, "mode", m);
+                }
+            }
+            for k in kinds {
+                let _ = tx.send(TriggerEvent::now(Game::Cs2, k).round(tracker.round));
             }
         }
     }
@@ -95,25 +144,61 @@ mod tests {
     #[test]
     fn detects_kill_and_multikill() {
         let mut t = Cs2Tracker::default();
-        assert!(t.feed(&snap(0, 0, 0, false), true).is_empty());
-        assert_eq!(t.feed(&snap(1, 0, 1, false), true), vec![Kind::Kill]);
-        assert_eq!(t.feed(&snap(3, 0, 3, false), true), vec![Kind::MultiKill(3)]);
+        assert!(t.feed(&snap(0, 0, 0, false)).is_empty());
+        assert_eq!(t.feed(&snap(1, 0, 1, false)), vec![Kind::Kill]);
+        assert_eq!(t.feed(&snap(3, 0, 3, false)), vec![Kind::MultiKill(3)]);
+    }
+
+    #[test]
+    fn map_change_and_gameover_mark_match_boundaries() {
+        let mut t = Cs2Tracker::default();
+        let mk = |map: &str, phase: &str| json!({"provider":{"steamid":"1"},"map":{"name":map,"phase":phase},"player":{"steamid":"2"}});
+        assert_eq!(t.feed(&mk("de_dust2", "live")), vec![Kind::MatchStart]);
+        assert!(t.feed(&mk("de_dust2", "live")).is_empty());
+        assert_eq!(t.feed(&mk("de_dust2", "gameover")), vec![Kind::MatchEnd]);
+        assert!(t.feed(&mk("de_dust2", "gameover")).is_empty(), "fim só uma vez");
+        let last = json!({"provider":{"steamid":"1"},"map":{"name":"de_x","phase":"live"},"player":{"steamid":"1","match_stats":{"kills":1,"deaths":0}}});
+        let over = json!({"provider":{"steamid":"1"},"map":{"name":"de_x","phase":"gameover"},"player":{"steamid":"1","match_stats":{"kills":2,"deaths":0}}});
+        let mut t2 = Cs2Tracker::default();
+        t2.feed(&last);
+        assert_eq!(t2.feed(&over), vec![Kind::Kill, Kind::MatchEnd], "kill final antes do fim");
+        assert_eq!(t.feed(&mk("de_mirage", "warmup")), vec![Kind::MatchStart]);
+    }
+
+    #[test]
+    fn warmup_is_ignored_and_round_is_tracked() {
+        let mut t = Cs2Tracker::default();
+        let mk = |k: i64, phase: &str, round: i64| json!({"provider":{"steamid":"1"},"map":{"name":"de_x","phase":phase,"round":round},
+            "player":{"steamid":"1","match_stats":{"kills":k,"deaths":0},"state":{"round_kills":1}}});
+        assert_eq!(t.feed(&mk(0, "warmup", 0)), vec![Kind::MatchStart]);
+        assert!(t.feed(&mk(1, "warmup", 0)).is_empty(), "kill no aquecimento");
+        assert_eq!(t.feed(&mk(2, "live", 4)), vec![Kind::Kill]);
+        assert_eq!(t.round, Some(5));
+    }
+
+    #[test]
+    fn detects_assist() {
+        let mut t = Cs2Tracker::default();
+        let mk = |a: i64| json!({"provider":{"steamid":"1"},"player":{"steamid":"1","match_stats":{"assists":a}}});
+        assert!(t.feed(&mk(0)).is_empty());
+        assert_eq!(t.feed(&mk(1)), vec![Kind::Assist]);
+        assert!(t.feed(&mk(1)).is_empty());
     }
 
     #[test]
     fn ignores_spectating_and_new_match() {
         let mut t = Cs2Tracker::default();
-        t.feed(&snap(10, 0, 0, false), true);
-        assert!(t.feed(&snap(11, 0, 1, true), true).is_empty());
-        assert!(t.feed(&snap(0, 0, 0, false), true).is_empty()); // partida nova
-        assert_eq!(t.feed(&snap(1, 0, 1, false), true), vec![Kind::Kill]);
+        t.feed(&snap(10, 0, 0, false));
+        assert!(t.feed(&snap(11, 0, 1, true)).is_empty());
+        assert_eq!(t.feed(&snap(0, 0, 0, false)), vec![Kind::MatchStart]); // partida nova
+        assert_eq!(t.feed(&snap(1, 0, 1, false)), vec![Kind::Kill]);
     }
 
     #[test]
-    fn death_only_when_enabled() {
+    fn detects_death_on_counter_increase() {
         let mut t = Cs2Tracker::default();
-        t.feed(&snap(0, 0, 0, false), false);
-        assert!(t.feed(&snap(0, 1, 0, false), false).is_empty());
-        assert_eq!(t.feed(&snap(0, 2, 0, false), true), vec![Kind::Death]);
+        t.feed(&snap(0, 0, 0, false));
+        assert_eq!(t.feed(&snap(0, 1, 0, false)), vec![Kind::Death]);
+        assert!(t.feed(&snap(0, 1, 0, false)).is_empty(), "sem repetir sem novo aumento");
     }
 }

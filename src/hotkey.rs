@@ -6,7 +6,7 @@
 //! - "leitura": consulta `GetAsyncKeyState` a cada 30 ms. A tecla continua chegando ao
 //!   jogo, mas é o mesmo padrão de leitura de teclado que keyloggers usam.
 use crate::{config::SharedCfg, events::{SharedGame, TriggerEvent}};
-use std::sync::mpsc::Sender;
+use std::sync::{atomic::AtomicBool, mpsc::Sender, Arc};
 
 /// (tecla, atalho ligado, modo "sistema"?) lidos da configuração atual.
 fn settings(cfg: &SharedCfg) -> (i32, bool, bool) {
@@ -15,28 +15,33 @@ fn settings(cfg: &SharedCfg) -> (i32, bool, bool) {
 }
 
 #[cfg(windows)]
-pub fn run(cfg: SharedCfg, game: SharedGame, tx: Sender<TriggerEvent>) {
+pub fn run(cfg: SharedCfg, game: SharedGame, tx: Sender<TriggerEvent>, freeze: Arc<AtomicBool>) {
     // Cada modo roda até a configuração pedir o outro; aí voltamos para cá e trocamos.
     loop {
         if settings(&cfg).2 {
-            run_system(&cfg, &game, &tx);
+            run_system(&cfg, &game, &tx, &freeze);
         } else {
-            run_polling(&cfg, &game, &tx);
+            run_polling(&cfg, &game, &tx, &freeze);
         }
     }
 }
 
 #[cfg(windows)]
-fn fire(game: &SharedGame, tx: &Sender<TriggerEvent>) {
+fn fire(game: &SharedGame, tx: &Sender<TriggerEvent>, freeze: &AtomicBool) {
     use crate::events::{Game, Kind};
     // O clip manual vai para a pasta do jogo que estiver aberto.
     let g = game.lock().unwrap().unwrap_or(Game::Manual);
+    // No PUBG, o mesmo atalho pede ao reconhecimento de tela para guardar os últimos quadros
+    // (usados para calibrar os avisos na tela de configuração).
+    if g == Game::Pubg {
+        freeze.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
     let _ = tx.send(TriggerEvent::now(g, Kind::Manual));
 }
 
 /// Modo "sistema": RegisterHotKey + loop de mensagens. Retorna quando o modo muda.
 #[cfg(windows)]
-fn run_system(cfg: &SharedCfg, game: &SharedGame, tx: &Sender<TriggerEvent>) {
+fn run_system(cfg: &SharedCfg, game: &SharedGame, tx: &Sender<TriggerEvent>, freeze: &AtomicBool) {
     use windows::Win32::UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*};
     const ID: i32 = 1;
     unsafe {
@@ -69,7 +74,7 @@ fn run_system(cfg: &SharedCfg, game: &SharedGame, tx: &Sender<TriggerEvent>) {
                 break;
             }
             if msg.message == WM_HOTKEY {
-                fire(game, tx);
+                fire(game, tx, freeze);
             }
         }
         if registered {
@@ -81,7 +86,7 @@ fn run_system(cfg: &SharedCfg, game: &SharedGame, tx: &Sender<TriggerEvent>) {
 
 /// Modo "leitura": consulta o estado da tecla. Retorna quando o modo muda.
 #[cfg(windows)]
-fn run_polling(cfg: &SharedCfg, game: &SharedGame, tx: &Sender<TriggerEvent>) {
+fn run_polling(cfg: &SharedCfg, game: &SharedGame, tx: &Sender<TriggerEvent>, freeze: &AtomicBool) {
     use std::{thread::sleep, time::Duration};
     use windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
     let mut down = false;
@@ -92,7 +97,7 @@ fn run_polling(cfg: &SharedCfg, game: &SharedGame, tx: &Sender<TriggerEvent>) {
         }
         let pressed = enabled && unsafe { GetAsyncKeyState(vk) } as u16 & 0x8000 != 0;
         if pressed && !down {
-            fire(game, tx);
+            fire(game, tx, freeze);
         }
         down = pressed;
         sleep(Duration::from_millis(30));
@@ -100,7 +105,7 @@ fn run_polling(cfg: &SharedCfg, game: &SharedGame, tx: &Sender<TriggerEvent>) {
 }
 
 #[cfg(not(windows))]
-pub fn run(cfg: SharedCfg, _: SharedGame, _: Sender<TriggerEvent>) {
+pub fn run(cfg: SharedCfg, _: SharedGame, _: Sender<TriggerEvent>, _: Arc<AtomicBool>) {
     let _ = settings(&cfg);
     eprintln!("[hotkey] só disponível no Windows");
 }

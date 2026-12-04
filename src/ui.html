@@ -23,9 +23,12 @@
 <p>Gatilho manual — antes: <input id="manual_pre_secs" type="number" min="1"> depois: <input id="manual_post_secs" type="number" min="1"></p>
 <p>Duração máxima ao fundir eventos próximos: <input id="max_clip_secs" type="number" min="5"> <span id="effmax"></span></p>
 
+<p><label><input id="separate_matches" type="checkbox"> Separar por partida (uma subpasta por partida, com os clips, a linha do tempo e um resumo)</label></p>
+
 <h2>Gatilhos</h2>
 <p><label><input id="auto_enabled" type="checkbox"> Automáticos (kills, multikills, objetivos)</label></p>
-<p><label><input id="clip_deaths" type="checkbox"> Clipar também as minhas mortes</label></p>
+<p>Gatilhos automáticos por jogo (campos cinza = o app não detecta nesse jogo):</p>
+<table id="trig"></table>
 <p><label><input id="manual_enabled" type="checkbox"> Manual (tecla de atalho)</label>
  Tecla: <select id="hotkey_vk"></select></p>
 <p>Como captar a tecla:
@@ -66,6 +69,22 @@
  na memória; só as amostras que você grava aqui ficam salvas, e dá para apagá-las. Ligar/desligar vale na hora;
  depois de gravar amostras novas, clique em Treinar.</small></p>
 
+<h2>PUBG: reconhecimento do aviso na tela</h2>
+<p><label><input id="p_enabled" type="checkbox"> Ativar (lê uma imagem pequena da tela 4x por segundo, só com o PUBG aberto)</label></p>
+<p><small>Calibrar, uma vez por tipo de aviso: (1) em partida, quando o aviso aparecer na tela (kill, morte ou vitória),
+ aperte a tecla do clip manual: o app guarda os últimos 12 s como quadros pequenos. (2) Aqui, clique no quadro em que
+ o aviso aparece e arraste um retângulo em volta dele. (3) Escolha o tipo e salve.
+ Marque só o texto/ícone do aviso, sem fundo liso. Quanto maior a exigência, menos falsos disparos (e mais avisos perdidos).</small></p>
+<p id="p_shots"></p>
+<div id="p_editor" style="display:none">
+ <canvas id="p_canvas" width="640" height="360" style="border:1px solid #888; cursor:crosshair"></canvas><br>
+ Tipo: <select id="p_kind"><option value="kill">Kill</option><option value="knockout">Derrubou inimigo</option><option value="headshot">Headshot</option><option value="death">Morte</option><option value="knocked">Foi derrubado</option><option value="win">Vitória</option></select>
+ Exigência: <input id="p_thr" type="range" min="50" max="99" value="75"> <span id="p_thr_n">0.75</span>
+ <button onclick="psave()">Salvar modelo</button>
+</div>
+<p id="p_status"></p>
+<ul id="p_templates"></ul>
+
 <h2>Vídeo</h2>
 <p>FPS: <input id="fps" type="number" min="15" max="144"> Bitrate (kbps): <input id="bitrate_kbps" type="number" min="1000"></p>
 <p><small>FPS, bitrate e GPU valem na próxima vez que um jogo for aberto. Portas exigem reiniciar o app.</small></p>
@@ -79,11 +98,20 @@
 <script>
 const $ = id => document.getElementById(id);
 const NUM = ['buffer_secs','pre_secs','post_secs','manual_pre_secs','manual_post_secs','max_clip_secs','fps','bitrate_kbps'];
-const CHK = ['auto_enabled','clip_deaths','manual_enabled'];
+const CHK = ['auto_enabled','manual_enabled','separate_matches'];
+const GAMES = [['cs2','Counter-Strike 2'],['lol','League of Legends'],['pubg','PUBG']];
+const KINDS = [['kill','Kill'],['multikill','Multikill'],['assist','Assistência'],['death','Morte'],['objective','Objetivo'],['knockout','Derrubou'],['headshot','Headshot'],['knocked','Foi derrubado'],['first_blood','First blood'],['ace','Ace'],['victory','Vitória'],['defeat','Derrota']];
 let cur = null;
 for (let i = 1; i <= 12; i++) { const o = document.createElement('option'); o.value = 0x6F + i; o.textContent = 'F' + i; $('hotkey_vk').appendChild(o); }
 
+function buildTriggers(s) {
+  $('trig').innerHTML = '<tr><th>Jogo</th><th>Ativo</th>' + KINDS.map(k => '<th>' + k[1] + '</th>').join('') + '</tr>' +
+    GAMES.map(g => '<tr><td>' + g[1] + '</td><td><input type="checkbox" id="t_' + g[0] + '_enabled"></td>' +
+      KINDS.map(k => '<td><input type="checkbox" id="t_' + g[0] + '_' + k[0] + '"' + (s.trigger_available[g[0]].includes(k[0]) ? '' : ' disabled') + '></td>').join('') + '</tr>').join('');
+  GAMES.forEach(g => ['enabled'].concat(KINDS.map(k => k[0])).forEach(k => $('t_' + g[0] + '_' + k).checked = s.config.triggers[g[0]][k]));
+}
 function show(s) {
+  buildTriggers(s);
   cur = s.config; const c = s.config;
   $('output_dir').value = c.output_dir;
   ['cs2','lol','pubg','other'].forEach(k => $('f_' + k).value = c.folders[k]);
@@ -102,6 +130,11 @@ function show(s) {
   $('v_dev').innerHTML = '<option value="">Padrão do Windows</option>' + s.audio_devices.map(d => '<option value="' + d.id.replace(/"/g, '&quot;') + '">' + d.name + '</option>').join('');
   $('v_dev').value = vc.device;
   $('v_status').textContent = 'Amostras: ' + vs.samples + '/' + vs.max_samples + ' (mínimo ' + vs.min_samples + ') | Modelo treinado: ' + (vs.trained ? 'sim' : 'não');
+  $('p_enabled').checked = c.pubg.enabled;
+  const ps = s.pubg_status;
+  $('p_status').textContent = 'Quadros guardados: ' + ps.shots + ' | Modelos: ' + ps.templates.length + '/' + ps.max_templates;
+  $('p_shots').innerHTML = Array.from({length: ps.shots}, (_, n) => '<img src="/pubg/shot/' + n + '.bmp?t=' + Date.now() + '" width="120" style="margin:2px; border:1px solid #888" onclick="ppick(' + n + ')" title="quadro ' + n + ' (0 = mais recente)">').join('');
+  $('p_templates').innerHTML = ps.templates.map(t => '<li>' + t.kind + ' (' + t.w + 'x' + t.h + ', exigência ' + t.threshold + ') <button onclick="pdel(\'' + t.id + '\')">apagar</button></li>').join('');
   $('hotkey_vk').value = c.hotkey_vk; $('hotkey_mode').value = c.hotkey_mode; $('gpu').value = c.gpu;
   $('ram').textContent = '≈ ' + s.buffer_mb + ' MB de RAM';
   $('effmax').textContent = '(efetivo: ' + s.effective_max_clip + ' s)';
@@ -120,18 +153,44 @@ async function post(url, body) {
 }
 $('v_sens').oninput = () => $('v_sens_n').textContent = $('v_sens').value;
 async function vrec() { $('msg').textContent = 'Gravando 2,5 s… fale a frase agora.'; await post('/api/voice/record'); }
+let pshot = null, rect = null, drag = null, pimg = null;
+function pdraw() {
+  const cv = $('p_canvas'), g = cv.getContext('2d');
+  g.drawImage(pimg, 0, 0, 640, 360);
+  if (rect) { g.strokeStyle = '#f00'; g.lineWidth = 2; g.strokeRect(rect.x, rect.y, rect.w, rect.h); }
+}
+function ppick(n) {
+  pshot = n; rect = null; pimg = new Image();
+  pimg.onload = () => { $('p_editor').style.display = ''; pdraw(); };
+  pimg.src = '/pubg/shot/' + n + '.bmp?t=' + Date.now();
+}
+(function () {
+  const cv = $('p_canvas');
+  const pos = e => { const r = cv.getBoundingClientRect(); return { x: Math.round((e.clientX - r.left) * 640 / r.width), y: Math.round((e.clientY - r.top) * 360 / r.height) }; };
+  cv.onmousedown = e => { drag = pos(e); rect = null; };
+  cv.onmousemove = e => { if (!drag) return; const p = pos(e); rect = { x: Math.min(drag.x, p.x), y: Math.min(drag.y, p.y), w: Math.abs(p.x - drag.x), h: Math.abs(p.y - drag.y) }; pdraw(); };
+  window.onmouseup = () => { drag = null; };
+  $('p_thr').oninput = () => $('p_thr_n').textContent = ($('p_thr').value / 100).toFixed(2);
+})();
+function psave() {
+  if (pshot === null || !rect) { $('msg').textContent = 'Escolha um quadro e arraste um retângulo em volta do aviso.'; return; }
+  post('/api/pubg/template', { shot: pshot, x: rect.x, y: rect.y, w: rect.w, h: rect.h, kind: $('p_kind').value, threshold: $('p_thr').value / 100 });
+}
+function pdel(id) { post('/api/pubg/template/delete', { id: id }); }
 function save() {
   const c = JSON.parse(JSON.stringify(cur));
   c.output_dir = $('output_dir').value;
   ['cs2','lol','pubg','other'].forEach(k => c.folders[k] = $('f_' + k).value);
   NUM.forEach(k => c[k] = Number($(k).value));
   CHK.forEach(k => c[k] = $(k).checked);
+  GAMES.forEach(g => ['enabled'].concat(KINDS.map(k => k[0])).forEach(k => c.triggers[g[0]][k] = $('t_' + g[0] + '_' + k).checked));
   c.audio.mode = $('a_mode').value; c.audio.bitrate_kbps = Number($('a_kbps').value);
   c.audio.game.enabled = $('a_game_en').checked; c.audio.game.volume = Number($('a_game_vol').value);
   c.audio.system.enabled = $('a_sys_en').checked; c.audio.system.volume = Number($('a_sys_vol').value);
   c.audio.mic.enabled = $('a_mic_en').checked; c.audio.mic.volume = Number($('a_mic_vol').value);
   c.audio.mic.device = $('a_mic_dev').value;
   c.voice.enabled = $('v_enabled').checked; c.voice.phrase = $('v_phrase').value; c.voice.sensitivity = Number($('v_sens').value); c.voice.device = $('v_dev').value;
+  c.pubg.enabled = $('p_enabled').checked;
   c.hotkey_vk = Number($('hotkey_vk').value); c.hotkey_mode = $('hotkey_mode').value; c.gpu = $('gpu').value; c.preset = 'personalizado';
   post('/api/config', c);
 }

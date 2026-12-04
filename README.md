@@ -20,13 +20,53 @@ e salva os últimos segundos quando algo acontece, como o Outplayed, sem o Overw
 |---|---|---|
 | CS2 | Game State Integration (servidor local, porta 3000) | F8 |
 | LoL | Live Client Data API (`127.0.0.1:2999`) | F8 |
-| PUBG | (em breve) | F8 |
+| PUBG | Reconhecimento do aviso na tela (calibrado por você) | F8 |
 
 Para o CS2, gere o arquivo de integração e salve em `.../Counter-Strike Global Offensive/game/csgo/cfg/gamestate_integration_clutchreplay.cfg`:
 
 ```
 clutch-replay --print-cs2-cfg
 ```
+
+### Filtro de gatilhos por jogo
+
+Na tela de configuração, cada jogo tem sua própria lista (como no Outplayed): kill, multikill, assistência, morte e objetivo. Só o que está marcado gera clip automático. Disponível por jogo: CS2 (kill, multikill, assistência, morte), LoL (kill, multikill, assistência, morte, objetivo, first blood, ace, vitória, derrota), PUBG (kill, derrubou, headshot, morte, foi derrubado, vitória).
+
+### PUBG: calibração
+
+O PUBG não tem API local, então o app compara uma região do quadro com modelos que você cria:
+1. Em partida, quando o aviso (kill/morte/vitória) aparecer, aperte a tecla do clip manual: os últimos ~12 s ficam guardados como quadros pequenos.
+2. Na tela de configuração, clique no quadro, arraste um retângulo em volta do aviso, escolha o tipo e salve.
+3. Ative "PUBG: reconhecimento". Só lê a tela com o PUBG aberto (imagem 640x360, ~4x por segundo, sem injeção no jogo).
+
+A precisão depende da calibração; não foi testada em um PUBG real.
+
+### Metadados e linha do tempo
+
+- Cada clip ganha um `.json` com o mesmo nome: jogo, tipo, início, duração e todos os eventos que entraram no clip, com o segundo de cada um.
+- Cada pasta de dia tem um `timeline.jsonl` com **todos** os eventos recebidos (hora, jogo, tipo, e se virou clip), inclusive os que o filtro deixou de fora.
+
+### Partidas (CEP, o nosso provedor de eventos)
+
+O CEP (Clutch Event Provider) é a camada que junta as fontes de cada jogo (Live Client API, GSI, tela) e entrega eventos padronizados, incluindo o início e o fim de cada partida. Com "Separar por partida" ligado, cada partida vira uma pasta:
+
+```
+<base>/<jogo>/<AAAA-MM-DD>/partida-01_14-32-10/
+    14-35-02_kill.mp4 + .json   (o .json diz em que segundo da partida o clip começou)
+    timeline.jsonl              (todos os eventos, um por linha)
+    match.json                  (resumo da partida)
+```
+
+`timeline.jsonl`, por evento: `time` (relógio do PC), `match_t_secs` (segundos desde o início da partida), `game_time_secs` (relógio do próprio jogo, LoL), `round` (CS2), `kind`, `clipped` (virou clip ou o filtro ignorou).
+`match.json`: início/fim e motivo do fim, `info` (LoL: campeão, modo, mapa; CS2: mapa e modo), contagem por tipo de evento e `clip_files` (cada clip com o segundo da partida em que começa e os eventos que contém).
+
+Precisão: no LoL, o horário do evento vem do `EventTime` da própria API, então o clip fica centrado no momento real mesmo com a leitura a cada 1 s. No CS2, kills no aquecimento não geram clip. O CS2 reporta o fim da partida depois da última kill, então essa kill entra na partida certa.
+
+Como cada jogo decide "é outra partida":
+- **LoL:** a API local abre = começou; fecha ou chega `GameEnd` = terminou.
+- **CS2:** mapa diferente ou placar zerado = nova; fase `gameover` = terminou. Regenere o arquivo de integração (`--print-cs2-cfg`) para o app receber o mapa.
+- **PUBG:** não há aviso de início; a partida é inferida no primeiro evento. Termina na "vitória" calibrada ou depois de 45 min sem eventos.
+- Eventos fora de partida (ex.: clip manual na área de trabalho) vão para a pasta do dia.
 
 ## Segurança com anticheat
 
