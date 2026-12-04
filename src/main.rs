@@ -5,6 +5,7 @@ mod gpu;
 mod detect;
 mod events;
 mod hotkey;
+mod matches;
 mod mixer;
 mod pubg;
 mod mux;

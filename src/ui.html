@@ -23,6 +23,8 @@
 <p>Gatilho manual — antes: <input id="manual_pre_secs" type="number" min="1"> depois: <input id="manual_post_secs" type="number" min="1"></p>
 <p>Duração máxima ao fundir eventos próximos: <input id="max_clip_secs" type="number" min="5"> <span id="effmax"></span></p>
 
+<p><label><input id="separate_matches" type="checkbox"> Separar por partida (uma subpasta por partida, com os clips, a linha do tempo e um resumo)</label></p>
+
 <h2>Gatilhos</h2>
 <p><label><input id="auto_enabled" type="checkbox"> Automáticos (kills, multikills, objetivos)</label></p>
 <p>Gatilhos automáticos por jogo (campos cinza = o app não detecta nesse jogo):</p>
@@ -96,7 +98,7 @@
 <script>
 const $ = id => document.getElementById(id);
 const NUM = ['buffer_secs','pre_secs','post_secs','manual_pre_secs','manual_post_secs','max_clip_secs','fps','bitrate_kbps'];
-const CHK = ['auto_enabled','manual_enabled'];
+const CHK = ['auto_enabled','manual_enabled','separate_matches'];
 const GAMES = [['cs2','Counter-Strike 2'],['lol','League of Legends'],['pubg','PUBG']];
 const KINDS = [['kill','Kill'],['multikill','Multikill'],['assist','Assistência'],['death','Morte'],['objective','Objetivo'],['knockout','Derrubou'],['headshot','Headshot'],['knocked','Foi derrubado'],['first_blood','First blood'],['ace','Ace'],['victory','Vitória'],['defeat','Derrota']];
 let cur = null;

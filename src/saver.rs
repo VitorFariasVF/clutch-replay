@@ -6,6 +6,7 @@ use crate::{
     config::{clip_dir, Config, SharedCfg},
     events::{Game, Kind, TriggerEvent},
     mux,
+    matches::{Ctx, Matches},
     ring::SharedRing,
 };
 use std::{
@@ -22,6 +23,8 @@ struct Pending {
     end: Instant,
     /// Todos os eventos fundidos neste clip (o primeiro incluso).
     events: Vec<(Kind, Instant)>,
+    /// Partida em que o clip caiu (None = pasta do dia).
+    m: Option<Ctx>,
 }
 
 /// Aplica os interruptores: manual e voz são globais; os automáticos dependem do jogo.
@@ -41,6 +44,7 @@ pub fn window_secs(c: &Config, k: Kind) -> (u64, u64) {
 
 pub fn run(cfg: SharedCfg, ring: SharedRing, rx: Receiver<TriggerEvent>) {
     let mut pending: Option<Pending> = None;
+    let mut matches = Matches::default();
     loop {
         let wait = pending
             .as_ref()
@@ -49,8 +53,12 @@ pub fn run(cfg: SharedCfg, ring: SharedRing, rx: Receiver<TriggerEvent>) {
         match rx.recv_timeout(wait) {
             Ok(ev) => {
                 let c = cfg.read().unwrap().clone();
+                let m = matches.handle(&c, &ev, chrono::Local::now());
+                if matches!(ev.kind, Kind::MatchStart | Kind::MatchEnd) {
+                    continue;
+                }
                 let ok = allowed(&c, ev.game, ev.kind);
-                append_timeline(&c, &ev, ok);
+                append_timeline(&c, &ev, ok, m.as_ref());
                 if !ok {
                     continue;
                 }
@@ -64,7 +72,7 @@ pub fn run(cfg: SharedCfg, ring: SharedRing, rx: Receiver<TriggerEvent>) {
                     }
                     _ => {
                         if let Some(p) = pending.take() {
-                            save(&ring, &p);
+                            save(&ring, &p, &mut matches);
                         }
                         pending = Some(Pending {
                             first: ev,
@@ -73,13 +81,14 @@ pub fn run(cfg: SharedCfg, ring: SharedRing, rx: Receiver<TriggerEvent>) {
                             start: ev.at.checked_sub(pre).unwrap_or(ev.at),
                             end: ev.at + post,
                             events: vec![(ev.kind, ev.at)],
+                            m,
                         });
                     }
                 }
             }
             Err(RecvTimeoutError::Timeout) => {
                 if let Some(p) = pending.take() {
-                    save(&ring, &p);
+                    save(&ring, &p, &mut matches);
                 }
             }
             Err(RecvTimeoutError::Disconnected) => return,
@@ -87,7 +96,7 @@ pub fn run(cfg: SharedCfg, ring: SharedRing, rx: Receiver<TriggerEvent>) {
     }
 }
 
-fn save(ring: &SharedRing, p: &Pending) {
+fn save(ring: &SharedRing, p: &Pending, matches: &mut Matches) {
     // Instant → µs do relógio do capturador.
     let (now_i, now_us) = (Instant::now(), clock::now_us());
     let to_us = |i: Instant| now_us.saturating_sub(now_i.saturating_duration_since(i).as_micros() as u64);
@@ -96,7 +105,7 @@ fn save(ring: &SharedRing, p: &Pending) {
     if packets.is_empty() {
         return eprintln!("[saver] buffer vazio para a janela do clip (gravação ativa?)");
     }
-    let dir = clip_dir(&p.cfg, p.first.game, p.date);
+    let dir = p.m.as_ref().map(|m| m.dir.clone()).unwrap_or_else(|| clip_dir(&p.cfg, p.first.game, p.date));
     if let Err(e) = fs::create_dir_all(&dir) {
         return eprintln!("[saver] não consegui criar {}: {e}", dir.display());
     }
@@ -112,7 +121,12 @@ fn save(ring: &SharedRing, p: &Pending) {
             println!("[saver] clip salvo: {} ({} quadros, áudio: {})", out.display(), packets.len(), if audio.is_empty() { "não" } else { "sim" });
             let offs: Vec<(Kind, f64)> = p.events.iter().map(|(k, i)| (*k, i.saturating_duration_since(p.start).as_secs_f64())).collect();
             let started = chrono::Local::now() - chrono::Duration::milliseconds(now_i.saturating_duration_since(p.start).as_millis() as i64);
-            let meta = sidecar(p.first.game, &offs, started, p.end.saturating_duration_since(p.start).as_secs_f64());
+            let mut meta = sidecar(p.first.game, &offs, started, p.end.saturating_duration_since(p.start).as_secs_f64());
+            if let Some(m) = &p.m {
+                let t0 = m.t - p.events[0].1.saturating_duration_since(p.start).as_secs_f64();
+                meta["match"] = serde_json::json!({"folder": m.id, "clip_starts_at_secs": (t0 * 10.0).round() / 10.0});
+                matches.clip_saved(p.first.game, chrono::Local::now());
+            }
             if let Err(e) = fs::write(out.with_extension("json"), meta.to_string()) {
                 eprintln!("[saver] não consegui gravar os metadados: {e}");
             }
@@ -133,9 +147,9 @@ pub fn sidecar(game: Game, events: &[(Kind, f64)], started: chrono::DateTime<chr
 }
 
 /// Linha do tempo do dia: TODOS os eventos recebidos, viraram clip ou não.
-fn append_timeline(c: &Config, ev: &TriggerEvent, clipped: bool) {
+fn append_timeline(c: &Config, ev: &TriggerEvent, clipped: bool, m: Option<&Ctx>) {
     use std::io::Write;
-    let dir = clip_dir(c, ev.game, chrono::Local::now().date_naive());
+    let dir = m.map(|m| m.dir.clone()).unwrap_or_else(|| clip_dir(c, ev.game, chrono::Local::now().date_naive()));
     if fs::create_dir_all(&dir).is_err() {
         return;
     }
@@ -144,6 +158,7 @@ fn append_timeline(c: &Config, ev: &TriggerEvent, clipped: bool) {
         "game": format!("{:?}", ev.game).to_lowercase(),
         "kind": ev.kind.slug(),
         "clipped": clipped,
+        "match_t_secs": m.map(|m| (m.t * 10.0).round() / 10.0),
     });
     if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(dir.join("timeline.jsonl")) {
         let _ = writeln!(f, "{line}");

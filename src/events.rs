@@ -3,7 +3,7 @@ use std::{sync::{Arc, Mutex}, time::Instant};
 /// Jogo detectado no momento (None = nenhum).
 pub type SharedGame = Arc<Mutex<Option<Game>>>;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Game {
     Cs2,
     Lol,
@@ -25,6 +25,9 @@ pub enum Kind {
     Ace,
     Victory,
     Defeat,
+    /// Fronteiras de partida: nunca viram clip.
+    MatchStart,
+    MatchEnd,
     Manual,
     Voice,
 }
@@ -44,6 +47,8 @@ impl Kind {
             Kind::Ace => "ace".into(),
             Kind::Victory => "victory".into(),
             Kind::Defeat => "defeat".into(),
+            Kind::MatchStart => "match_start".into(),
+            Kind::MatchEnd => "match_end".into(),
             Kind::Manual => "manual".into(),
             Kind::Voice => "voz".into(),
         }

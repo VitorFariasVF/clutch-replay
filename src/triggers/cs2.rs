@@ -17,6 +17,7 @@ pub const GSI_CFG: &str = r#""Clutch Replay"
         "player_id"     "1"
         "player_state"  "1"
         "player_match_stats" "1"
+        "map"           "1"
     }
 }
 "#;
@@ -26,12 +27,27 @@ pub struct Cs2Tracker {
     kills: Option<i64>,
     deaths: Option<i64>,
     assists: Option<i64>,
+    map: Option<String>,
+    gameover: bool,
 }
 
 impl Cs2Tracker {
     /// Recebe o JSON do GSI e devolve os eventos detectados.
     pub fn feed(&mut self, v: &Value) -> Vec<Kind> {
         let mut out = vec![];
+        // Partida: nome do mapa novo = partida nova; fase "gameover" = terminou.
+        if let Some(m) = v.pointer("/map/name").and_then(Value::as_str) {
+            if self.map.as_deref() != Some(m) {
+                out.push(Kind::MatchStart);
+                self.gameover = false;
+            }
+            self.map = Some(m.to_string());
+            let over = v.pointer("/map/phase").and_then(Value::as_str) == Some("gameover");
+            if over && !self.gameover {
+                out.push(Kind::MatchEnd);
+            }
+            self.gameover = over;
+        }
         // Só o próprio jogador (ignora quando está espectando).
         let me = v.pointer("/provider/steamid").and_then(Value::as_str);
         let who = v.pointer("/player/steamid").and_then(Value::as_str);
@@ -47,6 +63,7 @@ impl Cs2Tracker {
                 Some(prev) if k > prev => {
                     out.push(if round_kills >= 3 { Kind::MultiKill(round_kills.min(5) as u8) } else { Kind::Kill });
                 }
+                Some(prev) if k < prev => out.push(Kind::MatchStart), // placar zerou
                 _ => {}
             }
             self.kills = Some(k); // também reinicia se a partida zerou
@@ -108,6 +125,17 @@ mod tests {
     }
 
     #[test]
+    fn map_change_and_gameover_mark_match_boundaries() {
+        let mut t = Cs2Tracker::default();
+        let mk = |map: &str, phase: &str| json!({"provider":{"steamid":"1"},"map":{"name":map,"phase":phase},"player":{"steamid":"2"}});
+        assert_eq!(t.feed(&mk("de_dust2", "live")), vec![Kind::MatchStart]);
+        assert!(t.feed(&mk("de_dust2", "live")).is_empty());
+        assert_eq!(t.feed(&mk("de_dust2", "gameover")), vec![Kind::MatchEnd]);
+        assert!(t.feed(&mk("de_dust2", "gameover")).is_empty(), "fim só uma vez");
+        assert_eq!(t.feed(&mk("de_mirage", "warmup")), vec![Kind::MatchStart]);
+    }
+
+    #[test]
     fn detects_assist() {
         let mut t = Cs2Tracker::default();
         let mk = |a: i64| json!({"provider":{"steamid":"1"},"player":{"steamid":"1","match_stats":{"assists":a}}});
@@ -121,7 +149,7 @@ mod tests {
         let mut t = Cs2Tracker::default();
         t.feed(&snap(10, 0, 0, false));
         assert!(t.feed(&snap(11, 0, 1, true)).is_empty());
-        assert!(t.feed(&snap(0, 0, 0, false)).is_empty()); // partida nova
+        assert_eq!(t.feed(&snap(0, 0, 0, false)), vec![Kind::MatchStart]); // partida nova
         assert_eq!(t.feed(&snap(1, 0, 1, false)), vec![Kind::Kill]);
     }
 

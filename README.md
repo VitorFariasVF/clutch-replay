@@ -46,6 +46,23 @@ A precisão depende da calibração; não foi testada em um PUBG real.
 - Cada clip ganha um `.json` com o mesmo nome: jogo, tipo, início, duração e todos os eventos que entraram no clip, com o segundo de cada um.
 - Cada pasta de dia tem um `timeline.jsonl` com **todos** os eventos recebidos (hora, jogo, tipo, e se virou clip), inclusive os que o filtro deixou de fora.
 
+### Partidas (CEP, o nosso provedor de eventos)
+
+O CEP (Clutch Event Provider) é a camada que junta as fontes de cada jogo (Live Client API, GSI, tela) e entrega eventos padronizados, incluindo o início e o fim de cada partida. Com "Separar por partida" ligado, cada partida vira uma pasta:
+
+```
+<base>/<jogo>/<AAAA-MM-DD>/partida-01_14-32-10/
+    14-35-02_kill.mp4 + .json   (o .json diz em que segundo da partida o clip começou)
+    timeline.jsonl              (todos os eventos, com o segundo da partida)
+    match.json                  (início, fim, motivo do fim, nº de clips e de eventos)
+```
+
+Como cada jogo decide "é outra partida":
+- **LoL:** a API local abre = começou; fecha ou chega `GameEnd` = terminou.
+- **CS2:** mapa diferente ou placar zerado = nova; fase `gameover` = terminou. Regenere o arquivo de integração (`--print-cs2-cfg`) para o app receber o mapa.
+- **PUBG:** não há aviso de início; a partida é inferida no primeiro evento. Termina na "vitória" calibrada ou depois de 45 min sem eventos.
+- Eventos fora de partida (ex.: clip manual na área de trabalho) vão para a pasta do dia.
+
 ## Segurança com anticheat
 
 Não injeta DLL, não faz hook no DirectX e não lê a memória do jogo. Usa só APIs do

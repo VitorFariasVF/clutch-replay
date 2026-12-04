@@ -153,6 +153,7 @@ impl TriggerSet {
                 Kind::Ace => self.ace,
                 Kind::Victory => self.victory,
                 Kind::Defeat => self.defeat,
+                Kind::MatchStart | Kind::MatchEnd => false,
                 Kind::Manual | Kind::Voice => true,
             }
     }
@@ -220,6 +221,8 @@ pub struct Config {
     pub bitrate_kbps: u32,
     pub manual_enabled: bool,
     pub auto_enabled: bool,
+    /// Uma subpasta por partida (clips + timeline + match.json).
+    pub separate_matches: bool,
     /// Tecla do clip manual (código VK do Windows). 0x77 = F8.
     pub hotkey_vk: i32,
     /// "sistema": atalho registrado no Windows (mais discreto; a tecla NÃO chega ao jogo).
@@ -245,6 +248,7 @@ impl Default for Config {
             max_clip_secs: 0, fps: 0, bitrate_kbps: 0,
             manual_enabled: true,
             auto_enabled: true,
+            separate_matches: true,
             hotkey_vk: 0x77,
             hotkey_mode: "sistema".into(),
             gpu: "auto".into(),

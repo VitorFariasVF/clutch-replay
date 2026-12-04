@@ -51,9 +51,9 @@ impl LolTracker {
                 Some("FirstBlood") if self.is_me(e.get("Recipient").and_then(Value::as_str)) => out.push(Kind::FirstBlood),
                 Some("Ace") if self.is_me(e.get("Acer").and_then(Value::as_str)) => out.push(Kind::Ace),
                 Some("GameEnd") => match e.get("Result").and_then(Value::as_str) {
-                    Some("Win") => out.push(Kind::Victory),
-                    Some("Lose") => out.push(Kind::Defeat),
-                    _ => {}
+                    Some("Win") => out.extend([Kind::Victory, Kind::MatchEnd]),
+                    Some("Lose") => out.extend([Kind::Defeat, Kind::MatchEnd]),
+                    _ => out.push(Kind::MatchEnd),
                 },
                 Some("DragonKill") | Some("BaronKill") | Some("HeraldKill") | Some("TurretKilled") | Some("InhibKilled") if self.is_me(killer) => {
                     out.push(Kind::Objective)
@@ -83,6 +83,7 @@ pub fn run(tx: Sender<TriggerEvent>) {
         sleep(Duration::from_secs(3));
     };
     let mut t = LolTracker::new(&me);
+    let _ = tx.send(TriggerEvent::now(Game::Lol, Kind::MatchStart));
     loop {
         match get(&agent, "/eventlist") {
             Some(v) => {
@@ -90,7 +91,10 @@ pub fn run(tx: Sender<TriggerEvent>) {
                     let _ = tx.send(TriggerEvent::now(Game::Lol, k));
                 }
             }
-            None => return, // partida acabou: o supervisor reinicia quando voltar
+            None => {
+                let _ = tx.send(TriggerEvent::now(Game::Lol, Kind::MatchEnd));
+                return; // partida acabou: o supervisor reinicia quando voltar
+            }
         }
         sleep(Duration::from_millis(1000));
     }
@@ -126,10 +130,10 @@ mod tests {
             {"EventID":3,"EventName":"Ace","Acer":"Outro"},
             {"EventID":4,"EventName":"GameEnd","Result":"Win"},
         ]});
-        assert_eq!(t.feed(&list), vec![Kind::FirstBlood, Kind::Ace, Kind::Victory]);
+        assert_eq!(t.feed(&list), vec![Kind::FirstBlood, Kind::Ace, Kind::Victory, Kind::MatchEnd]);
         let mut t = LolTracker::new("Eu");
         let list = json!({"Events":[{"EventID":0,"EventName":"GameEnd","Result":"Lose"}]});
-        assert_eq!(t.feed(&list), vec![Kind::Defeat]);
+        assert_eq!(t.feed(&list), vec![Kind::Defeat, Kind::MatchEnd]);
     }
 
     #[test]

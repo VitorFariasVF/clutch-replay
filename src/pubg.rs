@@ -333,6 +333,10 @@ pub fn run(
         }
         for k in matcher.feed(&frame, Instant::now()) {
             let _ = tx.send(TriggerEvent::now(Game::Pubg, k));
+            if k == Kind::Objective {
+                // "vitória" é o único aviso que marca o fim da partida.
+                let _ = tx.send(TriggerEvent::now(Game::Pubg, Kind::MatchEnd));
+            }
         }
     }
 }
