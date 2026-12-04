@@ -28,7 +28,7 @@ e salva os últimos segundos quando algo acontece, como o Outplayed, sem o Overw
 | LoL | Live Client Data API (`127.0.0.1:2999`) | F8 |
 | PUBG | Reconhecimento do aviso na tela (calibrado por você) | F8 |
 
-Para o CS2, gere o arquivo de integração e salve em `.../Counter-Strike Global Offensive/game/csgo/cfg/gamestate_integration_clutchreplay.cfg`:
+Para o CS2, instale a integração pelo botão da tela de configuração (ou `clutch-replay --install-cs2-cfg`) e reinicie o CS2. O arquivo leva uma senha (token) criada na instalação: o app só aceita dados que venham com ela, então outro programa ou página não consegue fingir ser o jogo. Se preferir copiar à mão, gere o arquivo e salve em `.../Counter-Strike Global Offensive/game/csgo/cfg/gamestate_integration_clutchreplay.cfg`:
 
 ```
 clutch-replay --print-cs2-cfg
@@ -69,10 +69,11 @@ O CEP (Clutch Event Provider) é a camada que junta as fontes de cada jogo (Live
 Precisão: no LoL, o horário do evento vem do `EventTime` da própria API, então o clip fica centrado no momento real mesmo com a leitura a cada 1 s. No CS2, kills no aquecimento não geram clip. O CS2 reporta o fim da partida depois da última kill, então essa kill entra na partida certa.
 
 Como cada jogo decide "é outra partida":
-- **LoL:** a API local abre = começou; fecha ou chega `GameEnd` = terminou.
-- **CS2:** mapa diferente ou placar zerado = nova; fase `gameover` = terminou. Regenere o arquivo de integração (`--print-cs2-cfg`) para o app receber o mapa.
-- **PUBG:** não há aviso de início; a partida é inferida no primeiro evento. Termina na "vitória" calibrada ou depois de 45 min sem eventos.
-- Eventos fora de partida (ex.: clip manual na área de trabalho) vão para a pasta do dia.
+- **LoL:** a API local abre no começo da partida = começou; `GameEnd` ou o jogo fechando = terminou. Se o app abrir no meio da partida, ou a API cair e voltar, os eventos antigos são ignorados e a partida continua a mesma.
+- **CS2:** mapa diferente ou placar zerado = nova (a passagem do aquecimento para a partida não conta); fase `gameover` = terminou. Regenere o arquivo de integração (`--print-cs2-cfg`) para o app receber o mapa.
+- **PUBG:** sem API local. Início e fim vêm dos modelos de tela calibrados ("Início da partida", "Fim da partida", "Vitória"); sem eles a partida é inferida no primeiro evento. Também termina com o jogo fechando ou depois de 45 min sem eventos.
+- Eventos fora de partida (ex.: clip manual na área de trabalho, ou a tecla no menu do jogo) vão para a pasta do dia e não abrem partida.
+- Ao fechar o app, as partidas abertas são encerradas (`ended_by: "app_closed"`); se ele cair, ficam como `interrupted` na próxima abertura.
 
 ### Biblioteca (navegar partidas e clips)
 

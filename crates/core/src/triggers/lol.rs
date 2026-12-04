@@ -57,10 +57,21 @@ pub fn run(tx: Sender<TriggerEvent>, stop: Arc<AtomicBool>) {
             crate::base::events::set_info(Game::Lol, "champion", c);
         }
     }
-    let _ = tx.send(TriggerEvent::now(Game::Lol, Kind::MatchStart));
+    // A lista de eventos traz a partida inteira. Na conexão, o que já está nela é passado
+    // (app aberto no meio da partida, ou a API caiu e voltou): marca como visto sem gerar clip.
+    if let Some(v) = get(&agent, "/eventlist") {
+        let _ = t.feed_timed(&v);
+    }
+    // Só é início de partida se o relógio do jogo está no começo; senão é a mesma partida de antes.
+    let game_time = get(&agent, "/gamestats").and_then(|g| g.get("gameTime").and_then(Value::as_f64)).unwrap_or(0.0);
+    if game_time < 90.0 {
+        let _ = tx.send(TriggerEvent::now(Game::Lol, Kind::MatchStart));
+    }
+    let mut fails = 0;
     while !stop.load(Relaxed) {
         match get(&agent, "/eventlist") {
             Some(v) => {
+                fails = 0;
                 health::data("lol");
                 if crate::base::rawlog::enabled() {
                     crate::base::rawlog::append("lol", &v.to_string());
@@ -87,9 +98,13 @@ pub fn run(tx: Sender<TriggerEvent>, stop: Arc<AtomicBool>) {
                 }
             }
             None => {
-                health::status("lol", "Aguardando partida (a API só existe durante a partida)");
-                let _ = tx.send(TriggerEvent::now(Game::Lol, Kind::MatchEnd));
-                return; // partida acabou: o supervisor reinicia quando voltar
+                // Uma falha solta (o jogo travou um instante) não encerra nada. O fim da partida vem
+                // do próprio jogo (GameEnd) ou do processo do jogo fechando.
+                fails += 1;
+                if fails >= 5 {
+                    health::status("lol", "Aguardando partida (a API só existe durante a partida)");
+                    return; // o laço de fora reconecta quando a API voltar
+                }
             }
         }
         nap(&stop, Duration::from_millis(1000));

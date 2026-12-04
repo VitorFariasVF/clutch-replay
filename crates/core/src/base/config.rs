@@ -269,6 +269,9 @@ pub struct Config {
     /// "auto", "nvidia", "amd" ou "intel".
     pub gpu: String,
     pub cs2_port: u16,
+    /// Senha que o CS2 manda junto dos dados (gravada no arquivo de integração). Vazio = não confere
+    /// (instalações antigas); a próxima instalação da integração cria uma.
+    pub cs2_token: String,
     pub ui_port: u16,
 }
 
@@ -294,6 +297,7 @@ impl Default for Config {
             hotkey_mode: "sistema".into(),
             gpu: "auto".into(),
             cs2_port: 3000,
+            cs2_token: String::new(),
             ui_port: 7878,
         };
         c.apply_preset("equilibrado");
@@ -478,6 +482,24 @@ static DATA_DIR: std::sync::RwLock<Option<PathBuf>> = std::sync::RwLock::new(Non
 /// Quem embute o motor no próprio app chama isto (ou passa o caminho ao `Engine::start`, que chama).
 pub fn set_data_dir(dir: &std::path::Path) {
     *DATA_DIR.write().unwrap() = Some(dir.to_path_buf());
+}
+
+/// Cria o token do CS2 se ainda não houver. Devolve true se criou (salve a configuração).
+pub fn ensure_cs2_token(c: &mut Config) -> bool {
+    if !c.cs2_token.is_empty() {
+        return false;
+    }
+    use std::hash::{BuildHasher, Hasher};
+    let mut out = String::new();
+    for i in 0..2u8 {
+        let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+        h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
+        h.write_u32(std::process::id());
+        h.write_u8(i);
+        out.push_str(&format!("{:016x}", h.finish()));
+    }
+    c.cs2_token = out;
+    true
 }
 
 /// Onde fica o config.toml: a pasta definida por [`set_data_dir`], senão

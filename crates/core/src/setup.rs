@@ -116,7 +116,12 @@ impl Engine {
 
     /// Grava o arquivo de integração do CS2 (GSI) na pasta do jogo. O CS2 precisa ser reiniciado.
     pub fn install_cs2_integration(&self) -> Result<PathBuf, String> {
-        cep::cs2::install_cfg(&cep::cs2::default_steam_roots(), self.config().cs2_port)
+        let mut c = self.config();
+        if crate::base::config::ensure_cs2_token(&mut c) {
+            c.save(&self.path).map_err(|e| format!("Falha ao salvar a configuração: {e}"))?;
+            *self.cfg.write().unwrap() = c.clone();
+        }
+        cep::cs2::install_cfg(&cep::cs2::default_steam_roots(), c.cs2_port, &c.cs2_token)
     }
 
     /// Grava 2,5 s do microfone configurado como amostra da frase de voz.

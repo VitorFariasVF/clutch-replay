@@ -40,8 +40,17 @@ Cada jogo tem no máximo uma partida aberta. O módulo `cep::matches` (`Matches:
 
 - `MatchStart`: fecha a anterior (`ended_by: "new_match"`) e abre uma nova.
 - `MatchEnd`: fecha (`"end_event"`).
-- Evento qualquer sem partida aberta: abre uma **inferida** (`start_inferred: true`).
+- Evento qualquer sem partida aberta: abre uma **inferida** (`start_inferred: true`). Exceção: `Manual`/`Voice` não abrem partida.
 - Mais de 45 min sem eventos: fecha por `"gap"`.
+- `close_all(agora, "app_closed")`: fecha todas (o app vai parar).
+
+Para a interface: `take_changes()` devolve as aberturas e fechamentos (`Change::Opened` / `Change::Closed`)
+desde a última chamada, e `current_id(jogo)` o id da partida aberta. Isso funciona também com
+"separar por partida" desligado (`enabled = false`): a partida existe só em memória, sem pasta.
+
+`clip_saved(id, agora, ClipInfo)` registra um clip pela **id** da partida, mesmo que ela já tenha
+fechado: o clip da vitória costuma terminar de gravar depois do `MatchEnd`. As últimas 8 partidas
+fechadas ficam em memória para isso.
 
 Regra para as fontes: envie `MatchEnd` **depois** do último evento da partida (a kill que
 decide o jogo pertence a ela).

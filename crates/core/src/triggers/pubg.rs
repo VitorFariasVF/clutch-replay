@@ -87,15 +87,32 @@ pub fn kind_of(label: &str) -> Option<Kind> {
 #[derive(Default)]
 pub struct MatchGate {
     in_match: bool,
+    last_start: Option<Instant>,
 }
 
+/// A tela de início fica visível por um tempo; repetições dentro disto são a mesma partida.
+pub const START_REPEAT: Duration = Duration::from_secs(90);
+
 impl MatchGate {
+    /// O PUBG fechou: começa do zero na próxima vez.
+    pub fn reset(&mut self) {
+        *self = Self::default();
+    }
+
     /// Devolve o que deve seguir para o gravador (vazio = ignorar).
     pub fn pass(&mut self, k: Kind) -> Vec<Kind> {
+        self.pass_at(k, Instant::now())
+    }
+
+    /// Igual a [`MatchGate::pass`], com o instante explícito (testes).
+    pub fn pass_at(&mut self, k: Kind, now: Instant) -> Vec<Kind> {
         match k {
-            Kind::MatchStart if self.in_match => vec![],
+            // Mesma tela de início ainda visível. Um início bem depois vale mesmo sem termos visto
+            // o fim (morreu e voltou ao lobby sem o modelo "fim"): a partida anterior fecha sozinha.
+            Kind::MatchStart if self.last_start.is_some_and(|t| now.duration_since(t) < START_REPEAT) => vec![],
             Kind::MatchStart => {
                 self.in_match = true;
+                self.last_start = Some(now);
                 vec![k]
             }
             Kind::MatchEnd if !self.in_match => vec![],
@@ -294,7 +311,7 @@ impl Matcher {
         for p in &self.templates {
             let hit = p.best(f) >= p.t.threshold;
             let s = self.streak.entry(p.t.id.clone()).or_insert(0);
-            *s = if hit { (*s + 1).min(255) } else { 0 };
+            *s = if hit { s.saturating_add(1) } else { 0 };
             if *s >= 2 && self.last_fire.get(&p.t.id).is_none_or(|t| now.duration_since(*t) >= COOLDOWN) {
                 self.last_fire.insert(p.t.id.clone(), now);
                 if let Some(k) = kind_of(&p.t.kind) {
@@ -355,7 +372,13 @@ pub fn run(
     while !stop.load(Relaxed) {
         let frame = match rx.recv_timeout(Duration::from_millis(500)) {
             Ok(f) => f,
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                // Sem quadros: o PUBG pode ter fechado no meio da partida.
+                if *game.lock().unwrap() != Some(Game::Pubg) {
+                    gate.reset();
+                }
+                continue;
+            }
             Err(_) => break,
         };
         if last_reload.elapsed() > Duration::from_secs(3) {
@@ -363,6 +386,7 @@ pub fn run(
             last_reload = Instant::now();
         }
         if !cfg.read().unwrap().pubg.enabled || *game.lock().unwrap() != Some(Game::Pubg) {
+            gate.reset();
             continue;
         }
         if last_thumb.elapsed() >= THUMB_EVERY {
@@ -393,6 +417,10 @@ mod tests {
         assert_eq!(g.pass(Kind::MatchEnd), vec![], "fim sem partida é ignorado");
         assert_eq!(g.pass(Kind::MatchStart), vec![Kind::MatchStart]);
         assert_eq!(g.pass(Kind::MatchStart), vec![], "a tela de início continua visível");
+        let t = Instant::now();
+        let mut h = MatchGate::default();
+        assert_eq!(h.pass_at(Kind::MatchStart, t), vec![Kind::MatchStart]);
+        assert_eq!(h.pass_at(Kind::MatchStart, t + START_REPEAT + Duration::from_secs(1)), vec![Kind::MatchStart], "partida seguinte sem ter visto o fim");
         assert_eq!(g.pass(Kind::Kill), vec![Kind::Kill]);
         assert_eq!(g.pass(Kind::MatchEnd), vec![Kind::MatchEnd]);
         assert_eq!(g.pass(Kind::MatchEnd), vec![]);

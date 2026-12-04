@@ -106,7 +106,7 @@ impl Engine {
         { let (cfg, ring, obs, sd) = (cfg.clone(), ring.clone(), obs.clone(), sd()); threads.push(thread::spawn(move || saver::run(cfg, ring, rx, obs, sd))); }
         { let (cfg, game, tx, fr, sd) = (cfg.clone(), game.clone(), tx.clone(), freeze.clone(), sd()); threads.push(thread::spawn(move || hotkey::run(cfg, game, tx, fr, sd))); }
         { let (cfg, game, tx, fr, sd) = (cfg.clone(), game.clone(), tx.clone(), freeze.clone(), sd()); threads.push(thread::spawn(move || pubg::run(cfg, game, fr, small_rx, tx, sd))); }
-        { let (tx, sd) = (tx.clone(), sd()); threads.push(thread::spawn(move || triggers::cs2::run(cs2_port, tx, sd))); }
+        { let (tx, sd, cfg_cs2) = (tx.clone(), sd(), cfg.clone()); threads.push(thread::spawn(move || triggers::cs2::run(cs2_port, tx, sd, cfg_cs2))); }
         { let sd = sd(); threads.push(thread::spawn(move || triggers::pubg_log::run(sd))); }
         { // LoL: a API só existe durante a partida; relança quando ela cai.
             let (tx, sd) = (tx.clone(), sd());
@@ -215,7 +215,9 @@ fn supervise(cfg: SharedCfg, game: SharedGame, tx: mpsc::Sender<TriggerEvent>, r
         health::status("pubg", if !pubg_on { "Desligado (ative na tela de configuração)" } else if game_now == Some(Game::Pubg) { "Lendo a tela" } else { "Aguardando o PUBG abrir" });
         // Liga a gravação quando um jogo abre e desliga quando fecha (ou troca de processo).
         match (detected, recording_pid) {
-            (Some((_, pid)), None) => {
+            // Só liga o gravador novo quando o anterior terminou de parar (dois encoders no mesmo
+            // buffer misturariam os vídeos).
+            (Some((_, pid)), None) if recorders.iter().all(|h| h.is_finished()) => {
                 stop = Arc::new(AtomicBool::new(false));
                 recording_pid = Some(pid);
                 recorders.retain(|h| !h.is_finished());

@@ -18,25 +18,32 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// Acompanha as partidas abertas para avisar o início e o fim (e quais clips saíram dela).
+/// Transforma aberturas e fechamentos de partida do CEP em avisos, juntando os clips de cada uma.
 #[derive(Default)]
 struct Track {
-    active: std::collections::HashSet<crate::base::events::Game>,
-    clips: std::collections::HashMap<crate::base::events::Game, Vec<String>>,
-    /// Partidas que acabaram e esperam o clip pendente ser gravado para avisar.
-    closing: Vec<crate::base::events::Game>,
+    /// Clips gravados por partida (id da partida).
+    clips: std::collections::HashMap<String, Vec<String>>,
+    /// Partidas que fecharam e ainda não foram avisadas.
+    closing: Vec<(crate::base::events::Game, String)>,
 }
 
 impl Track {
-    fn flush_if_idle(&mut self, idle: bool, obs: &crate::engine::Observer) {
-        if idle {
-            self.flush(obs);
+    fn apply(&mut self, changes: Vec<cep::matches::Change>, obs: &crate::engine::Observer) {
+        use cep::matches::Change;
+        for c in changes {
+            match c {
+                Change::Opened { game, .. } => obs.notify(&crate::engine::Notice::MatchStarted { game }),
+                Change::Closed { game, id, .. } => self.closing.push((game, id)),
+            }
         }
     }
 
-    fn flush(&mut self, obs: &crate::engine::Observer) {
-        for g in self.closing.drain(..) {
-            obs.notify(&crate::engine::Notice::MatchEnded { game: g, clips: self.clips.remove(&g).unwrap_or_default() });
+    /// Avisa o fim das partidas fechadas, menos a do clip que ainda está sendo gravado.
+    fn flush(&mut self, waiting_for: Option<&str>, obs: &crate::engine::Observer) {
+        let (later, now): (Vec<_>, Vec<_>) = self.closing.drain(..).partition(|(_, id)| Some(id.as_str()) == waiting_for);
+        self.closing = later;
+        for (game, id) in now {
+            obs.notify(&crate::engine::Notice::MatchEnded { game, clips: self.clips.remove(&id).unwrap_or_default() });
         }
     }
 }
@@ -51,6 +58,8 @@ struct Pending {
     events: Vec<(Kind, Instant)>,
     /// Partida em que o clip caiu (None = pasta do dia).
     m: Option<Ctx>,
+    /// Partida do clip para os avisos (existe mesmo sem pastas por partida).
+    mid: Option<String>,
 }
 
 /// Aplica os interruptores: manual e voz são globais; os automáticos dependem do jogo.
@@ -78,12 +87,13 @@ pub fn run(cfg: SharedCfg, ring: SharedRing, rx: Receiver<TriggerEvent>, obs: cr
             if let Some(p) = pending.take() {
                 save(&ring, &p, &mut matches, &obs, &mut track);
             }
-            track.flush(&obs);
+            // O app vai parar: fecha as partidas abertas (o match.json fica completo) e avisa.
+            matches.close_all(chrono::Local::now(), "app_closed");
+            track.apply(matches.take_changes(), &obs);
+            track.flush(None, &obs);
             return;
         }
-        if pending.is_none() {
-            track.flush(&obs);
-        }
+        track.flush(pending.as_ref().and_then(|p| p.mid.as_deref()), &obs);
         // Acorda no máximo a cada 0,5 s para notar o pedido de parada.
         let wait = pending
             .as_ref()
@@ -96,31 +106,8 @@ pub fn run(cfg: SharedCfg, ring: SharedRing, rx: Receiver<TriggerEvent>, obs: cr
                 crate::base::health::event(ev.game);
                 let day_dir = clip_dir(&c, ev.game, chrono::Local::now().date_naive());
                 let m = matches.handle(c.separate_matches, &day_dir, &ev, chrono::Local::now());
-                let tracked = ev.game != crate::base::events::Game::Manual;
-                if tracked {
-                    match ev.kind {
-                        Kind::MatchStart => {
-                            if track.active.remove(&ev.game) {
-                                track.closing.push(ev.game); // a anterior não avisou o fim
-                            }
-                            track.flush_if_idle(pending.is_none(), &obs);
-                            track.active.insert(ev.game);
-                            track.clips.remove(&ev.game);
-                            obs.notify(&crate::engine::Notice::MatchStarted { game: ev.game });
-                        }
-                        Kind::MatchEnd => {
-                            if track.active.remove(&ev.game) {
-                                track.closing.push(ev.game);
-                            }
-                        }
-                        _ => {
-                            // Fontes sem aviso de início (PUBG): a primeira ação marca a partida.
-                            if track.active.insert(ev.game) {
-                                obs.notify(&crate::engine::Notice::MatchStarted { game: ev.game });
-                            }
-                        }
-                    }
-                }
+                track.apply(matches.take_changes(), &obs);
+                let mid = matches.current_id(ev.game);
                 if matches!(ev.kind, Kind::MatchStart | Kind::MatchEnd) {
                     obs.notify(&crate::engine::Notice::Event { game: ev.game, kind: ev.kind, clipped: false });
                     continue;
@@ -151,6 +138,7 @@ pub fn run(cfg: SharedCfg, ring: SharedRing, rx: Receiver<TriggerEvent>, obs: cr
                             end: ev.at + post,
                             events: vec![(ev.kind, ev.at)],
                             m,
+                            mid,
                         });
                     }
                 }
@@ -169,6 +157,7 @@ pub fn run(cfg: SharedCfg, ring: SharedRing, rx: Receiver<TriggerEvent>, obs: cr
 }
 
 fn save(ring: &SharedRing, p: &Pending, matches: &mut Matches, obs: &crate::engine::Observer, track: &mut Track) {
+    let _ = &obs;
     // Instant → µs do relógio do capturador.
     let (now_i, now_us) = (Instant::now(), clock::now_us());
     let to_us = |i: Instant| now_us.saturating_sub(now_i.saturating_duration_since(i).as_micros() as u64);
@@ -199,13 +188,13 @@ fn save(ring: &SharedRing, p: &Pending, matches: &mut Matches, obs: &crate::engi
                 meta["match"] = serde_json::json!({"folder": m.id, "clip_starts_at_secs": (t0 * 10.0).round() / 10.0});
                 let kinds = p.events.iter().map(|e| e.0.slug()).collect();
                 let file = out.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
-                matches.clip_saved(p.first.game, chrono::Local::now(), ClipInfo { file, start_t: t0, secs: p.end.saturating_duration_since(p.start).as_secs_f64(), kinds });
+                matches.clip_saved(&m.id, chrono::Local::now(), ClipInfo { file, start_t: t0, secs: p.end.saturating_duration_since(p.start).as_secs_f64(), kinds });
             }
             if let Err(e) = fs::write(out.with_extension("json"), meta.to_string()) {
                 eprintln!("[saver] não consegui gravar os metadados: {e}");
             }
-            if let Some(name) = out.file_name() {
-                track.clips.entry(p.first.game).or_default().push(name.to_string_lossy().into_owned());
+            if let (Some(name), Some(mid)) = (out.file_name(), &p.mid) {
+                track.clips.entry(mid.clone()).or_default().push(name.to_string_lossy().into_owned());
             }
             obs.notify(&crate::engine::Notice::ClipSaved { game: p.first.game, path: out.clone(), kinds: p.events.iter().map(|e| e.0).collect() });
         }

@@ -244,7 +244,14 @@ mod win {
                     DispatchMessageW(&msg);
                 }
                 while let Ok(t) = rx.try_recv() {
-                    queue.push_back((t, false));
+                    // O som sai na hora em que o aviso chega (cada aviso o seu), mesmo se ele
+                    // tiver de esperar a tela voltar para aparecer.
+                    let sound = cfg.read().unwrap().overlay.sound.clone();
+                    let (_, beep) = plan(exclusive_fullscreen(), &sound);
+                    if beep {
+                        let _ = windows::Win32::System::Diagnostics::Debug::MessageBeep(MB_ICONASTERISK);
+                    }
+                    queue.push_back((t, true));
                     while queue.len() > 3 {
                         queue.pop_front();
                     }
