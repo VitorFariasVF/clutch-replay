@@ -398,6 +398,26 @@ mod tests {
         assert!(m.feed(&other, t0).is_empty() && m.feed(&other, t0).is_empty());
     }
 
+    /// Medição (rode com `cargo test --release -- --ignored --nocapture pubg_matcher_cost`).
+    #[test]
+    #[ignore]
+    fn pubg_matcher_cost() {
+        let mut ts: Vec<Template> = vec![];
+        for i in 0..8 {
+            let mut t = template_from(&frame(1, Some((250, 300))), "kill");
+            t.id = format!("t{i}");
+            ts.push(t);
+        }
+        let mut m = Matcher::new(ts);
+        let frames: Vec<Gray> = (0..20).map(|i| frame(100 + i, None)).collect();
+        let t0 = Instant::now();
+        for (i, f) in frames.iter().enumerate() {
+            m.feed(f, t0 + Duration::from_millis(250 * i as u64));
+        }
+        let per = t0.elapsed() / frames.len() as u32;
+        println!("8 modelos 140x22: {per:?} por quadro; a 4 quadros/s = {:.2}% de um núcleo", per.as_secs_f64() * 4.0 * 100.0);
+    }
+
     #[test]
     fn rejects_flat_or_invalid_regions() {
         let flat = Gray { w: W, h: H, px: vec![100; W * H] };

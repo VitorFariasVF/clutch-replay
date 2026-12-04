@@ -34,7 +34,7 @@ impl LolTracker {
             if id < self.next_id {
                 continue;
             }
-            self.next_id = id + 1;
+            self.next_id = id.saturating_add(1);
             let killer = e.get("KillerName").and_then(Value::as_str);
             let time = e.get("EventTime").and_then(Value::as_f64);
             let mut ks: Vec<Kind> = vec![];

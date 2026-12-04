@@ -45,7 +45,7 @@ O PUBG não tem API local, então o app compara uma região do quadro com modelo
 2. Na tela de configuração, clique no quadro, arraste um retângulo em volta do aviso, escolha o tipo e salve.
 3. Ative "PUBG: reconhecimento". Só lê a tela com o PUBG aberto (imagem 640x360, ~4x por segundo, sem injeção no jogo).
 
-A precisão depende da calibração; não foi testada em um PUBG real.
+A precisão depende da calibração; não foi testada em um PUBG real. Custo medido da comparação (8 modelos, build release, num servidor Linux): cerca de 4 ms por quadro, ou 1,6% de um núcleo a 4 quadros por segundo; a captura e a cópia do quadro pequeno ainda não foram medidas.
 
 ### Metadados e linha do tempo
 

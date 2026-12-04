@@ -94,7 +94,7 @@ impl Cs2Tracker {
             self.map = Some(m.to_string());
             self.mode = v.pointer("/map/mode").and_then(Value::as_str).map(str::to_string);
             self.warmup = v.pointer("/map/phase").and_then(Value::as_str) == Some("warmup");
-            self.round = v.pointer("/map/round").and_then(Value::as_u64).map(|r| r as u16 + 1);
+            self.round = v.pointer("/map/round").and_then(Value::as_u64).and_then(|r| u16::try_from(r).ok()).and_then(|r| r.checked_add(1));
             let over = v.pointer("/map/phase").and_then(Value::as_str) == Some("gameover");
             if over && !self.gameover {
                 out.push(Kind::MatchEnd);
