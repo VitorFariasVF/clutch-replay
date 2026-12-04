@@ -45,6 +45,7 @@ fn main() -> anyhow::Result<()> {
     if fixed > 0 {
         println!("[partida] {fixed} partida(s) interrompida(s) marcadas como tal");
     }
+    base::rawlog::set_enabled(cfg0.record_raw);
     let ui_port = cfg0.ui_port;
     let cfg: SharedCfg = Arc::new(RwLock::new(cfg0));
     let game: SharedGame = Arc::new(Mutex::new(None));

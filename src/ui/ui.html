@@ -27,6 +27,7 @@
 
 <h2>Fontes de eventos</h2>
 <table id="sources"></table>
+<p><label><input id="record_raw" type="checkbox"> Gravar os dados crus do LoL e do CS2 (depuração: vira material de teste com partidas reais)</label></p>
 <p><small>Se uma fonte diz "Aguardando" com o jogo aberto, ela não está recebendo dados: veja a mensagem. Atualiza a cada 5 s.</small></p>
 
 <h2>Gatilhos</h2>
@@ -104,7 +105,7 @@
 <script>
 const $ = id => document.getElementById(id);
 const NUM = ['buffer_secs','pre_secs','post_secs','manual_pre_secs','manual_post_secs','max_clip_secs','fps','bitrate_kbps'];
-const CHK = ['auto_enabled','manual_enabled','separate_matches'];
+const CHK = ['auto_enabled','manual_enabled','separate_matches','record_raw'];
 const GAMES = [['cs2','Counter-Strike 2'],['lol','League of Legends'],['pubg','PUBG']];
 const KINDS = [['kill','Kill'],['multikill','Multikill'],['assist','Assistência'],['death','Morte'],['objective','Objetivo'],['knockout','Derrubou'],['headshot','Headshot'],['knocked','Foi derrubado'],['first_blood','First blood'],['ace','Ace'],['victory','Vitória'],['defeat','Derrota']];
 let cur = null;

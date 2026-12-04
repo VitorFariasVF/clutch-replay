@@ -93,6 +93,7 @@ fn apply(ctx: &Ctx, new: Config) -> Result<(), Vec<String>> {
     }
     new.save(&ctx.path).map_err(|e| vec![format!("Falha ao salvar: {e}")])?;
     ctx.ring.lock().unwrap().set_keep(new.buffer_secs);
+    crate::base::rawlog::set_enabled(new.record_raw);
     *ctx.cfg.write().unwrap() = new;
     Ok(())
 }

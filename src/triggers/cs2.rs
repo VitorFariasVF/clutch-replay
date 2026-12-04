@@ -21,6 +21,7 @@ pub fn run(port: u16, tx: Sender<TriggerEvent>) {
         let _ = req.respond(tiny_http::Response::empty(200));
         if let Ok(v) = serde_json::from_str::<Value>(&body) {
             crate::base::health::data("cs2");
+            crate::base::rawlog::append("cs2", &body);
             crate::base::health::status("cs2", "Recebendo dados do jogo");
             let kinds = tracker.feed(&v);
             if kinds.contains(&Kind::MatchStart) {

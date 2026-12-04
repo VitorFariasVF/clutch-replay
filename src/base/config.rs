@@ -221,6 +221,8 @@ pub struct Config {
     pub bitrate_kbps: u32,
     pub manual_enabled: bool,
     pub auto_enabled: bool,
+    /// Grava os dados crus do LoL e do CS2 em %APPDATA%\clutch-replay\raw (depuração).
+    pub record_raw: bool,
     /// Uma subpasta por partida (clips + timeline + match.json).
     pub separate_matches: bool,
     /// Tecla do clip manual (código VK do Windows). 0x77 = F8.
@@ -248,6 +250,7 @@ impl Default for Config {
             max_clip_secs: 0, fps: 0, bitrate_kbps: 0,
             manual_enabled: true,
             auto_enabled: true,
+            record_raw: false,
             separate_matches: true,
             hotkey_vk: 0x77,
             hotkey_mode: "sistema".into(),

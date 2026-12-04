@@ -50,6 +50,9 @@ pub fn run(tx: Sender<TriggerEvent>) {
         match get(&agent, "/eventlist") {
             Some(v) => {
                 health::data("lol");
+                if crate::base::rawlog::enabled() {
+                    crate::base::rawlog::append("lol", &v.to_string());
+                }
                 let found = t.feed_timed(&v);
                 if !found.is_empty() {
                     // O jogo diz quando o evento aconteceu; a gente só o vê no próximo
