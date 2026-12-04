@@ -141,9 +141,11 @@ A crate `clutch-core` (`crates/core`) tem tudo menos a interface: captura, buffe
 
 Ao iniciar uma partida aparece um aviso pequeno no canto da tela: "Partida iniciada", o jogo, a tecla do replay manual e que os gatilhos automáticos salvam os replays. Ao encerrar: "Partida encerrada" com quantos replays foram salvos e o nome dos arquivos. Você escolhe o canto, o tamanho (pequeno, médio, grande), o tempo na tela, a margem e a opacidade na tela de configuração, com um botão "Testar".
 
-- **Início:** LoL e CS2 avisam o início da partida. O PUBG não avisa: o aviso sai na primeira ação reconhecida.
+- **Início:** LoL e CS2 avisam o início da partida; o PUBG, pelos modelos de tela (veja abaixo).
 - **Fim:** quando o jogo avisa, quando o jogo fecha ou depois de 45 min sem eventos. O aviso espera o último clip ser gravado.
-- **É uma janela comum** por cima do jogo (sem foco, o mouse passa por ela). Não entra no jogo nem desenha no quadro dele, então segue a regra de anticheat do app. Só aparece com o jogo em janela ou tela cheia sem bordas: em tela cheia exclusiva o Windows esconde janelas de outros programas.
+- **É uma janela comum** por cima do jogo (sem foco, o mouse passa por ela). Não entra no jogo nem desenha no quadro dele, então segue a regra de anticheat do app. Aparece em janela, tela cheia sem bordas e, em geral, na "tela cheia" do Windows 10/11 (DX11/DX12 com as otimizações de tela cheia).
+- **Tela cheia exclusiva de verdade** (otimizações desligadas, ou CS2 com `-vulkan`): o Windows não deixa janela nenhuma por cima. O app percebe isso (`SHQueryUserNotificationState`), toca um som curto e mostra o aviso assim que a tela voltar. O som pode ser "só nesse caso", "sempre" ou "nunca".
+- **PUBG:** o jogo não tem API local. O início e o fim vêm de modelos de tela que você calibra (tipos "Início da partida" e "Fim da partida", além de "Vitória"); sem eles, o início é a primeira ação reconhecida. Com "Gravar os dados crus" ligado o app também guarda as linhas novas do log local do PUBG (`TslGame.log`, só leitura) para descobrirmos se ele marca o início e o fim.
 - Quem embute o motor recebe os mesmos acontecimentos (`Notice::MatchStarted`, `Notice::MatchEnded`) e pode desenhar o próprio aviso, desligando o nosso em `overlay.enabled`.
 
 ## Licença

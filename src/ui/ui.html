@@ -41,8 +41,9 @@
 <p>Canto: <select id="ov_corner"><option value="topo-direita">Topo, direita</option><option value="topo-esquerda">Topo, esquerda</option><option value="baixo-direita">Baixo, direita</option><option value="baixo-esquerda">Baixo, esquerda</option></select>
  Tamanho: <select id="ov_size"><option value="pequeno">Pequeno</option><option value="medio">Médio</option><option value="grande">Grande</option></select></p>
 <p>Fica na tela por <input id="ov_secs" type="number" min="2" max="30"> s · Margem da borda <input id="ov_margin" type="number" min="0" max="400"> px · Opacidade <input id="ov_opacity" type="number" min="30" max="100"> %
+ · Som <select id="ov_sound"><option value="tela-cheia">Só se o aviso não puder aparecer</option><option value="sempre">Sempre</option><option value="nunca">Nunca</option></select>
  <button onclick="ovtest()">Testar</button></p>
-<p><small>É uma janela comum por cima do jogo, sem tocar nele. Só aparece com o jogo em janela ou tela cheia sem bordas; em tela cheia exclusiva o Windows esconde.</small></p>
+<p><small>É uma janela comum por cima do jogo, sem tocar nele. Aparece com o jogo em janela, tela cheia sem bordas e, na maioria dos casos, em tela cheia no Windows 10/11. Se o jogo estiver em tela cheia exclusiva de verdade, o app toca um som e mostra o aviso quando a tela voltar (fim da partida ou alt-tab). Para ver sempre, use "tela cheia sem bordas" / "janela sem bordas" no jogo (no CS2, sem a opção -vulkan).</small></p>
 </section>
 <section class="blk">
 <h2>Fontes de eventos</h2>
@@ -177,7 +178,7 @@ function show(s) {
   $('p_shots').innerHTML = Array.from({length: ps.shots}, (_, n) => '<img src="/pubg/shot/' + n + '.bmp?t=' + Date.now() + '" width="120" style="margin:2px; border:1px solid #888" onclick="ppick(' + n + ')" title="quadro ' + n + ' (0 = mais recente)">').join('');
   $('p_templates').innerHTML = ps.templates.map(t => '<li>' + t.kind + ' (' + t.w + 'x' + t.h + ', exigência ' + t.threshold + ') <button onclick="pdel(\'' + t.id + '\')">apagar</button></li>').join('');
   $('ov_enabled').checked = c.overlay.enabled; $('ov_corner').value = c.overlay.corner; $('ov_size').value = c.overlay.size;
-  $('ov_secs').value = c.overlay.secs; $('ov_margin').value = c.overlay.margin; $('ov_opacity').value = c.overlay.opacity;
+  $('ov_secs').value = c.overlay.secs; $('ov_margin').value = c.overlay.margin; $('ov_opacity').value = c.overlay.opacity; $('ov_sound').value = c.overlay.sound;
   $('hotkey_vk').value = c.hotkey_vk; $('hotkey_mode').value = c.hotkey_mode; $('gpu').value = c.gpu;
   $('ram').textContent = '≈ ' + s.buffer_mb + ' MB de RAM';
   $('effmax').textContent = '(efetivo: ' + s.effective_max_clip + ' s)';
@@ -245,7 +246,7 @@ function save() {
   c.voice.enabled = $('v_enabled').checked; c.voice.phrase = $('v_phrase').value; c.voice.sensitivity = Number($('v_sens').value); c.voice.device = $('v_dev').value;
   c.pubg.enabled = $('p_enabled').checked;
   c.theme = $('theme').value;
-  c.overlay = { enabled: $('ov_enabled').checked, corner: $('ov_corner').value, size: $('ov_size').value, secs: Number($('ov_secs').value), margin: Number($('ov_margin').value), opacity: Number($('ov_opacity').value) };
+  c.overlay = { enabled: $('ov_enabled').checked, corner: $('ov_corner').value, size: $('ov_size').value, secs: Number($('ov_secs').value), margin: Number($('ov_margin').value), opacity: Number($('ov_opacity').value), sound: $('ov_sound').value };
   c.hotkey_vk = Number($('hotkey_vk').value); c.hotkey_mode = $('hotkey_mode').value; c.gpu = $('gpu').value; c.preset = 'personalizado';
   return post('/api/config', c);
 }

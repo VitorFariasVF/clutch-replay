@@ -2,8 +2,11 @@
 //!
 //! É uma janela comum do Windows (sempre por cima, sem foco, o mouse passa por ela). Não entra no
 //! processo do jogo, não desenha no quadro dele e não usa gancho nenhum, igual ao resto do app.
-//! Limite: só aparece com o jogo em **janela ou tela cheia sem bordas**. Em tela cheia exclusiva o
-//! Windows esconde qualquer janela de outro programa.
+//! Em tela cheia exclusiva de verdade o Windows não deixa janela nenhuma de outro programa por cima.
+//! Contorno sem tocar no jogo: o motor pergunta ao Windows se há um jogo em tela cheia exclusiva
+//! (`SHQueryUserNotificationState`); se houver, toca um som curto e guarda o aviso, que aparece
+//! assim que a tela voltar (fim da partida, alt-tab). Em "tela cheia" com as otimizações do
+//! Windows 10/11 (o comum em DX11/DX12) a janela costuma aparecer normalmente.
 //!
 //! A lógica (quando avisar, o texto, onde fica) é código puro e tem testes; só desenhar é do Windows.
 use crate::{
@@ -82,6 +85,17 @@ pub fn toast_for(n: &Notice, cfg: &Config) -> Option<Toast> {
         }
         _ => None,
     }
+}
+
+/// O que fazer com um aviso agora: (mostrar a janela, tocar o som).
+/// `exclusive` = o Windows diz que há um jogo em tela cheia exclusiva (a janela não apareceria).
+pub fn plan(exclusive: bool, sound: &str) -> (bool, bool) {
+    let beep = match sound {
+        "sempre" => true,
+        "nunca" => false,
+        _ => exclusive,
+    };
+    (!exclusive, beep)
 }
 
 /// Aviso de teste (botão "Testar" da configuração).
@@ -190,6 +204,12 @@ mod win {
         DefWindowProcW(h, m, wp, lp)
     }
 
+    /// O Windows diz que há um programa Direct3D em tela cheia exclusiva?
+    unsafe fn exclusive_fullscreen() -> bool {
+        use windows::Win32::UI::Shell::{SHQueryUserNotificationState, QUNS_RUNNING_D3D_FULL_SCREEN};
+        SHQueryUserNotificationState().is_ok_and(|s| s == QUNS_RUNNING_D3D_FULL_SCREEN)
+    }
+
     /// Retângulo do monitor onde está a janela em foco (o jogo); se não houver, o principal.
     unsafe fn screen_rect() -> (i32, i32, i32, i32) {
         let fg = GetForegroundWindow();
@@ -215,7 +235,7 @@ mod win {
             let Ok(hwnd) = CreateWindowExW(ex, class, PCWSTR::null(), WS_POPUP, 0, 0, 10, 10, None, None, Some(hinst.into()), None) else {
                 return eprintln!("[overlay] não consegui criar a janela de avisos");
             };
-            let mut queue: VecDeque<Toast> = VecDeque::new();
+            let mut queue: VecDeque<(Toast, bool)> = VecDeque::new(); // (aviso, som já tocado)
             let mut shown_until: Option<Instant> = None;
             let mut msg = MSG::default();
             while !stop.load(Relaxed) {
@@ -224,7 +244,7 @@ mod win {
                     DispatchMessageW(&msg);
                 }
                 while let Ok(t) = rx.try_recv() {
-                    queue.push_back(t);
+                    queue.push_back((t, false));
                     while queue.len() > 3 {
                         queue.pop_front();
                     }
@@ -233,9 +253,17 @@ mod win {
                     let _ = ShowWindow(hwnd, SW_HIDE);
                     shown_until = None;
                 }
-                if shown_until.is_none() {
-                    if let Some(t) = queue.pop_front() {
-                        let o = cfg.read().unwrap().overlay.clone();
+                if shown_until.is_none() && !queue.is_empty() {
+                    let o = cfg.read().unwrap().overlay.clone();
+                    let (show, beep) = plan(exclusive_fullscreen(), &o.sound);
+                    if let Some((_, played)) = queue.front_mut() {
+                        if beep && !*played {
+                            let _ = windows::Win32::System::Diagnostics::Debug::MessageBeep(MB_ICONASTERISK);
+                            *played = true;
+                        }
+                    }
+                    // Em tela cheia exclusiva o aviso espera na fila até a tela voltar.
+                    if let Some((t, _)) = if show { queue.pop_front() } else { None } {
                         let (wd, ht) = size_of(&t, &o);
                         let (x, y) = place(screen_rect(), wd, ht, &o.corner, o.margin as i32);
                         *CURRENT.lock().unwrap() = Some((t, o.size.clone()));
@@ -317,6 +345,14 @@ mod tests {
     }
 
     #[test]
+    fn tela_cheia_exclusiva_guarda_o_aviso_e_toca_som() {
+        assert_eq!(plan(false, "tela-cheia"), (true, false));
+        assert_eq!(plan(true, "tela-cheia"), (false, true));
+        assert_eq!(plan(false, "sempre"), (true, true));
+        assert_eq!(plan(true, "nunca"), (false, false));
+    }
+
+    #[test]
     fn posicao_nos_quatro_cantos() {
         let s = (0, 0, 1920, 1080);
         assert_eq!(place(s, 350, 100, "topo-direita", 24), (1546, 24));
@@ -346,6 +382,7 @@ mod tests {
         c.overlay.corner = "meio".into();
         c.overlay.secs = 1;
         c.overlay.opacity = 5;
-        assert_eq!(c.validate().len(), 3);
+        c.overlay.sound = "alto".into();
+        assert_eq!(c.validate().len(), 4);
     }
 }

@@ -175,6 +175,9 @@ pub struct OverlayCfg {
     pub margin: u32,
     /// Opacidade de 30 a 100 (%).
     pub opacity: u32,
+    /// Som curto junto do aviso: `tela-cheia` (só quando o jogo está em tela cheia exclusiva e a
+    /// janela não aparece), `sempre` ou `nunca`.
+    pub sound: String,
 }
 
 /// Cantos aceitos em [`OverlayCfg::corner`].
@@ -184,7 +187,7 @@ pub const OVERLAY_SIZES: [&str; 3] = ["pequeno", "medio", "grande"];
 
 impl Default for OverlayCfg {
     fn default() -> Self {
-        Self { enabled: true, corner: "topo-direita".into(), size: "medio".into(), secs: 6, margin: 24, opacity: 92 }
+        Self { enabled: true, corner: "topo-direita".into(), size: "medio".into(), secs: 6, margin: 24, opacity: 92, sound: "tela-cheia".into() }
     }
 }
 
@@ -431,6 +434,9 @@ impl Config {
         }
         if o.margin > 400 {
             e.push("A margem do aviso deve ser de 0 a 400 pixels.".into());
+        }
+        if !matches!(o.sound.as_str(), "tela-cheia" | "sempre" | "nunca") {
+            e.push("Som do aviso deve ser tela-cheia, sempre ou nunca.".into());
         }
         if !(30..=100).contains(&o.opacity) {
             e.push("A opacidade do aviso deve ser de 30 a 100.".into());
