@@ -1,6 +1,6 @@
 //! Tudo o que uma tela de configuração e uma biblioteca precisam, sem tela nenhuma.
 //!
-//! São métodos do [`Engine`](crate::Engine): quem embute o motor desenha a própria interface e chama
+//! São métodos do [`Engine`]: quem embute o motor desenha a própria interface e chama
 //! estas funções onde a nossa página chamaria. Os erros vêm em português, prontos para mostrar.
 use crate::{
     audio,
