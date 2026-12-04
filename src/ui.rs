@@ -2,11 +2,11 @@
 //! Sem visual definido de propósito; só formulário + JSON.
 use crate::{
     audio,
-    config::{clip_dir, presets, Config, SharedCfg},
+    config::{available_triggers, clip_dir, presets, Config, SharedCfg},
     events::Game,
     gpu,
     ring::SharedRing,
-    voice,
+    pubg, voice,
 };
 use serde_json::json;
 use std::{path::PathBuf, sync::Mutex};
@@ -57,6 +57,15 @@ fn state(ctx: &Ctx, errors: Vec<String>) -> serde_json::Value {
         "config": cfg,
         "presets": presets(),
         "gpu": report,
+        "trigger_available": {
+            "cs2": available_triggers(Game::Cs2), "lol": available_triggers(Game::Lol), "pubg": available_triggers(Game::Pubg),
+        },
+        "pubg_status": {
+            "templates": pubg::load_templates(&pubg::pubg_dir()).iter().map(|t| json!({
+                "id": t.id, "kind": t.kind, "w": t.w, "h": t.h, "threshold": t.threshold })).collect::<Vec<_>>(),
+            "shots": pubg::shots_count(&pubg::pubg_dir()),
+            "max_templates": pubg::MAX_TEMPLATES, "frame_w": pubg::W, "frame_h": pubg::H,
+        },
         "audio_devices": audio::list_capture_devices(),
         "voice_status": { "samples": voice::status(&voice::voice_dir()).0, "trained": voice::status(&voice::voice_dir()).1,
                           "min_samples": voice::MIN_SAMPLES, "max_samples": voice::MAX_SAMPLES },
@@ -107,6 +116,17 @@ fn handle(ctx: &Ctx, port: u16, mut req: Request) {
             let _ = req.respond(r);
             return;
         }
+        (Method::Get, p) if p.starts_with("/pubg/shot/") => {
+            let n: Option<usize> = p["/pubg/shot/".len()..].split(['.', '?']).next().and_then(|s| s.parse().ok());
+            let bytes = n.filter(|&n| n < 99).and_then(|n| std::fs::read(pubg::shot_path(&pubg::pubg_dir(), n)).ok());
+            let r = match bytes {
+                Some(b) => Response::from_data(b).with_header(Header::from_bytes("Content-Type", "image/bmp").unwrap())
+                    .with_header(Header::from_bytes("Cache-Control", "no-store").unwrap()),
+                None => Response::from_data(Vec::new()).with_status_code(404),
+            };
+            let _ = req.respond(r);
+            return;
+        }
         (Method::Get, "/api/state") => json_resp(200, state(ctx, vec![])),
         (Method::Post, "/api/gpu/refresh") => {
             *ctx.gpu.lock().unwrap() = Some(gpu::detect());
@@ -142,6 +162,24 @@ fn handle(ctx: &Ctx, port: u16, mut req: Request) {
                 *ctx.cfg.write().unwrap() = new;
             }
             json_resp(200, state(ctx, vec![]))
+        }
+        (Method::Post, "/api/pubg/template") => {
+            #[derive(serde::Deserialize)]
+            struct Req { shot: usize, x: usize, y: usize, w: usize, h: usize, kind: String, threshold: f32 }
+            let res = serde_json::from_str::<Req>(&body).map_err(|e| format!("JSON inválido: {e}")).and_then(|r| {
+                let dir = pubg::pubg_dir();
+                if pubg::load_templates(&dir).len() >= pubg::MAX_TEMPLATES {
+                    return Err(format!("Limite de {} modelos; apague algum.", pubg::MAX_TEMPLATES));
+                }
+                let shot = std::fs::read(pubg::shot_path(&dir, r.shot)).ok().and_then(|b| pubg::read_bmp(&b)).ok_or("Quadro não encontrado.")?;
+                let t = pubg::make_template(&shot, r.x, r.y, r.w, r.h, &r.kind, r.threshold)?;
+                pubg::save_template(&dir, &t).map_err(|e| e.to_string())
+            });
+            match res { Ok(()) => json_resp(200, state(ctx, vec![])), Err(e) => json_resp(400, state(ctx, vec![e])) }
+        }
+        (Method::Post, "/api/pubg/template/delete") => {
+            let id = serde_json::from_str::<serde_json::Value>(&body).ok().and_then(|v| v["id"].as_str().map(String::from)).unwrap_or_default();
+            if pubg::delete_template(&pubg::pubg_dir(), &id) { json_resp(200, state(ctx, vec![])) } else { json_resp(404, state(ctx, vec!["Modelo não encontrado.".into()])) }
         }
         (Method::Post, u) if u.starts_with("/api/preset/") => {
             let mut new = ctx.cfg.read().unwrap().clone();

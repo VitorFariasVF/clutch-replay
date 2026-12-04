@@ -22,13 +22,12 @@ struct Pending {
     end: Instant,
 }
 
-/// Aplica os interruptores de gatilho da configuração.
-pub fn allowed(c: &Config, k: Kind) -> bool {
+/// Aplica os interruptores: manual e voz são globais; os automáticos dependem do jogo.
+pub fn allowed(c: &Config, game: crate::events::Game, k: Kind) -> bool {
     match k {
         Kind::Manual => c.manual_enabled,
         Kind::Voice => c.voice.enabled,
-        Kind::Death => c.auto_enabled && c.clip_deaths,
-        _ => c.auto_enabled,
+        k => c.auto_enabled && c.triggers.for_game(game).is_some_and(|t| t.allows(k)),
     }
 }
 
@@ -48,7 +47,7 @@ pub fn run(cfg: SharedCfg, ring: SharedRing, rx: Receiver<TriggerEvent>) {
         match rx.recv_timeout(wait) {
             Ok(ev) => {
                 let c = cfg.read().unwrap().clone();
-                if !allowed(&c, ev.kind) {
+                if !allowed(&c, ev.game, ev.kind) {
                     continue;
                 }
                 let (pre, post) = window_secs(&c, ev.kind);
@@ -112,20 +111,25 @@ mod tests {
 
     #[test]
     fn manual_uses_own_window_and_switches() {
+        use crate::events::Game;
         let mut c = Config::default();
         c.manual_pre_secs = 33; c.manual_post_secs = 7; c.pre_secs = 11; c.post_secs = 3;
         assert_eq!(window_secs(&c, Kind::Manual), (33, 7));
-        assert_eq!(window_secs(&c, Kind::Kill), (11, 3));
         assert_eq!(window_secs(&c, Kind::Voice), (33, 7));
+        assert_eq!(window_secs(&c, Kind::Kill), (11, 3));
+        // filtro por jogo e por gatilho
+        assert!(allowed(&c, Game::Cs2, Kind::Kill) && !allowed(&c, Game::Cs2, Kind::Death));
+        c.triggers.cs2.death = true;
+        assert!(allowed(&c, Game::Cs2, Kind::Death) && !allowed(&c, Game::Lol, Kind::Death));
+        c.triggers.lol.enabled = false;
+        assert!(!allowed(&c, Game::Lol, Kind::Kill) && allowed(&c, Game::Pubg, Kind::Kill));
+        // manual e voz ignoram o filtro de jogo
+        assert!(allowed(&c, Game::Lol, Kind::Manual));
         c.voice.enabled = true;
-        assert!(allowed(&c, Kind::Voice));
-        c.voice.enabled = false;
-        assert!(!allowed(&c, Kind::Voice));
+        assert!(allowed(&c, Game::Lol, Kind::Voice));
         c.manual_enabled = false;
-        assert!(!allowed(&c, Kind::Manual) && allowed(&c, Kind::Kill));
-        c.clip_deaths = false;
-        assert!(!allowed(&c, Kind::Death));
+        assert!(!allowed(&c, Game::Pubg, Kind::Manual));
         c.auto_enabled = false;
-        assert!(!allowed(&c, Kind::Kill));
+        assert!(!allowed(&c, Game::Cs2, Kind::Kill));
     }
 }

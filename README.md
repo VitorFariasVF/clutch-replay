@@ -20,13 +20,26 @@ e salva os últimos segundos quando algo acontece, como o Outplayed, sem o Overw
 |---|---|---|
 | CS2 | Game State Integration (servidor local, porta 3000) | F8 |
 | LoL | Live Client Data API (`127.0.0.1:2999`) | F8 |
-| PUBG | (em breve) | F8 |
+| PUBG | Reconhecimento do aviso na tela (calibrado por você) | F8 |
 
 Para o CS2, gere o arquivo de integração e salve em `.../Counter-Strike Global Offensive/game/csgo/cfg/gamestate_integration_clutchreplay.cfg`:
 
 ```
 clutch-replay --print-cs2-cfg
 ```
+
+### Filtro de gatilhos por jogo
+
+Na tela de configuração, cada jogo tem sua própria lista (como no Outplayed): kill, multikill, assistência, morte e objetivo. Só o que está marcado gera clip automático. Disponível por jogo: CS2 (kill, multikill, morte), LoL (kill, multikill, assistência, morte, objetivo), PUBG (kill, morte, vitória).
+
+### PUBG: calibração
+
+O PUBG não tem API local, então o app compara uma região do quadro com modelos que você cria:
+1. Em partida, quando o aviso (kill/morte/vitória) aparecer, aperte a tecla do clip manual: os últimos ~12 s ficam guardados como quadros pequenos.
+2. Na tela de configuração, clique no quadro, arraste um retângulo em volta do aviso, escolha o tipo e salve.
+3. Ative "PUBG: reconhecimento". Só lê a tela com o PUBG aberto (imagem 640x360, ~4x por segundo, sem injeção no jogo).
+
+A precisão depende da calibração; não foi testada em um PUBG real.
 
 ## Segurança com anticheat
 

@@ -37,7 +37,7 @@ fn pack(w: u32, h: u32) -> u64 { ((w as u64) << 32) | h as u64 }
 
 /// Roda para sempre (ou até erro): captura o monitor principal e empurra
 /// pacotes H.264 em `ring`. `stop` encerra o laço.
-pub fn run(s: Settings, ring: SharedRing, stop: &std::sync::atomic::AtomicBool) -> Result<()> {
+pub fn run(s: Settings, ring: SharedRing, stop: &std::sync::atomic::AtomicBool, sink: crate::pubg::SmallSink) -> Result<()> {
     use std::sync::atomic::Ordering::Relaxed;
     unsafe {
         CoInitializeEx(None, COINIT_MULTITHREADED).ok()?;
@@ -137,6 +137,31 @@ pub fn run(s: Settings, ring: SharedRing, stop: &std::sync::atomic::AtomicBool) 
         mft.ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0)?;
         let events: IMFMediaEventGenerator = mft.cast()?;
 
+        // --- Quadro reduzido (640x360) para o reconhecimento de avisos do PUBG ---
+        // A GPU reduz e converte; só ~1 MB chega à CPU, e só quando o recurso está ativo.
+        let small_desc = D3D11_VIDEO_PROCESSOR_CONTENT_DESC {
+            InputFrameFormat: D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE,
+            InputWidth: size.Width as u32, InputHeight: size.Height as u32,
+            OutputWidth: crate::pubg::W as u32, OutputHeight: crate::pubg::H as u32,
+            Usage: D3D11_VIDEO_USAGE_OPTIMAL_SPEED, ..Default::default()
+        };
+        let venum_s = vdev.CreateVideoProcessorEnumerator(&small_desc)?;
+        let vproc_s = vdev.CreateVideoProcessor(&venum_s, 0)?;
+        let tex_desc = |usage: D3D11_USAGE, bind: u32, cpu: u32| D3D11_TEXTURE2D_DESC {
+            Width: crate::pubg::W as u32, Height: crate::pubg::H as u32, MipLevels: 1, ArraySize: 1,
+            Format: DXGI_FORMAT_B8G8R8A8_UNORM, SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+            Usage: usage, BindFlags: bind, CPUAccessFlags: cpu, ..Default::default()
+        };
+        let (mut small, mut staging) = (None, None);
+        dev.CreateTexture2D(&tex_desc(D3D11_USAGE_DEFAULT, D3D11_BIND_RENDER_TARGET.0 as u32, 0), None, Some(&mut small))?;
+        dev.CreateTexture2D(&tex_desc(D3D11_USAGE_STAGING, 0, D3D11_CPU_ACCESS_READ.0 as u32), None, Some(&mut staging))?;
+        let (small, staging) = (small.ok_or(anyhow!("sem textura reduzida"))?, staging.ok_or(anyhow!("sem textura de staging"))?);
+        let mut out_view_s = None;
+        vdev.CreateVideoProcessorOutputView(&small, &venum_s, &D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC {
+            ViewDimension: D3D11_VPOV_DIMENSION_TEXTURE2D, ..Default::default() }, Some(&mut out_view_s))?;
+        let out_view_s = out_view_s.ok_or(anyhow!("sem output view reduzida"))?;
+        let mut last_small = std::time::Instant::now();
+
         // --- Laço principal: o encoder (assíncrono) pede entrada e entrega saída ---
         let t0 = std::time::Instant::now();
         while !stop.load(Relaxed) {
@@ -151,12 +176,15 @@ pub fn run(s: Settings, ring: SharedRing, stop: &std::sync::atomic::AtomicBool) 
                     };
                     let surf = frame.Surface()?;
                     let tex: ID3D11Texture2D = surf.cast::<IDirect3DDxgiInterfaceAccess>()?.GetInterface()?;
-                    let mut in_view = None;
-                    vdev.CreateVideoProcessorInputView(&tex, &venum, &D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC {
-                        ViewDimension: D3D11_VPIV_DIMENSION_TEXTURE2D, ..Default::default() }, Some(&mut in_view))?;
-                    let stream = D3D11_VIDEO_PROCESSOR_STREAM {
-                        Enable: true.into(), pInputSurface: std::mem::ManuallyDrop::new(in_view), ..Default::default() };
-                    vctx.VideoProcessorBlt(&vproc, &out_view, 0, &[stream])?;
+                    blt(&vdev, &vctx, &venum, &vproc, &out_view, &tex)?;
+                    // Quadro reduzido para o PUBG: ~4x por segundo, só se o recurso estiver ativo.
+                    if sink.active.load(Relaxed) && last_small.elapsed() >= std::time::Duration::from_millis(250) {
+                        last_small = std::time::Instant::now();
+                        match small_frame(&vdev, &vctx, &ctx, &venum_s, &vproc_s, &out_view_s, &small, &staging, &tex) {
+                            Ok(g) => { let _ = sink.tx.try_send(g); } // fila cheia = descarta
+                            Err(e) => eprintln!("[pubg] falha ao ler quadro reduzido: {e}"),
+                        }
+                    }
                     let buf = MFCreateDXGISurfaceBuffer(&ID3D11Texture2D::IID, &nv12, 0, false)?;
                     let sample = MFCreateSample()?;
                     sample.AddBuffer(&buf)?;
@@ -184,4 +212,45 @@ pub fn run(s: Settings, ring: SharedRing, stop: &std::sync::atomic::AtomicBool) 
         let _ = (t0, session.Close());
         Ok(())
     }
+}
+
+
+/// Converte `src` para o alvo do processador de vídeo. Libera a view de entrada ao final
+/// (antes ela era criada a cada frame sem ser liberada: vazamento de referência COM).
+unsafe fn blt(
+    vdev: &ID3D11VideoDevice, vctx: &ID3D11VideoContext, venum: &ID3D11VideoProcessorEnumerator,
+    vproc: &ID3D11VideoProcessor, out_view: &ID3D11VideoProcessorOutputView, src: &ID3D11Texture2D,
+) -> Result<()> {
+    let mut in_view = None;
+    vdev.CreateVideoProcessorInputView(src, venum, &D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC {
+        ViewDimension: D3D11_VPIV_DIMENSION_TEXTURE2D, ..Default::default() }, Some(&mut in_view))?;
+    let mut streams = [D3D11_VIDEO_PROCESSOR_STREAM {
+        Enable: true.into(), pInputSurface: std::mem::ManuallyDrop::new(in_view), ..Default::default() }];
+    let r = vctx.VideoProcessorBlt(vproc, out_view, 0, &streams);
+    std::mem::ManuallyDrop::drop(&mut streams[0].pInputSurface);
+    Ok(r?)
+}
+
+/// Reduz o frame na GPU para 640x360, copia para a CPU e converte para cinza.
+#[allow(clippy::too_many_arguments)]
+unsafe fn small_frame(
+    vdev: &ID3D11VideoDevice, vctx: &ID3D11VideoContext, ctx: &ID3D11DeviceContext,
+    venum: &ID3D11VideoProcessorEnumerator, vproc: &ID3D11VideoProcessor, out_view: &ID3D11VideoProcessorOutputView,
+    small: &ID3D11Texture2D, staging: &ID3D11Texture2D, src: &ID3D11Texture2D,
+) -> Result<crate::pubg::Gray> {
+    blt(vdev, vctx, venum, vproc, out_view, src)?;
+    ctx.CopyResource(staging, small);
+    let mut m = D3D11_MAPPED_SUBRESOURCE::default();
+    ctx.Map(staging, 0, D3D11_MAP_READ, 0, Some(&mut m))?;
+    let (w, h) = (crate::pubg::W, crate::pubg::H);
+    let mut px = Vec::with_capacity(w * h);
+    for y in 0..h {
+        let row = std::slice::from_raw_parts((m.pData as *const u8).add(y * m.RowPitch as usize), w * 4);
+        for x in 0..w {
+            let (b, g, r) = (row[x * 4] as u32, row[x * 4 + 1] as u32, row[x * 4 + 2] as u32);
+            px.push(((r * 299 + g * 587 + b * 114) / 1000) as u8);
+        }
+    }
+    ctx.Unmap(staging, 0);
+    Ok(crate::pubg::Gray { w, h, px })
 }

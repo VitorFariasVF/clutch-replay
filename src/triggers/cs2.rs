@@ -29,7 +29,7 @@ pub struct Cs2Tracker {
 
 impl Cs2Tracker {
     /// Recebe o JSON do GSI e devolve os eventos detectados.
-    pub fn feed(&mut self, v: &Value, clip_deaths: bool) -> Vec<Kind> {
+    pub fn feed(&mut self, v: &Value) -> Vec<Kind> {
         let mut out = vec![];
         // Só o próprio jogador (ignora quando está espectando).
         let me = v.pointer("/provider/steamid").and_then(Value::as_str);
@@ -51,7 +51,7 @@ impl Cs2Tracker {
             self.kills = Some(k); // também reinicia se a partida zerou
         }
         if let Some(d) = deaths {
-            if clip_deaths && matches!(self.deaths, Some(prev) if d > prev) {
+            if matches!(self.deaths, Some(prev) if d > prev) {
                 out.push(Kind::Death);
             }
             self.deaths = Some(d);
@@ -71,7 +71,7 @@ pub fn run(port: u16, tx: Sender<TriggerEvent>) {
         let _ = req.as_reader().read_to_string(&mut body);
         let _ = req.respond(tiny_http::Response::empty(200));
         if let Ok(v) = serde_json::from_str::<Value>(&body) {
-            for k in tracker.feed(&v, true) {
+            for k in tracker.feed(&v) {
                 let _ = tx.send(TriggerEvent::now(Game::Cs2, k));
             }
         }
@@ -95,25 +95,25 @@ mod tests {
     #[test]
     fn detects_kill_and_multikill() {
         let mut t = Cs2Tracker::default();
-        assert!(t.feed(&snap(0, 0, 0, false), true).is_empty());
-        assert_eq!(t.feed(&snap(1, 0, 1, false), true), vec![Kind::Kill]);
-        assert_eq!(t.feed(&snap(3, 0, 3, false), true), vec![Kind::MultiKill(3)]);
+        assert!(t.feed(&snap(0, 0, 0, false)).is_empty());
+        assert_eq!(t.feed(&snap(1, 0, 1, false)), vec![Kind::Kill]);
+        assert_eq!(t.feed(&snap(3, 0, 3, false)), vec![Kind::MultiKill(3)]);
     }
 
     #[test]
     fn ignores_spectating_and_new_match() {
         let mut t = Cs2Tracker::default();
-        t.feed(&snap(10, 0, 0, false), true);
-        assert!(t.feed(&snap(11, 0, 1, true), true).is_empty());
-        assert!(t.feed(&snap(0, 0, 0, false), true).is_empty()); // partida nova
-        assert_eq!(t.feed(&snap(1, 0, 1, false), true), vec![Kind::Kill]);
+        t.feed(&snap(10, 0, 0, false));
+        assert!(t.feed(&snap(11, 0, 1, true)).is_empty());
+        assert!(t.feed(&snap(0, 0, 0, false)).is_empty()); // partida nova
+        assert_eq!(t.feed(&snap(1, 0, 1, false)), vec![Kind::Kill]);
     }
 
     #[test]
-    fn death_only_when_enabled() {
+    fn detects_death_on_counter_increase() {
         let mut t = Cs2Tracker::default();
-        t.feed(&snap(0, 0, 0, false), false);
-        assert!(t.feed(&snap(0, 1, 0, false), false).is_empty());
-        assert_eq!(t.feed(&snap(0, 2, 0, false), true), vec![Kind::Death]);
+        t.feed(&snap(0, 0, 0, false));
+        assert_eq!(t.feed(&snap(0, 1, 0, false)), vec![Kind::Death]);
+        assert!(t.feed(&snap(0, 1, 0, false)).is_empty(), "sem repetir sem novo aumento");
     }
 }

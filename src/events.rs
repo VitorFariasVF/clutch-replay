@@ -15,6 +15,7 @@ pub enum Game {
 pub enum Kind {
     Kill,
     MultiKill(u8),
+    Assist,
     Death,
     Objective,
     Manual,
@@ -26,6 +27,7 @@ impl Kind {
         match self {
             Kind::Kill => "kill".into(),
             Kind::MultiKill(n) => format!("multikill{n}"),
+            Kind::Assist => "assist".into(),
             Kind::Death => "death".into(),
             Kind::Objective => "objective".into(),
             Kind::Manual => "manual".into(),

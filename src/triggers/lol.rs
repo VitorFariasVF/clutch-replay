@@ -22,7 +22,7 @@ impl LolTracker {
     }
 
     /// Recebe o JSON de /eventlist e devolve os eventos novos relevantes.
-    pub fn feed(&mut self, list: &Value, clip_deaths: bool) -> Vec<Kind> {
+    pub fn feed(&mut self, list: &Value) -> Vec<Kind> {
         let mut out = vec![];
         let Some(events) = list.get("Events").and_then(Value::as_array) else { return out };
         for e in events {
@@ -34,9 +34,13 @@ impl LolTracker {
             let killer = e.get("KillerName").and_then(Value::as_str);
             match e.get("EventName").and_then(Value::as_str) {
                 Some("ChampionKill") => {
+                    let assisted = e.get("Assisters").and_then(Value::as_array)
+                        .is_some_and(|a| a.iter().any(|n| self.is_me(n.as_str())));
                     if self.is_me(killer) {
                         out.push(Kind::Kill);
-                    } else if clip_deaths && self.is_me(e.get("VictimName").and_then(Value::as_str)) {
+                    } else if assisted {
+                        out.push(Kind::Assist);
+                    } else if self.is_me(e.get("VictimName").and_then(Value::as_str)) {
                         out.push(Kind::Death);
                     }
                 }
@@ -44,7 +48,7 @@ impl LolTracker {
                     let n = e.get("KillStreak").and_then(Value::as_i64).unwrap_or(2);
                     out.push(Kind::MultiKill(n.clamp(2, 5) as u8));
                 }
-                Some("DragonKill") | Some("BaronKill") | Some("HeraldKill") if self.is_me(killer) => {
+                Some("DragonKill") | Some("BaronKill") | Some("HeraldKill") | Some("TurretKilled") | Some("InhibKilled") if self.is_me(killer) => {
                     out.push(Kind::Objective)
                 }
                 _ => {}
@@ -75,7 +79,7 @@ pub fn run(tx: Sender<TriggerEvent>) {
     loop {
         match get(&agent, "/eventlist") {
             Some(v) => {
-                for k in t.feed(&v, true) {
+                for k in t.feed(&v) {
                     let _ = tx.send(TriggerEvent::now(Game::Lol, k));
                 }
             }
@@ -101,14 +105,20 @@ mod tests {
             {"EventID":4,"EventName":"BaronKill","KillerName":"Eu"},
             {"EventID":5,"EventName":"DragonKill","KillerName":"Outro"},
         ]});
-        assert_eq!(t.feed(&list, false), vec![Kind::Kill, Kind::MultiKill(3), Kind::Objective]);
-        assert!(t.feed(&list, false).is_empty(), "não repete eventos já vistos");
+        assert_eq!(t.feed(&list), vec![Kind::Kill, Kind::MultiKill(3), Kind::Objective]);
+        assert!(t.feed(&list).is_empty(), "não repete eventos já vistos");
     }
 
     #[test]
-    fn death_when_enabled() {
+    fn death_assist_and_structures() {
         let mut t = LolTracker::new("Eu");
-        let list = json!({"Events":[{"EventID":0,"EventName":"ChampionKill","KillerName":"A","VictimName":"Eu"}]});
-        assert_eq!(t.feed(&list, true), vec![Kind::Death]);
+        let list = json!({"Events":[
+            {"EventID":0,"EventName":"ChampionKill","KillerName":"A","VictimName":"Eu","Assisters":[]},
+            {"EventID":1,"EventName":"ChampionKill","KillerName":"Aliado","VictimName":"B","Assisters":["Eu"]},
+            {"EventID":2,"EventName":"ChampionKill","KillerName":"Aliado","VictimName":"C","Assisters":["Outro"]},
+            {"EventID":3,"EventName":"TurretKilled","KillerName":"Eu"},
+            {"EventID":4,"EventName":"InhibKilled","KillerName":"Outro"},
+        ]});
+        assert_eq!(t.feed(&list), vec![Kind::Death, Kind::Assist, Kind::Objective]);
     }
 }
