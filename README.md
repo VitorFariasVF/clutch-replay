@@ -53,9 +53,14 @@ O CEP (Clutch Event Provider) é a camada que junta as fontes de cada jogo (Live
 ```
 <base>/<jogo>/<AAAA-MM-DD>/partida-01_14-32-10/
     14-35-02_kill.mp4 + .json   (o .json diz em que segundo da partida o clip começou)
-    timeline.jsonl              (todos os eventos, com o segundo da partida)
-    match.json                  (início, fim, motivo do fim, nº de clips e de eventos)
+    timeline.jsonl              (todos os eventos, um por linha)
+    match.json                  (resumo da partida)
 ```
+
+`timeline.jsonl`, por evento: `time` (relógio do PC), `match_t_secs` (segundos desde o início da partida), `game_time_secs` (relógio do próprio jogo, LoL), `round` (CS2), `kind`, `clipped` (virou clip ou o filtro ignorou).
+`match.json`: início/fim e motivo do fim, `info` (LoL: campeão, modo, mapa; CS2: mapa e modo), contagem por tipo de evento e `clip_files` (cada clip com o segundo da partida em que começa e os eventos que contém).
+
+Precisão: no LoL, o horário do evento vem do `EventTime` da própria API, então o clip fica centrado no momento real mesmo com a leitura a cada 1 s. No CS2, kills no aquecimento não geram clip. O CS2 reporta o fim da partida depois da última kill, então essa kill entra na partida certa.
 
 Como cada jogo decide "é outra partida":
 - **LoL:** a API local abre = começou; fecha ou chega `GameEnd` = terminou.

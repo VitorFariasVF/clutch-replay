@@ -6,7 +6,7 @@ use crate::{
     config::{clip_dir, Config, SharedCfg},
     events::{Game, Kind, TriggerEvent},
     mux,
-    matches::{Ctx, Matches},
+    matches::{ClipInfo, Ctx, Matches},
     ring::SharedRing,
 };
 use std::{
@@ -125,7 +125,9 @@ fn save(ring: &SharedRing, p: &Pending, matches: &mut Matches) {
             if let Some(m) = &p.m {
                 let t0 = m.t - p.events[0].1.saturating_duration_since(p.start).as_secs_f64();
                 meta["match"] = serde_json::json!({"folder": m.id, "clip_starts_at_secs": (t0 * 10.0).round() / 10.0});
-                matches.clip_saved(p.first.game, chrono::Local::now());
+                let kinds = p.events.iter().map(|e| e.0.slug()).collect();
+                let file = out.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+                matches.clip_saved(p.first.game, chrono::Local::now(), ClipInfo { file, start_t: t0, secs: p.end.saturating_duration_since(p.start).as_secs_f64(), kinds });
             }
             if let Err(e) = fs::write(out.with_extension("json"), meta.to_string()) {
                 eprintln!("[saver] não consegui gravar os metadados: {e}");
@@ -159,6 +161,8 @@ fn append_timeline(c: &Config, ev: &TriggerEvent, clipped: bool, m: Option<&Ctx>
         "kind": ev.kind.slug(),
         "clipped": clipped,
         "match_t_secs": m.map(|m| (m.t * 10.0).round() / 10.0),
+        "game_time_secs": ev.game_time.map(|g| (g * 10.0).round() / 10.0),
+        "round": ev.round,
     });
     if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(dir.join("timeline.jsonl")) {
         let _ = writeln!(f, "{line}");

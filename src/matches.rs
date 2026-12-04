@@ -27,6 +27,17 @@ struct State {
     clips: u32,
     events: u32,
     implicit: bool,
+    counts: std::collections::BTreeMap<String, u32>,
+    clip_list: Vec<serde_json::Value>,
+    info: Vec<(String, String)>,
+}
+
+/// Um clip salvo dentro da partida.
+pub struct ClipInfo {
+    pub file: String,
+    pub start_t: f64,
+    pub secs: f64,
+    pub kinds: Vec<String>,
 }
 
 /// Onde e quando, dentro da partida, caiu um evento.
@@ -71,6 +82,7 @@ impl Matches {
         if let Some(s) = self.open.get_mut(&ev.game) {
             s.last_i = s.last_i.max(ev.at);
             s.events += 1;
+            *s.counts.entry(ev.kind.slug()).or_default() += 1;
         }
         self.ctx(ev)
     }
@@ -81,9 +93,11 @@ impl Matches {
     }
 
     /// Conta um clip na partida aberta daquele jogo.
-    pub fn clip_saved(&mut self, game: Game, wall: DateTime<Local>) {
+    pub fn clip_saved(&mut self, game: Game, wall: DateTime<Local>, c: ClipInfo) {
         if let Some(s) = self.open.get_mut(&game) {
             s.clips += 1;
+            let r = |x: f64| (x * 10.0).round() / 10.0;
+            s.clip_list.push(serde_json::json!({"file": c.file, "starts_at_secs": r(c.start_t), "duration_secs": r(c.secs), "events": c.kinds}));
             write_json(s, game, wall, None);
         }
     }
@@ -99,7 +113,7 @@ impl Matches {
         if let Err(e) = fs::create_dir_all(&dir) {
             return eprintln!("[partida] não consegui criar {}: {e}", dir.display());
         }
-        let s = State { dir, id, n, started: wall, start_i: ev.at, last_i: ev.at, clips: 0, events: 0, implicit };
+        let s = State { dir, id, n, started: wall, start_i: ev.at, last_i: ev.at, clips: 0, events: 0, implicit, counts: Default::default(), clip_list: vec![], info: crate::events::take_info(ev.game) };
         write_json(&s, ev.game, wall, None);
         println!("[partida] {} aberta ({:?}{})", s.id, ev.game, if implicit { ", inferida" } else { "" });
         self.open.insert(ev.game, s);
@@ -123,8 +137,11 @@ fn write_json(s: &State, game: Game, now: DateTime<Local>, ended_by: Option<&str
         "ended_by": ended_by,
         "start_inferred": s.implicit,
         "duration_secs": s.last_i.saturating_duration_since(s.start_i).as_secs(),
+        "info": s.info.iter().map(|(k, v)| (k.clone(), serde_json::Value::from(v.clone()))).collect::<serde_json::Map<_, _>>(),
         "clips": s.clips,
         "events": s.events,
+        "events_by_kind": s.counts,
+        "clip_files": s.clip_list,
     });
     let _ = fs::write(s.dir.join("match.json"), serde_json::to_string_pretty(&v).unwrap_or_default());
 }
@@ -139,7 +156,7 @@ mod tests {
         c
     }
     fn ev(g: Game, k: Kind, at: Instant) -> TriggerEvent {
-        TriggerEvent { game: g, kind: k, at }
+        TriggerEvent::now(g, k).at(at)
     }
 
     #[test]
@@ -154,11 +171,13 @@ mod tests {
         assert_eq!(a.id, k.id, "mesma partida");
         assert!((k.t - 90.0).abs() < 0.01);
         assert!(a.id.starts_with("partida-01_"));
-        m.clip_saved(Game::Lol, w);
+        m.clip_saved(Game::Lol, w, ClipInfo { file: "a.mp4".into(), start_t: 79.0, secs: 14.0, kinds: vec!["kill".into()] });
 
         assert!(m.handle(&c, &ev(Game::Lol, Kind::MatchEnd, t0 + Duration::from_secs(120)), w).is_none());
         let j: serde_json::Value = serde_json::from_str(&fs::read_to_string(a.dir.join("match.json")).unwrap()).unwrap();
         assert_eq!((j["ended_by"].as_str(), j["clips"].as_u64()), (Some("end_event"), Some(1)));
+        assert_eq!(j["clip_files"][0]["file"], "a.mp4");
+        assert_eq!(j["events_by_kind"]["kill"], 1);
 
         // sem MatchStart: abre inferida, e é outra partida
         let b = m.handle(&c, &ev(Game::Lol, Kind::Kill, t0 + Duration::from_secs(200)), w).unwrap();

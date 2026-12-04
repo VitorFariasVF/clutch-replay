@@ -21,9 +21,16 @@ impl LolTracker {
         name.map(|n| n.split('#').next().unwrap_or(n) == self.me).unwrap_or(false)
     }
 
-    /// Recebe o JSON de /eventlist e devolve os eventos novos relevantes.
+    /// Só os tipos (usado nos testes).
+    #[cfg(test)]
     pub fn feed(&mut self, list: &Value) -> Vec<Kind> {
-        let mut out = vec![];
+        self.feed_timed(list).into_iter().map(|(k, _)| k).collect()
+    }
+
+    /// Recebe o JSON de /eventlist e devolve os eventos novos relevantes,
+    /// cada um com o `EventTime` (segundos de jogo) em que o jogo o registrou.
+    pub fn feed_timed(&mut self, list: &Value) -> Vec<(Kind, Option<f64>)> {
+        let mut out: Vec<(Kind, Option<f64>)> = vec![];
         let Some(events) = list.get("Events").and_then(Value::as_array) else { return out };
         for e in events {
             let id = e.get("EventID").and_then(Value::as_i64).unwrap_or(-1);
@@ -32,34 +39,37 @@ impl LolTracker {
             }
             self.next_id = id + 1;
             let killer = e.get("KillerName").and_then(Value::as_str);
+            let time = e.get("EventTime").and_then(Value::as_f64);
+            let mut ks: Vec<Kind> = vec![];
             match e.get("EventName").and_then(Value::as_str) {
                 Some("ChampionKill") => {
                     let assisted = e.get("Assisters").and_then(Value::as_array)
                         .is_some_and(|a| a.iter().any(|n| self.is_me(n.as_str())));
                     if self.is_me(killer) {
-                        out.push(Kind::Kill);
+                        ks.push(Kind::Kill);
                     } else if assisted {
-                        out.push(Kind::Assist);
+                        ks.push(Kind::Assist);
                     } else if self.is_me(e.get("VictimName").and_then(Value::as_str)) {
-                        out.push(Kind::Death);
+                        ks.push(Kind::Death);
                     }
                 }
                 Some("Multikill") if self.is_me(killer) => {
                     let n = e.get("KillStreak").and_then(Value::as_i64).unwrap_or(2);
-                    out.push(Kind::MultiKill(n.clamp(2, 5) as u8));
+                    ks.push(Kind::MultiKill(n.clamp(2, 5) as u8));
                 }
-                Some("FirstBlood") if self.is_me(e.get("Recipient").and_then(Value::as_str)) => out.push(Kind::FirstBlood),
-                Some("Ace") if self.is_me(e.get("Acer").and_then(Value::as_str)) => out.push(Kind::Ace),
+                Some("FirstBlood") if self.is_me(e.get("Recipient").and_then(Value::as_str)) => ks.push(Kind::FirstBlood),
+                Some("Ace") if self.is_me(e.get("Acer").and_then(Value::as_str)) => ks.push(Kind::Ace),
                 Some("GameEnd") => match e.get("Result").and_then(Value::as_str) {
-                    Some("Win") => out.extend([Kind::Victory, Kind::MatchEnd]),
-                    Some("Lose") => out.extend([Kind::Defeat, Kind::MatchEnd]),
-                    _ => out.push(Kind::MatchEnd),
+                    Some("Win") => ks.extend([Kind::Victory, Kind::MatchEnd]),
+                    Some("Lose") => ks.extend([Kind::Defeat, Kind::MatchEnd]),
+                    _ => ks.push(Kind::MatchEnd),
                 },
                 Some("DragonKill") | Some("BaronKill") | Some("HeraldKill") | Some("TurretKilled") | Some("InhibKilled") if self.is_me(killer) => {
-                    out.push(Kind::Objective)
+                    ks.push(Kind::Objective)
                 }
                 _ => {}
             }
+            out.extend(ks.into_iter().map(|k| (k, time)));
         }
         out
     }
@@ -83,12 +93,46 @@ pub fn run(tx: Sender<TriggerEvent>) {
         sleep(Duration::from_secs(3));
     };
     let mut t = LolTracker::new(&me);
+    // Dados soltos da partida para o match.json (melhor esforço).
+    if let Some(g) = get(&agent, "/gamestats") {
+        for (key, from) in [("mode", "gameMode"), ("map", "mapName")] {
+            if let Some(v) = g.get(from).and_then(Value::as_str) {
+                crate::events::set_info(Game::Lol, key, v);
+            }
+        }
+    }
+    if let Some(Value::Array(players)) = get(&agent, "/playerlist") {
+        let mine = players.iter().find(|p| {
+            let n = p.get("riotIdGameName").or_else(|| p.get("summonerName")).and_then(Value::as_str);
+            n.is_some_and(|n| n.split('#').next() == Some(me.split('#').next().unwrap_or(&me)))
+        });
+        if let Some(c) = mine.and_then(|p| p.get("championName")).and_then(Value::as_str) {
+            crate::events::set_info(Game::Lol, "champion", c);
+        }
+    }
     let _ = tx.send(TriggerEvent::now(Game::Lol, Kind::MatchStart));
     loop {
         match get(&agent, "/eventlist") {
             Some(v) => {
-                for k in t.feed(&v) {
-                    let _ = tx.send(TriggerEvent::now(Game::Lol, k));
+                let found = t.feed_timed(&v);
+                if !found.is_empty() {
+                    // O jogo diz quando o evento aconteceu; a gente só o vê no próximo
+                    // poll. Recua o instante pelo atraso para o clip sair centrado.
+                    let now_game = get(&agent, "/gamestats").and_then(|g| g.get("gameTime").and_then(Value::as_f64));
+                    for (k, time) in found {
+                        let late = match (now_game, time) {
+                            (Some(n), Some(e)) => (n - e).clamp(0.0, 10.0),
+                            _ => 0.0,
+                        };
+                        let mut ev = TriggerEvent::now(Game::Lol, k);
+                        if let Some(at) = ev.at.checked_sub(Duration::from_secs_f64(late)) {
+                            ev = ev.at(at);
+                        }
+                        if let Some(e) = time {
+                            ev = ev.clock(e as f32);
+                        }
+                        let _ = tx.send(ev);
+                    }
                 }
             }
             None => {
@@ -134,6 +178,17 @@ mod tests {
         let mut t = LolTracker::new("Eu");
         let list = json!({"Events":[{"EventID":0,"EventName":"GameEnd","Result":"Lose"}]});
         assert_eq!(t.feed(&list), vec![Kind::Defeat, Kind::MatchEnd]);
+    }
+
+    #[test]
+    fn events_carry_game_time() {
+        let mut t = LolTracker::new("Eu");
+        let list = json!({"Events":[
+            {"EventID":0,"EventName":"ChampionKill","KillerName":"Eu","VictimName":"X","EventTime":312.4},
+            {"EventID":1,"EventName":"GameEnd","Result":"Win","EventTime":1800.0},
+        ]});
+        assert_eq!(t.feed_timed(&list), vec![
+            (Kind::Kill, Some(312.4)), (Kind::Victory, Some(1800.0)), (Kind::MatchEnd, Some(1800.0))]);
     }
 
     #[test]

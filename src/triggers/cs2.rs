@@ -27,8 +27,12 @@ pub struct Cs2Tracker {
     kills: Option<i64>,
     deaths: Option<i64>,
     assists: Option<i64>,
-    map: Option<String>,
+    pub map: Option<String>,
+    pub mode: Option<String>,
     gameover: bool,
+    warmup: bool,
+    /// Round atual (se o GSI mandar).
+    pub round: Option<u16>,
 }
 
 impl Cs2Tracker {
@@ -42,6 +46,9 @@ impl Cs2Tracker {
                 self.gameover = false;
             }
             self.map = Some(m.to_string());
+            self.mode = v.pointer("/map/mode").and_then(Value::as_str).map(str::to_string);
+            self.warmup = v.pointer("/map/phase").and_then(Value::as_str) == Some("warmup");
+            self.round = v.pointer("/map/round").and_then(Value::as_u64).map(|r| r as u16 + 1);
             let over = v.pointer("/map/phase").and_then(Value::as_str) == Some("gameover");
             if over && !self.gameover {
                 out.push(Kind::MatchEnd);
@@ -63,7 +70,7 @@ impl Cs2Tracker {
                 Some(prev) if k > prev => {
                     out.push(if round_kills >= 3 { Kind::MultiKill(round_kills.min(5) as u8) } else { Kind::Kill });
                 }
-                Some(prev) if k < prev => out.push(Kind::MatchStart), // placar zerou
+                Some(prev) if k < prev && !out.contains(&Kind::MatchStart) => out.push(Kind::MatchStart), // placar zerou
                 _ => {}
             }
             self.kills = Some(k); // também reinicia se a partida zerou
@@ -80,6 +87,15 @@ impl Cs2Tracker {
             }
             self.deaths = Some(d);
         }
+        if self.warmup {
+            // Aquecimento não vira clip (os contadores já foram atualizados acima).
+            out.retain(|k| matches!(k, Kind::MatchStart | Kind::MatchEnd));
+        }
+        // O fim da partida vai por último: a kill que decidiu o jogo ainda pertence a ela.
+        if let Some(i) = out.iter().position(|k| *k == Kind::MatchEnd) {
+            let end = out.remove(i);
+            out.push(end);
+        }
         out
     }
 }
@@ -95,8 +111,17 @@ pub fn run(port: u16, tx: Sender<TriggerEvent>) {
         let _ = req.as_reader().read_to_string(&mut body);
         let _ = req.respond(tiny_http::Response::empty(200));
         if let Ok(v) = serde_json::from_str::<Value>(&body) {
-            for k in tracker.feed(&v) {
-                let _ = tx.send(TriggerEvent::now(Game::Cs2, k));
+            let kinds = tracker.feed(&v);
+            if kinds.contains(&Kind::MatchStart) {
+                if let Some(m) = &tracker.map {
+                    crate::events::set_info(Game::Cs2, "map", m);
+                }
+                if let Some(m) = &tracker.mode {
+                    crate::events::set_info(Game::Cs2, "mode", m);
+                }
+            }
+            for k in kinds {
+                let _ = tx.send(TriggerEvent::now(Game::Cs2, k).round(tracker.round));
             }
         }
     }
@@ -132,7 +157,23 @@ mod tests {
         assert!(t.feed(&mk("de_dust2", "live")).is_empty());
         assert_eq!(t.feed(&mk("de_dust2", "gameover")), vec![Kind::MatchEnd]);
         assert!(t.feed(&mk("de_dust2", "gameover")).is_empty(), "fim só uma vez");
+        let last = json!({"provider":{"steamid":"1"},"map":{"name":"de_x","phase":"live"},"player":{"steamid":"1","match_stats":{"kills":1,"deaths":0}}});
+        let over = json!({"provider":{"steamid":"1"},"map":{"name":"de_x","phase":"gameover"},"player":{"steamid":"1","match_stats":{"kills":2,"deaths":0}}});
+        let mut t2 = Cs2Tracker::default();
+        t2.feed(&last);
+        assert_eq!(t2.feed(&over), vec![Kind::Kill, Kind::MatchEnd], "kill final antes do fim");
         assert_eq!(t.feed(&mk("de_mirage", "warmup")), vec![Kind::MatchStart]);
+    }
+
+    #[test]
+    fn warmup_is_ignored_and_round_is_tracked() {
+        let mut t = Cs2Tracker::default();
+        let mk = |k: i64, phase: &str, round: i64| json!({"provider":{"steamid":"1"},"map":{"name":"de_x","phase":phase,"round":round},
+            "player":{"steamid":"1","match_stats":{"kills":k,"deaths":0},"state":{"round_kills":1}}});
+        assert_eq!(t.feed(&mk(0, "warmup", 0)), vec![Kind::MatchStart]);
+        assert!(t.feed(&mk(1, "warmup", 0)).is_empty(), "kill no aquecimento");
+        assert_eq!(t.feed(&mk(2, "live", 4)), vec![Kind::Kill]);
+        assert_eq!(t.round, Some(5));
     }
 
     #[test]
