@@ -1,9 +1,17 @@
-mod ui;
+mod clips_view;
+mod native;
+mod settings;
+mod autostart;
+mod guide;
+mod look;
+mod thumbs;
+mod pick;
+mod player;
+mod pubg_view;
 mod update;
 mod window;
 
 use clutch_core::{base::config::{self, Config}, Engine};
-use std::thread;
 
 fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().collect();
@@ -34,41 +42,43 @@ fn main() -> anyhow::Result<()> {
     if let Some(e) = cfg0.validate().first() {
         clutch_core::clog!("[config] {e} Corrija na tela de configuração.");
     }
-    let ui_port = cfg0.ui_port;
-    let url = format!("http://127.0.0.1:{ui_port}");
     // Uma cópia só: a trava do Windows existe enquanto o processo viver. A segunda só mostra a tela.
     if !window::single_instance() {
         if args.get(1).map(String::as_str) != Some("--background") {
-            window::open(&url);
+            window::ask_running_to_open();
         }
-        return Ok(());
-    }
-    // Sem a porta não há tela nem como encerrar: avisa em vez de gravar escondido.
-    if std::net::TcpListener::bind(("127.0.0.1", ui_port)).is_err() {
-        let msg = format!("A porta {ui_port} está sendo usada por outro programa. Feche-o ou mude ui_port em {}.", path.display());
-        clutch_core::clog!("{msg}");
-        window::alert(&msg);
         return Ok(());
     }
     // O app vive na bandeja: solta o console para não ficar uma janela preta aberta.
     #[cfg(windows)]
     {
         unsafe {
-            let _ = windows::Win32::System::Console::FreeConsole();
+            use windows::Win32::{Foundation::HANDLE, System::Console::*};
+            let _ = FreeConsole();
+            // Sem isto sobram identificadores mortos e abrir outro programa falha (os error 6).
+            for stream in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
+                let _ = SetStdHandle(stream, HANDLE::default());
+            }
         }
     }
     let engine = Engine::start(cfg0, path.clone(), None);
     let engine = std::sync::Arc::new(engine);
-    { let engine = engine.clone(); thread::spawn(move || ui::run(engine)); }
 
-    clutch_core::clog!("Clutch Replay ativo. Configuração: {url}");
+    clutch_core::clog!("Clutch Replay ativo.");
     // Iniciado junto com o Windows fica só na bandeja; aberto por você, mostra a janela.
     if args.get(1).map(String::as_str) != Some("--background") {
-        window::open(&url);
+        native::show(&engine);
     }
     update::start(engine.clone());
-    window::run(engine, url);
+    window::run(engine);
     update::run_pending();
+    if native::RESTART.load(std::sync::atomic::Ordering::SeqCst) {
+        // Solta a trava antes, senão a cópia nova acha que já há uma aberta.
+        window::release_instance();
+        if let Err(e) = std::env::current_exe().and_then(|exe| std::process::Command::new(exe).arg("--background").spawn()) {
+            clutch_core::clog!("[janela] não consegui reiniciar na bandeja: {e}");
+        }
+    }
     Ok(())
 }
 

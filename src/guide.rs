@@ -1,0 +1,63 @@
+//! Guia de uso, na janela nativa.
+use crate::look::Palette;
+use eframe::egui;
+
+const GUIDE: [(&str, &[&str]); 8] = [
+    ("Primeiros passos", &[
+        "O app fica no ícone perto do relógio (às vezes atrás da seta ^). Clique para abrir a janela; botão direito para encerrar. Fechar a janela não para a gravação.",
+        "Com um jogo aberto, ele grava os últimos segundos na memória. Nada vai para o disco até um gatilho.",
+        "Aperte F8 para salvar um clip. Os tempos de antes e depois ficam em Memória e tempos.",
+        "Os clips aparecem no Início e na Biblioteca e tocam dentro do app, com um marcador na linha do tempo para cada evento.",
+        "Toda mudança nas configurações é salva na hora; o botão Desfazer volta a anterior.",
+    ]),
+    ("Clips automáticos", &[
+        "League of Legends: funciona sozinho durante a partida.",
+        "Counter-Strike 2: em Jogos, instale a integração e reinicie o CS2.",
+        "PUBG: a leitura de quadros pode causar perda massiva de desempenho; deixe desativada. Se for usar, calibre em Jogos com um quadro guardado ou um print colorido da tela inteira.",
+        "Em Gatilhos e atalho você escolhe quais eventos viram clip.",
+        "F8 não responde no jogo? Mude \"Como captar a tecla\" para Leitura de teclado. É mais visível para anticheat; confira a política do jogo.",
+    ]),
+    ("Gatilho por voz", &[
+        "Escolha uma frase de pelo menos 1 segundo, como \"clipa isso agora\".",
+        "Grave de 3 a 10 amostras, clique em Treinar e marque Ativar.",
+        "Use Testar frase. Fale também outras coisas: se ele reconhecer, diminua a sensibilidade.",
+        "O microfone só é escutado com um jogo aberto. Apagar as amostras desliga o gatilho.",
+    ]),
+    ("Áudio", &[
+        "Para jogo, Discord e navegador, use \"Jogo, sistema e microfone\": o jogo não entra em dobro.",
+        "Se o som estourar, baixe os volumes (80% é o padrão). O medidor mostra \"no limite\" quando está alto demais.",
+    ]),
+    ("Qualidade e desempenho", &[
+        "Num PC bom: 1080p, 60 FPS, até 20 Mb/s. Mais que isso pesa no jogo, no disco e na RAM.",
+        "Mudar o vídeo esvazia o que estava no buffer.",
+        "Os avisos na tela podem causar lag, por isso vêm desligados.",
+        "Em Armazenamento, defina um limite de espaço para ser avisado. O app não apaga clips sozinho.",
+    ]),
+    ("Jogos fora da lista", &[
+        "Deixe o jogo em tela cheia. Depois, no Início, responda à pergunta \"É um jogo?\".",
+        "Aceito, ele grava com F8 e voz, numa pasta com o nome do executável. Não há clip automático.",
+    ]),
+    ("Atualização", &[
+        "O app procura e baixa versões novas com o jogo fechado; instale em Sistema.",
+        "Com um jogo aberto, ele pergunta antes de parar a gravação.",
+    ]),
+    ("Se algo der errado", &[
+        "Em Diagnóstico, veja o estado de cada fonte e onde fica o registro do app.",
+        "Clip não saiu: confira se o jogo aparece como detectado no Início.",
+        "Sem som: confira \"O que gravar\" e o microfone escolhido.",
+    ]),
+];
+
+pub fn show(ui: &mut egui::Ui, p: Palette) {
+    ui.set_max_width(760.0);
+    for (title, items) in GUIDE {
+        ui.add_space(14.0);
+        ui.label(crate::look::strong(title));
+        crate::look::card(ui, p, 14, |ui| {
+            ui.set_width(ui.available_width());
+            for item in items {
+                ui.label(format!("•  {item}"));
+            }
+        });
+    }
+}

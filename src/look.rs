@@ -1,0 +1,372 @@
+//! Visual da janela, igual ao da 0.3.8: cores e fontes de cada tema, fundo, ícones e componentes.
+use eframe::egui::{self, pos2, vec2, Align2, Color32, CornerRadius, FontData, FontFamily, FontId, Rect, RichText, Sense, Stroke, StrokeKind};
+use std::sync::Arc;
+
+/// As cores vêm de um arquivo só, com uma linha por tema.
+const CSS: &str = include_str!("themes.css");
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Palette {
+    pub bg: Color32,
+    pub surface: Color32,
+    pub surface2: Color32,
+    pub text: Color32,
+    pub muted: Color32,
+    pub line: Color32,
+    pub accent: Color32,
+    pub on_accent: Color32,
+}
+
+/// `#rgb` ou `#rrggbb` do valor `--nome` dentro de uma linha de tema.
+fn color(block: &str, name: &str) -> Option<Color32> {
+    let start = block.find(&format!("--{name}:#"))? + name.len() + 4;
+    let hex: String = block[start..].chars().take_while(char::is_ascii_hexdigit).collect();
+    let full: String = match hex.len() {
+        3 => hex.chars().flat_map(|c| [c, c]).collect(),
+        6 => hex,
+        _ => return None,
+    };
+    let v = u32::from_str_radix(&full, 16).ok()?;
+    Some(Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8))
+}
+
+fn find(theme: &str) -> Option<Palette> {
+    let prefix = format!("html[data-theme={theme}]{{--bg:");
+    let block = CSS.lines().find(|l| l.starts_with(&prefix))?;
+    let c = |n| color(block, n);
+    Some(Palette { bg: c("bg")?, surface: c("surface")?, surface2: c("surface2")?, text: c("text")?, muted: c("muted")?, line: c("line")?, accent: c("accent")?, on_accent: c("on-accent")? })
+}
+
+pub fn palette(theme: &str) -> Palette {
+    find(theme).or_else(|| find("carta-registro")).expect("o tema padrão existe no arquivo")
+}
+
+fn base(theme: &str) -> &str {
+    theme.trim_end_matches("-escuro")
+}
+
+pub fn theme_name(theme: &str) -> String {
+    let name = match base(theme) {
+        "instrumentacao" => "Instrumentação",
+        "carta-registro" => "Carta de registro",
+        "avionica" => "Aviônica",
+        "rack-audio" => "Rack de áudio",
+        "cartao-perfurado" => "Cartão perfurado",
+        "suico" => "Suíço",
+        "brutalista" => "Brutalista",
+        "carta-nautica" => "Carta náutica",
+        "lcd" => "LCD portátil",
+        "prancha" => "Prancha de engenharia",
+        other => other,
+    };
+    if theme.ends_with("-escuro") { format!("{name} (escuro)") } else { name.to_string() }
+}
+
+pub fn bold(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name("negrito".into()))
+}
+
+pub fn strong(text: impl Into<String>) -> RichText {
+    RichText::new(text).font(bold(14.0))
+}
+
+/// Fontes do Windows equivalentes às de cada tema (normal, negrito).
+fn font_files(theme: &str) -> (&'static str, &'static str) {
+    match base(theme) {
+        "carta-nautica" => ("pala.ttf", "palab.ttf"),
+        "carta-registro" | "cartao-perfurado" | "lcd" => ("cour.ttf", "courbd.ttf"),
+        "avionica" => ("bahnschrift.ttf", "bahnschrift.ttf"),
+        "instrumentacao" => ("ARIALN.TTF", "ARIALNB.TTF"),
+        "prancha" => ("consola.ttf", "consolab.ttf"),
+        _ => ("arial.ttf", "arialbd.ttf"),
+    }
+}
+
+fn install_fonts(ctx: &egui::Context, theme: &str) {
+    let mut fonts = egui::FontDefinitions::default();
+    let dir = std::env::var_os("WINDIR").map(std::path::PathBuf::from).unwrap_or_default().join("Fonts");
+    let (regular, heavy) = font_files(theme);
+    // A família "negrito" sempre existe, mesmo se a fonte do Windows faltar.
+    let mut bold_chain = fonts.families[&FontFamily::Proportional].clone();
+    for (key, file, strong) in [("tema", regular, false), ("tema-negrito", heavy, true)] {
+        let Ok(bytes) = std::fs::read(dir.join(file)) else { continue };
+        fonts.font_data.insert(key.into(), Arc::new(FontData::from_owned(bytes)));
+        if strong {
+            bold_chain.insert(0, key.into());
+        } else {
+            fonts.families.entry(FontFamily::Proportional).or_default().insert(0, key.into());
+        }
+    }
+    fonts.families.insert(FontFamily::Name("negrito".into()), bold_chain);
+    ctx.set_fonts(fonts);
+}
+
+/// Aplica cores, cantos e (quando o tema muda) as fontes.
+pub fn apply(ctx: &egui::Context, theme: &str, fonts: &mut String) {
+    if fonts != theme {
+        install_fonts(ctx, theme);
+        *fonts = theme.to_string();
+    }
+    let p = palette(theme);
+    let dark = u32::from(p.bg.r()) + u32::from(p.bg.g()) + u32::from(p.bg.b()) < 384;
+    let mut v = if dark { egui::Visuals::dark() } else { egui::Visuals::light() };
+    v.panel_fill = p.bg;
+    v.window_fill = p.surface;
+    v.window_stroke = Stroke::new(1.0, p.line);
+    v.extreme_bg_color = p.surface2;
+    v.override_text_color = Some(p.text);
+    v.selection.bg_fill = p.accent;
+    v.selection.stroke.color = p.on_accent;
+    v.hyperlink_color = p.accent;
+    v.slider_trailing_fill = true;
+    v.widgets.noninteractive.bg_stroke.color = p.line;
+    for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
+        w.bg_fill = p.surface2;
+        w.weak_bg_fill = p.surface2;
+        w.corner_radius = CornerRadius::same(8);
+        w.bg_stroke = Stroke::new(1.0, p.line);
+    }
+    v.widgets.hovered.bg_stroke = Stroke::new(1.0, p.accent);
+    ctx.set_visuals(v);
+    ctx.all_styles_mut(|s| {
+        s.spacing.button_padding = vec2(12.0, 7.0);
+        s.spacing.item_spacing = vec2(8.0, 6.0);
+        s.spacing.interact_size.y = 30.0;
+        s.spacing.slider_width = 260.0;
+        for (style, size) in [(egui::TextStyle::Body, 14.0), (egui::TextStyle::Button, 14.0), (egui::TextStyle::Small, 12.0), (egui::TextStyle::Heading, 18.0)] {
+            if let Some(font) = s.text_styles.get_mut(&style) {
+                font.size = size;
+            }
+        }
+    });
+}
+
+/// Textura de fundo dos temas de carta: arcos (náutica) ou grade (registro e prancha).
+pub fn background(painter: &egui::Painter, rect: Rect, theme: &str) {
+    let p = palette(theme);
+    let faint = Stroke::new(1.0, p.line.gamma_multiply(0.28));
+    match base(theme) {
+        "carta-nautica" => {
+            let center = pos2(rect.right(), rect.top());
+            let reach = rect.size().length();
+            let mut r = 31.0;
+            while r < reach {
+                painter.circle_stroke(center, r, faint);
+                r += 31.0;
+            }
+        }
+        "carta-registro" | "prancha" => {
+            let mut x = rect.left();
+            while x < rect.right() {
+                painter.line_segment([pos2(x, rect.top()), pos2(x, rect.bottom())], faint);
+                x += 22.0;
+            }
+            let mut y = rect.top();
+            while y < rect.bottom() {
+                painter.line_segment([pos2(rect.left(), y), pos2(rect.right(), y)], faint);
+                y += 22.0;
+            }
+        }
+        _ => {}
+    }
+}
+
+#[derive(Clone, Copy)]
+pub enum Icon {
+    Brand,
+    Home,
+    Library,
+    Settings,
+    Target,
+    Plus,
+}
+
+type Lines = &'static [&'static [(f32, f32)]];
+
+/// Desenhos numa grade de 24, como os ícones SVG da versão anterior: (linhas, círculos).
+fn strokes(icon: Icon) -> (Lines, &'static [(f32, f32, f32)]) {
+    match icon {
+        Icon::Brand => (&[&[(15.0, 6.0), (15.0, 18.0)], &[(16.5, 12.5), (21.0, 18.0)]], &[]),
+        Icon::Home => (&[&[(3.0, 11.0), (12.0, 3.0), (21.0, 11.0)], &[(5.0, 10.0), (5.0, 20.0), (19.0, 20.0), (19.0, 10.0)]], &[]),
+        Icon::Library => (&[&[(3.0, 5.0), (21.0, 5.0), (21.0, 19.0), (3.0, 19.0), (3.0, 5.0)], &[(10.0, 9.0), (15.0, 12.0), (10.0, 15.0), (10.0, 9.0)]], &[]),
+        Icon::Settings => (&[&[(4.0, 7.0), (14.0, 7.0)], &[(18.0, 7.0), (20.0, 7.0)], &[(4.0, 17.0), (6.0, 17.0)], &[(10.0, 17.0), (20.0, 17.0)]], &[(16.0, 7.0, 2.0), (8.0, 17.0, 2.0)]),
+        Icon::Target => (&[&[(12.0, 2.0), (12.0, 8.0)], &[(12.0, 16.0), (12.0, 22.0)], &[(2.0, 12.0), (8.0, 12.0)], &[(16.0, 12.0), (22.0, 12.0)]], &[(12.0, 12.0, 7.0)]),
+        Icon::Plus => (&[&[(12.0, 5.0), (12.0, 19.0)], &[(5.0, 12.0), (19.0, 12.0)]], &[]),
+    }
+}
+
+pub fn icon(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color32) {
+    let at = |(x, y): (f32, f32)| rect.min + vec2(x, y) * (rect.width() / 24.0);
+    let stroke = Stroke::new((rect.width() / 24.0 * if matches!(icon, Icon::Brand) { 2.2 } else { 1.7 }).max(1.0), color);
+    if matches!(icon, Icon::Brand) {
+        for t in [[(7.0, 6.5), (1.5, 12.0), (7.0, 17.5)], [(12.0, 6.5), (6.5, 12.0), (12.0, 17.5)], [(15.0, 6.0), (22.5, 9.5), (15.0, 13.0)]] {
+            painter.add(egui::Shape::convex_polygon(t.map(at).to_vec(), color, Stroke::NONE));
+        }
+    }
+    let (lines, circles) = strokes(icon);
+    for line in lines {
+        painter.add(egui::Shape::line(line.iter().map(|&p| at(p)).collect(), stroke));
+    }
+    for &(x, y, r) in circles {
+        painter.circle_stroke(at((x, y)), r * rect.width() / 24.0, stroke);
+    }
+}
+
+/// Quadrado na cor de destaque com a marca do app.
+pub fn logo(ui: &mut egui::Ui, p: Palette, size: f32) {
+    let (rect, _) = ui.allocate_exact_size(vec2(size, size), Sense::hover());
+    ui.painter().rect_filled(rect, CornerRadius::same(8), p.accent);
+    icon(ui.painter(), rect.shrink(size * 0.1), Icon::Brand, p.on_accent);
+}
+
+/// Item da barra lateral: ícone, nome e destaque quando é a tela atual.
+pub fn nav_item(ui: &mut egui::Ui, p: Palette, glyph: Option<Icon>, label: &str, on: bool) -> bool {
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 38.0), Sense::click());
+    let color = if on { p.on_accent } else { p.text };
+    if on {
+        ui.painter().rect_filled(rect, CornerRadius::same(8), p.accent);
+    } else if response.hovered() || response.has_focus() {
+        ui.painter().rect_filled(rect, CornerRadius::same(8), p.surface2);
+    }
+    let mut x = rect.left() + 12.0;
+    if let Some(glyph) = glyph {
+        icon(ui.painter(), Rect::from_min_size(pos2(x, rect.center().y - 9.0), vec2(18.0, 18.0)), glyph, color);
+        x += 28.0;
+    }
+    let font = if on { bold(14.0) } else { FontId::proportional(14.0) };
+    ui.painter().text(pos2(x, rect.center().y), Align2::LEFT_CENTER, label, font, color);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+    response.clicked()
+}
+
+/// Item recuado do submenu, com a barra de destaque no atual.
+pub fn sub_item(ui: &mut egui::Ui, p: Palette, label: &str, on: bool) -> bool {
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 27.0), Sense::click());
+    if on {
+        ui.painter().rect_filled(rect, CornerRadius::same(6), p.surface2);
+        ui.painter().rect_filled(Rect::from_min_size(rect.min, vec2(3.0, rect.height())), CornerRadius::same(2), p.accent);
+    } else if response.hovered() || response.has_focus() {
+        ui.painter().rect_filled(rect, CornerRadius::same(6), p.surface2);
+    }
+    let font = if on { bold(13.0) } else { FontId::proportional(13.0) };
+    ui.painter().text(pos2(rect.left() + 10.0, rect.center().y), Align2::LEFT_CENTER, label, font, p.text);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+    response.clicked()
+}
+
+pub fn card<R>(ui: &mut egui::Ui, p: Palette, margin: i8, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    egui::Frame::new().fill(p.surface).stroke(Stroke::new(1.0, p.line)).corner_radius(12).inner_margin(margin).show(ui, add).inner
+}
+
+pub fn heading(ui: &mut egui::Ui, p: Palette, glyph: Icon, title: &str) -> egui::Response {
+    ui.add_space(14.0);
+    let response = ui.horizontal(|ui| {
+        let (rect, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
+        icon(ui.painter(), rect, glyph, p.text);
+        ui.label(RichText::new(title).font(bold(15.0)));
+    });
+    ui.add_space(4.0);
+    response.response
+}
+
+/// Separador acima do bloco que vai começar; o primeiro do cartão não precisa.
+pub fn divider(ui: &egui::Ui, p: Palette) {
+    let top = ui.cursor().top();
+    if top > ui.max_rect().top() + 1.0 {
+        ui.painter().hline(ui.max_rect().x_range(), top - ui.spacing().item_spacing.y / 2.0, Stroke::new(1.0, p.line));
+    }
+}
+
+/// Linha de duas colunas: nome e explicação à esquerda, controle à direita.
+pub fn row(ui: &mut egui::Ui, p: Palette, label: &str, note: &str, control: impl FnOnce(&mut egui::Ui)) {
+    let width = ui.available_width();
+    divider(ui, p);
+    ui.horizontal(|ui| {
+        // As duas colunas somam a largura toda: o espaço automático entre itens empurraria o cartão para fora.
+        let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.x, 0.0);
+        ui.add_space(16.0);
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.x = gap;
+            ui.set_width(width * 0.5 - 32.0);
+            ui.add_space(12.0);
+            ui.label(label);
+            if !note.is_empty() {
+                ui.label(RichText::new(note).small().color(p.muted));
+            }
+            ui.add_space(12.0);
+        });
+        ui.add_space(16.0);
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.x = gap;
+            ui.set_width(width * 0.5 - 24.0);
+            ui.add_space(12.0);
+            ui.horizontal_wrapped(control);
+            ui.add_space(8.0);
+        });
+    });
+}
+
+/// Bloco de linha inteira dentro do cartão.
+pub fn wide(ui: &mut egui::Ui, p: Palette, add: impl FnOnce(&mut egui::Ui)) {
+    divider(ui, p);
+    egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 12)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        add(ui);
+    });
+}
+
+/// Liga/desliga com o estado escrito ao lado.
+pub fn switch(ui: &mut egui::Ui, p: Palette, on: &mut bool, label: &str) {
+    let (rect, mut response) = ui.allocate_exact_size(vec2(46.0, 26.0), Sense::click());
+    if response.clicked() {
+        *on = !*on;
+        response.mark_changed();
+    }
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, *on, label));
+    let how = ui.ctx().animate_bool(response.id, *on);
+    let (fill, edge, knob) = if *on { (p.accent, p.accent, p.on_accent) } else { (p.surface, p.muted, p.muted) };
+    ui.painter().rect(rect, CornerRadius::same(13), fill, Stroke::new(2.0, edge), StrokeKind::Inside);
+    ui.painter().circle_filled(pos2(egui::lerp((rect.left() + 13.0)..=(rect.right() - 13.0), how), rect.center().y), 8.0, knob);
+    ui.label(if *on { "Ativado" } else { "Desativado" });
+}
+
+/// Número com botões − e +, como os campos da 0.3.8.
+pub fn stepper<N: egui::emath::Numeric>(ui: &mut egui::Ui, value: &mut N, min: N, max: N) {
+    let step = |v: N, by: f64| N::from_f64((v.to_f64() + by).clamp(min.to_f64(), max.to_f64()));
+    if ui.add(egui::Button::new("−").min_size(vec2(34.0, 34.0))).on_hover_text("Diminuir").clicked() {
+        *value = step(*value, -1.0);
+    }
+    ui.add_sized([96.0, 34.0], egui::DragValue::new(value).range(min..=max));
+    if ui.add(egui::Button::new("+").min_size(vec2(34.0, 34.0))).on_hover_text("Aumentar").clicked() {
+        *value = step(*value, 1.0);
+    }
+}
+
+/// Caixa com o valor e a barra ao lado.
+pub fn slider<N: egui::emath::Numeric>(ui: &mut egui::Ui, value: &mut N, min: N, max: N, shown: &str) {
+    egui::Frame::new().fill(ui.visuals().extreme_bg_color).corner_radius(8).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
+        ui.set_min_width(60.0);
+        ui.label(shown);
+    });
+    ui.add(egui::Slider::new(value, min..=max).show_value(false));
+}
+
+pub fn primary(p: Palette, text: &str) -> egui::Button<'static> {
+    egui::Button::new(RichText::new(text).font(bold(14.0)).color(p.on_accent)).fill(p.accent)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clutch_core::base::config::THEMES;
+
+    #[test]
+    fn every_theme_has_colors_and_a_readable_name() {
+        for t in THEMES {
+            assert!(find(t).is_some(), "tema sem cores: {t}");
+            assert_ne!(theme_name(t), t, "tema sem nome: {t}");
+        }
+        assert_eq!(theme_name("carta-nautica-escuro"), "Carta náutica (escuro)");
+        assert_eq!(color("--bg:#fff;", "bg"), Some(Color32::WHITE));
+    }
+}
