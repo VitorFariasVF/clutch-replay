@@ -103,6 +103,31 @@ pub fn scan(cfg: &Config) -> Value {
     json!({"root": root.display().to_string(), "days": days})
 }
 
+/// Bytes ocupados pelos clips (.mp4) nas pastas dos jogos. Só essas pastas: a base pode ser uma
+/// pasta sua com outros vídeos.
+pub fn usage_bytes(cfg: &Config) -> u64 {
+    fn walk(dir: &Path) -> u64 {
+        let Ok(entries) = fs::read_dir(dir) else { return 0 };
+        entries
+            .filter_map(Result::ok)
+            .map(|e| match e.file_type() {
+                // Atalhos para outras pastas não contam (e poderiam dar voltas).
+                Ok(t) if t.is_dir() => walk(&e.path()),
+                Ok(t) if t.is_file() && e.path().extension().is_some_and(|x| x == "mp4") => e.metadata().map_or(0, |m| m.len()),
+                _ => 0,
+            })
+            .sum()
+    }
+    use crate::capture::detect::{exe_stem, OTHER_GAMES};
+    let f = &cfg.folders;
+    let mut folders: Vec<&str> = vec![&f.cs2, &f.lol, &f.pubg, &f.other];
+    folders.extend(OTHER_GAMES.iter().map(|(_, n)| *n));
+    folders.extend(cfg.custom_games.iter().map(|e| exe_stem(e)));
+    folders.sort_unstable();
+    folders.dedup();
+    folders.iter().map(|name| walk(&cfg.output_dir.join(name))).sum()
+}
+
 /// Resolve um caminho relativo vindo do navegador, garantindo que fica dentro de `root`.
 pub fn safe_join(root: &Path, rel: &str) -> Option<PathBuf> {
     if rel.is_empty() || rel.contains('\0') || rel.contains('\\') || rel.split('/').any(|s| s == ".." || s.contains(':')) {
@@ -237,6 +262,20 @@ mod tests {
 
     fn rand_suffix() -> u128 {
         std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)
+    }
+
+    #[test]
+    fn usage_counts_only_clips_in_game_folders() {
+        let base = std::env::temp_dir().join(format!("clutch-usage-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let cfg = Config { output_dir: base.clone(), ..Config::default() };
+        let day = base.join(&cfg.folders.cs2).join("2026-12-05").join("partida-01");
+        std::fs::create_dir_all(&day).unwrap();
+        std::fs::write(day.join("a.mp4"), [0u8; 100]).unwrap();
+        std::fs::write(day.join("a.json"), [0u8; 50]).unwrap();
+        std::fs::write(base.join("filme-meu.mp4"), [0u8; 999]).unwrap();
+        assert_eq!(usage_bytes(&cfg), 100);
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]

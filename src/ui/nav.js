@@ -5,6 +5,10 @@ const SECTIONS = [['video','Vídeo'],['memoria','Memória e tempos'],['audio','�
   const tag = document.createElement('span');
   tag.className = 'vtag'; tag.textContent = 'v{VERSION}';
   document.querySelector('aside .brand').append(tag);
+  const guide = document.createElement('a');
+  guide.href = '/guia'; guide.textContent = '? Guia de uso';
+  if (location.pathname === '/guia') guide.setAttribute('aria-current', 'page');
+  document.querySelector('aside nav').append(guide);
   const config = document.querySelector('aside nav a[href="/#config"]');
   const toggle = document.createElement('button'), list = document.createElement('div');
   toggle.id = 'subtoggle'; toggle.type = 'button'; toggle.setAttribute('aria-label', 'Mostrar ou recolher as seções'); toggle.setAttribute('aria-controls', 'sub');
@@ -42,3 +46,21 @@ const SECTIONS = [['video','Vídeo'],['memoria','Memória e tempos'],['audio','�
   // Cartões e listas são montados depois: tira o href deles também.
   new MutationObserver(strip).observe(document.body, { childList: true, subtree: true });
 })();
+
+// Janela de confirmação no tema do app, no lugar das caixas do navegador. Resolve true no botão
+// principal; Esc ou "Cancelar" resolvem false.
+function modal(title, text, { ok = 'OK', cancel = 'Cancelar', danger = false } = {}) {
+  const d = document.createElement('dialog');
+  d.className = 'modal';
+  d.setAttribute('aria-labelledby', 'modal-title');
+  d.innerHTML = '<h2 id="modal-title"></h2><p></p><form method="dialog"><button value="no" autofocus></button><button value="yes"></button></form>';
+  const [no, yes] = d.querySelectorAll('button');
+  d.querySelector('h2').textContent = title;
+  d.querySelector('p').textContent = text;
+  yes.textContent = ok;
+  yes.className = danger ? 'primary destructive' : 'primary';
+  if (cancel) no.textContent = cancel; else no.remove();
+  document.body.append(d);
+  d.showModal();
+  return new Promise(done => d.addEventListener('close', () => { d.remove(); done(d.returnValue === 'yes'); }));
+}

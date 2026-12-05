@@ -197,3 +197,17 @@ html[data-theme=carta-nautica-escuro]{--bg:#0b1826;--surface:#112235;--surface2:
 html[data-theme=lcd-escuro]{--bg:#0b1a0b;--surface:#102410;--surface2:#173117;--text:#c9e66a;--muted:#9fbe45;--line:#35582a;--accent:#9bbc0f;--on-accent:#0f230b;--font:"Courier New",monospace}
 html[data-theme=carta-registro-escuro]{background-image:linear-gradient(#5f9c9418 1px,transparent 1px),linear-gradient(90deg,#5f9c9418 1px,transparent 1px);background-size:20px 20px}
 html[data-theme=carta-nautica-escuro]{background-image:repeating-radial-gradient(circle at 100% 0,transparent 0 30px,#6fa8c014 30px 31px)}
+
+/* Janela de confirmação */
+dialog.modal{width:min(440px,92vw);max-width:none;border-radius:var(--r);border:1px solid var(--line);border-top:4px solid var(--accent);padding:20px 22px;font:inherit}
+dialog.modal h2{margin:0 0 8px;font-size:16px}
+dialog.modal p{white-space:pre-line;color:var(--muted);margin:0 0 18px;overflow-wrap:anywhere}
+button.primary.destructive{background:var(--kill);border-color:var(--kill);color:var(--bg)}
+@media (prefers-reduced-motion:no-preference){dialog.modal[open]{animation:pop .15s ease-out}@keyframes pop{from{opacity:0;transform:translateY(8px) scale(.98)}}}
+.guide{max-width:760px}
+.guide .box{padding:4px 18px 12px}
+.guide li{margin:4px 0}
+
+/* Troca de página suave (Edge): sem clarão entre Configurações, Biblioteca e Guia. */
+@view-transition{navigation:auto}
+@media (prefers-reduced-motion:reduce){@view-transition{navigation:none}}

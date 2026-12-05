@@ -90,6 +90,12 @@ impl Engine {
         self.set_config(c)
     }
 
+    /// Espaço usado pelos clips e o limite escolhido (0 = sem limite).
+    pub fn storage(&self) -> Value {
+        let cfg = self.config();
+        json!({ "used_bytes": crate::library::usage_bytes(&cfg), "limit_gb": cfg.storage_limit_gb })
+    }
+
     /// Relatório de GPU e encoders (guardado; use [`Engine::refresh_gpu`] para refazer).
     pub fn gpu_report(&self) -> gpu::Report {
         self.gpu.lock().unwrap().get_or_insert_with(gpu::detect).clone()

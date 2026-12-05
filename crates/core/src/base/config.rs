@@ -275,6 +275,8 @@ pub struct Config {
     /// Nome do encoder H.264 de hardware. Vazio = o da GPU escolhida.
     pub encoder: String,
     /// Executáveis que você disse que são jogos (gravados com F8 e voz).
+    /// Limite de disco para os clips, em GB. 0 = sem limite. Só avisa: nada é apagado.
+    pub storage_limit_gb: u32,
     pub custom_games: Vec<String>,
     /// Executáveis que você disse que não são jogos.
     pub ignored_programs: Vec<String>,
@@ -307,6 +309,7 @@ impl Default for Config {
             hotkey_mode: "sistema".into(),
             gpu: "auto".into(),
             encoder: String::new(),
+            storage_limit_gb: 0,
             custom_games: Vec::new(),
             ignored_programs: Vec::new(),
             cs2_port: 3000,

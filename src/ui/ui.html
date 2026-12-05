@@ -35,6 +35,7 @@
 <script src="/nav.js"></script>
 <main>
 <div class="page" id="inicio">
+<div class="banner" id="diskbar" role="alert" hidden><span id="disktext"></span><button data-go="#config/armazenamento">Ver armazenamento</button></div>
 <div class="banner" id="askbar" hidden><span>Programa em tela cheia: <strong id="askexe"></strong>. É um jogo?</span><span><button class="primary" id="askyes">É um jogo</button> <button id="askno">Não é</button></span></div>
 <div class="banner" id="updbar" hidden><span id="updtext"></span><button class="primary" id="updgo">Instalar agora</button></div>
 <h2>Status</h2>
@@ -106,7 +107,7 @@
 <p><button onclick="vrec()">Gravar amostra (2,5 s)</button>
  <button onclick="post('/api/voice/train')">Treinar</button>
  <button id="v_test" onclick="vtest()">Testar frase (3 s)</button>
- <button onclick="if (confirm('Apagar as amostras e o modelo de voz?')) post('/api/voice/clear')">Apagar amostras</button></p>
+ <button onclick="vclear()">Apagar amostras</button></p>
 <p><small>Use uma frase de pelo menos 1 segundo, como "clipa isso agora": sons muito curtos falham ou disparam sozinhos. Grave de 3 a 10 amostras falando a frase do jeito normal de jogo. O áudio é processado só no seu PC,
  na memória; só as amostras que você grava aqui ficam salvas, e dá para apagá-las. Ligar/desligar vale na hora;
  depois de gravar amostras novas, clique em Treinar.</small></p>
@@ -154,6 +155,8 @@
 <section class="set" id="s-armazenamento">
 <h2><svg aria-hidden="true"><use href="#home"/></svg>Armazenamento</h2>
 <div class="box">
+<div class="row"><div><label for="storage_limit_gb">Limite de espaço dos clips (GB)</label><br><span class="note">0 = sem limite. Ao passar, o app só avisa: nada é apagado.</span></div><div><input id="storage_limit_gb" type="number" min="0" max="100000"></div></div>
+<div class="row"><div>Uso atual</div><div class="vol"><meter id="st_meter" min="0" max="100" high="90" optimum="0" value="0" aria-label="Uso do limite" hidden></meter><span id="st_used">—</span></div></div>
 <div class="row"><div><label for="output_dir">Pasta base</label></div><div><input id="output_dir"></div></div>
 </div>
 </section>
@@ -204,7 +207,7 @@
 </main>
 <script>
 const $ = id => document.getElementById(id);
-const NUM = ['buffer_secs','pre_secs','post_secs','manual_pre_secs','manual_post_secs','max_clip_secs','fps','bitrate_kbps','resolution'];
+const NUM = ['buffer_secs','pre_secs','post_secs','manual_pre_secs','manual_post_secs','max_clip_secs','fps','bitrate_kbps','resolution','storage_limit_gb'];
 function videoLabels() {
   const f = Number($('fps').value), b = Number($('bitrate_kbps').value), s = Number($('buffer_secs').value);
   $('fps_n').value = f + (f > 60 ? ' (alto)' : '');
@@ -314,6 +317,9 @@ async function vtest() {
   } catch (e) { out.textContent = 'Sem resposta do app.'; }
   b.disabled = false;
 }
+async function vclear() {
+  if (await modal('Apagar as amostras de voz?', 'As amostras e o modelo treinado são removidos, e o gatilho por voz é desligado.', { ok: 'Apagar', danger: true })) post('/api/voice/clear');
+}
 async function vrec() { $('msg').textContent = 'Gravando 2,5 s… fale a frase agora.'; await post('/api/voice/record'); }
 let pshot = null, rect = null, drag = null, pimg = null;
 function pdraw() {
@@ -401,7 +407,10 @@ async function recent() {
   const clips = lib.days.flatMap(d => d.matches.flatMap(m => m.clips).concat(d.loose).map(c => ({ ...c, game: d.game_label, date: d.date })));
   clips.sort((a, b) => (b.date + b.name).localeCompare(a.date + a.name));
   $('firstClip').hidden = clips.length > 0;
-  $('recent').innerHTML = clips.slice(0, 4).map(c => '<a class="card" href="/biblioteca"><video muted preload="metadata" tabindex="-1" src="/clip/' + c.file.split('/').map(encodeURIComponent).join('/') + '#t=1"></video><strong>' + esc(c.name) + '</strong><span class="note">' + esc(c.game) + ' · ' + esc(c.date.split('-').reverse().join('/')) + '</span></a>').join('');
+  const latest = clips.slice(0, 4), key = latest.map(c => c.file).join('|');
+  if ($('recent').dataset.key === key) return;
+  $('recent').dataset.key = key;
+  $('recent').innerHTML = latest.map(c => '<a class="card" href="/biblioteca"><video muted preload="metadata" tabindex="-1" src="/clip/' + c.file.split('/').map(encodeURIComponent).join('/') + '#t=1"></video><strong>' + esc(c.name) + '</strong><span class="note">' + esc(c.game) + ' · ' + esc(c.date.split('-').reverse().join('/')) + '</span></a>').join('');
 }
 
 // Áudio: modos prontos por cima das fontes; "Personalizado" mostra as três.
@@ -539,18 +548,33 @@ $('updcheck').onclick = async () => {
   $('updcheck').disabled = false;
 };
 $('updgo').onclick = $('updgo2').onclick = async () => {
-  if (!confirm('Instalar a versão nova? O app fecha e reabre sozinho.')) return;
+  if (!await modal('Instalar a versão nova?', 'O app fecha e reabre sozinho.', { ok: 'Instalar' })) return;
   const install = async stop => (await fetch('/api/update/install', { ...POST, body: JSON.stringify({ stop_recording: stop }) })).json();
   let j = await install(false);
   if (j.game_open) {
-    if (!confirm('Há um jogo aberto. Para instalar, a gravação para agora e o que está no buffer se perde. O jogo continua aberto e o app volta sozinho na bandeja. Instalar?')) return;
+    if (!await modal('Há um jogo aberto', 'Para instalar, a gravação para agora e o que está no buffer se perde. O jogo continua aberto e o app volta sozinho na bandeja.', { ok: 'Parar gravação e instalar', danger: true })) return;
     j = await install(true);
   }
-  if (!j.ok) { alert(j.error); return; }
+  if (!j.ok) { modal('Não deu para instalar', j.error, { cancel: null }); return; }
   document.body.textContent = 'Instalando a versão nova… o Clutch Replay vai reabrir. Pode fechar esta janela.';
 };
 $('askyes').onclick = () => post('/api/game', { exe: $('askexe').textContent, is_game: true });
 $('askno').onclick = () => post('/api/game', { exe: $('askexe').textContent, is_game: false });
+// Espaço dos clips: medir percorre as pastas, então só de minuto em minuto e ao mudar o limite.
+async function storage() {
+  let s;
+  try { s = await (await fetch('/api/storage')).json(); } catch (e) { return; }
+  const used = s.used_bytes / 1073741824, text = used.toFixed(1).replace('.', ',') + ' GB';
+  const over = s.limit_gb > 0 && used >= s.limit_gb;
+  $('st_used').textContent = s.limit_gb ? text + ' de ' + s.limit_gb + ' GB' + (over ? ' · limite atingido' : '') : text;
+  $('st_meter').hidden = !s.limit_gb;
+  $('st_meter').value = s.limit_gb ? Math.min(100, used / s.limit_gb * 100) : 0;
+  $('diskbar').hidden = !over;
+  $('disktext').textContent = 'Os clips ocupam ' + text + ', acima do limite de ' + s.limit_gb + ' GB. Apague alguns na Biblioteca ou aumente o limite.';
+}
+setInterval(storage, 60000); storage();
+$('storage_limit_gb').addEventListener('change', () => setTimeout(storage, 800));
+document.querySelector('[data-go]').onclick = e => location.hash = e.currentTarget.dataset.go;
 // Iniciar com o Windows fica no registro, não na configuração do motor.
 function autostart(on) {
   const opts = on === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on }) };
@@ -562,7 +586,7 @@ function autostart(on) {
 $('autostart').onchange = () => autostart($('autostart').checked);
 autostart();
 $('quit').onclick = async () => {
-  if (!confirm('Encerrar o Clutch Replay? A gravação para.')) return;
+  if (!await modal('Encerrar o Clutch Replay?', 'A gravação para.', { ok: 'Encerrar', danger: true })) return;
   await fetch('/api/quit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
   document.body.textContent = 'Clutch Replay encerrado. Pode fechar esta aba.';
 };

@@ -194,7 +194,7 @@ function clipAt(m, t) {
 }
 
 async function del(c) {
-  if (!confirm('Apagar este clip?\n\n' + c.name + (c.duration_secs ? ' (' + c.duration_secs + ' s)' : '') + '\n\nO arquivo é removido do disco e não dá para desfazer. A linha do tempo da partida continua.')) return;
+  if (!await modal('Apagar este clip?', c.name + (c.duration_secs ? ' (' + c.duration_secs + ' s)' : '') + '\n\nO arquivo é removido do disco e não dá para desfazer. A linha do tempo da partida continua.', { ok: 'Apagar', danger: true })) return;
   // O player segura o arquivo aberto (no Windows isso impede apagar): solta antes.
   const v = $('player'); v.pause(); v.removeAttribute('src'); v.load(); v.hidden = true; $('now').textContent = '';
   await new Promise(r => setTimeout(r, 300));

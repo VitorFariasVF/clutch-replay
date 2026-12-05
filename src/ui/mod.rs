@@ -1,6 +1,6 @@
 //! Tela de configuração: página local simples em http://127.0.0.1:<ui_port>.
 //! Sem visual definido de propósito; só formulário + JSON.
-use clutch_core::{library, setup::PubgTemplateReq, Engine};
+use clutch_core::{base::config::THEMES, library, setup::PubgTemplateReq, Engine};
 use serde_json::json;
 use std::sync::Arc;
 use tiny_http::{Header, Method, Request, Response, Server};
@@ -9,6 +9,7 @@ const PAGE: &str = include_str!("ui.html");
 const LIBRARY: &str = include_str!("library.html");
 const THEME_CSS: &str = include_str!("theme.css");
 const NAV_JS: &str = include_str!("nav.js");
+const GUIDE: &str = include_str!("guia.html");
 
 mod autostart;
 
@@ -65,6 +66,17 @@ fn reply(ctx: &Ctx, r: Result<(), Vec<String>>) -> Response<std::io::Cursor<Vec<
     }
 }
 
+/// Troca o tema padrão do HTML pelo escolhido, para a tela não piscar clara antes do script.
+fn themed(page: &str, theme: &str) -> String {
+    let theme = if THEMES.contains(&theme) { theme } else { "carta-registro" };
+    page.replacen("data-theme=\"carta-registro\"", &format!("data-theme=\"{theme}\""), 1)
+}
+
+fn html(ctx: &Ctx, page: &str) -> Response<std::io::Cursor<Vec<u8>>> {
+    Response::from_string(themed(page, &ctx.engine.config().theme))
+        .with_header(Header::from_bytes("Content-Type", "text/html; charset=utf-8").unwrap())
+}
+
 fn handle(ctx: &Ctx, port: u16, mut req: Request) {
     if !trusted(&req, port) {
         let _ = req.respond(Response::from_string("forbidden").with_status_code(403));
@@ -85,13 +97,15 @@ fn handle(ctx: &Ctx, port: u16, mut req: Request) {
 
     let resp = match (&method, path.as_str()) {
         (Method::Get, "/") => {
-            let r = Response::from_string(PAGE).with_header(Header::from_bytes("Content-Type", "text/html; charset=utf-8").unwrap());
-            let _ = req.respond(r);
+            let _ = req.respond(html(ctx, PAGE));
+            return;
+        }
+        (Method::Get, "/guia") => {
+            let _ = req.respond(html(ctx, GUIDE));
             return;
         }
         (Method::Get, "/biblioteca") => {
-            let r = Response::from_string(LIBRARY).with_header(Header::from_bytes("Content-Type", "text/html; charset=utf-8").unwrap());
-            let _ = req.respond(r);
+            let _ = req.respond(html(ctx, LIBRARY));
             return;
         }
         (Method::Get, "/nav.js") => {
@@ -176,6 +190,7 @@ fn handle(ctx: &Ctx, port: u16, mut req: Request) {
             let exe = v["exe"].as_str().unwrap_or_default();
             reply(ctx, ctx.engine.answer_game(exe, v["is_game"].as_bool()))
         }
+        (Method::Get, "/api/storage") => json_resp(200, ctx.engine.storage()),
         (Method::Get, "/api/levels") => json_resp(200, json!(clutch_core::base::health::levels())),
         (Method::Get, "/api/state") => json_resp(200, state(ctx, vec![])),
         (Method::Post, "/api/cs2/install") => match ctx.engine.install_cs2_integration() {
@@ -264,4 +279,17 @@ fn serve_clip(ctx: &Ctx, req: Request, raw: &str) {
         headers.push(Header::from_bytes("Content-Range", format!("bytes {start}-{end}/{len}")).unwrap());
     }
     let _ = req.respond(Response::new(tiny_http::StatusCode(status), headers, f.take(n), Some(n as usize), None));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_page_is_served_in_the_saved_theme() {
+        for page in [PAGE, LIBRARY, GUIDE] {
+            assert!(themed(page, "rack-audio").contains("data-theme=\"rack-audio\""));
+            assert!(themed(page, "\"><script>").contains("data-theme=\"carta-registro\""));
+        }
+    }
 }
