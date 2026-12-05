@@ -211,3 +211,8 @@ button.primary.destructive{background:var(--kill);border-color:var(--kill);color
 /* Troca de página suave (Edge): sem clarão entre Configurações, Biblioteca e Guia. */
 @view-transition{navigation:auto}
 @media (prefers-reduced-motion:reduce){@view-transition{navigation:none}}
+
+/* Lista de clips: linha clicável e cabeçalho que ordena */
+#clips tr.clip-row{cursor:pointer}
+#clips tr.clip-row:hover{background:var(--surface2)}
+#clips th button{background:transparent;border-color:transparent;padding:4px 6px;font-weight:700}

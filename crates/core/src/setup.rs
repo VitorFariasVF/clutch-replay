@@ -31,6 +31,9 @@ pub struct PubgTemplateReq {
     pub kind: String,
     /// Sensibilidade do reconhecimento (0 a 1).
     pub threshold: f32,
+    /// Um print enviado por você, já em cinza (640x360, um byte por ponto). Com ele, `shot` é ignorado.
+    #[serde(default)]
+    pub gray: Option<Vec<u8>>,
 }
 
 impl Engine {
@@ -196,7 +199,11 @@ impl Engine {
         if pubg::load_templates(&dir).len() >= pubg::MAX_TEMPLATES {
             return Err(format!("Limite de {} modelos; apague algum.", pubg::MAX_TEMPLATES));
         }
-        let shot = std::fs::read(pubg::shot_path(&dir, r.shot)).ok().and_then(|b| pubg::read_bmp(&b)).ok_or("Quadro não encontrado.")?;
+        let shot = match r.gray {
+            Some(px) if px.len() == pubg::W * pubg::H => pubg::Gray { w: pubg::W, h: pubg::H, px },
+            Some(_) => return Err("O print enviado tem tamanho inválido.".into()),
+            None => std::fs::read(pubg::shot_path(&dir, r.shot)).ok().and_then(|b| pubg::read_bmp(&b)).ok_or("Quadro não encontrado.")?,
+        };
         let t = pubg::make_template(&shot, r.x, r.y, r.w, r.h, &r.kind, r.threshold)?;
         pubg::save_template(&dir, &t).map_err(|e| e.to_string())
     }

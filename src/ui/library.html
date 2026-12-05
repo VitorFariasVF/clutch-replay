@@ -125,11 +125,31 @@ function stats(m) {
   return '<span class="stats">' + e.map(([k, n]) => esc(n) + ' ' + esc(kindName(k))).join(' · ') + '</span>';
 }
 
-function clipCards(clips) {
-  $('clips').innerHTML = clips.length ? '<h2>Clips</h2><table>' + clips.map((c, i) =>
-    '<tr data-f="' + esc(c.file) + '"><td>' + esc(kindName(c.kind)) + '</td><td>' + esc(c.name) + '</td><td>' + (c.duration_secs ? esc(c.duration_secs) + ' s' : '') + '</td><td>' + esc(c.size_mb) + ' MB</td><td><button data-i="' + i + '">Assistir</button> <a href="' + url(c.file) + '" download="' + esc(c.name) + '">Baixar</a> <button class="del" data-d="' + i + '">Apagar</button></td></tr>').join('') + '</table>' : '';
+// Ordenação da lista de clips: vale para todas as partidas enquanto a tela estiver aberta.
+const COLS = [['kind', 'Tipo'], ['name', 'Hora'], ['duration_secs', 'Duração'], ['size_mb', 'Tamanho']];
+let sortKey = 'name', sortDir = 1;
+
+function clipCards(list) {
+  if (!list.length) { $('clips').innerHTML = ''; return; }
+  const value = c => sortKey === 'kind' ? kindName(c.kind) : c[sortKey] ?? 0;
+  const clips = [...list].sort((a, b) => {
+    const x = value(a), y = value(b);
+    return sortDir * (typeof x === 'string' ? x.localeCompare(y, 'pt-BR') : x - y);
+  });
+  const head = COLS.map(([k, n]) => '<th' + (k === sortKey ? ' aria-sort="' + (sortDir > 0 ? 'ascending' : 'descending') + '"' : '') + '><button data-sort="' + k + '">' + n + (k === sortKey ? (sortDir > 0 ? ' ▲' : ' ▼') : '') + '</button></th>').join('');
+  $('clips').innerHTML = '<h2>Clips</h2><table><tr>' + head + '<th></th></tr>' + clips.map((c, i) =>
+    '<tr class="clip-row" data-f="' + esc(c.file) + '" data-p="' + i + '"><td>' + esc(kindName(c.kind)) + '</td><td>' + esc(c.name) + '</td><td>' + (c.duration_secs ? esc(c.duration_secs) + ' s' : '') + '</td><td>' + esc(c.size_mb) + ' MB</td><td><button data-i="' + i + '">Assistir</button> <a href="' + url(c.file) + '" download="' + esc(c.name) + '">Baixar</a> <button class="del" data-d="' + i + '">Apagar</button></td></tr>').join('') + '</table>';
+  $('clips').querySelectorAll('button[data-sort]').forEach(b => b.onclick = () => {
+    sortDir = b.dataset.sort === sortKey ? -sortDir : 1;
+    sortKey = b.dataset.sort;
+    clipCards(list);
+    $('clips').querySelector('button[data-sort="' + sortKey + '"]').focus();
+  });
+  // A linha inteira toca o clip; os botões e o link dela continuam fazendo só o deles.
+  $('clips').querySelectorAll('tr.clip-row').forEach(r => r.onclick = e => { if (!e.target.closest('button, a')) play(clips[Number(r.dataset.p)]); });
   $('clips').querySelectorAll('button[data-i]').forEach(b => b.onclick = () => play(clips[Number(b.dataset.i)]));
   $('clips').querySelectorAll('button.del').forEach(b => b.onclick = () => del(clips[Number(b.dataset.d)]));
+  if (curClip) $('clips').querySelectorAll('tr[data-f]').forEach(x => x.classList.toggle('cur', x.dataset.f === curClip.file));
 }
 
 function openLoose(d) {
