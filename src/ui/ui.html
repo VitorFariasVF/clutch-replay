@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="pt-BR" data-theme="carta-registro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Clutch Replay</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%22-1%20-1%2026%2026%22%3E%3Crect%20x%3D%22-1%22%20y%3D%22-1%22%20width%3D%2226%22%20height%3D%2226%22%20rx%3D%226%22%20fill%3D%22%234fd6fb%22%2F%3E%3Cpath%20fill%3D%22%2304121d%22%20d%3D%22M7%206.5L1.5%2012%207%2017.5zM12%206.5L6.5%2012l5.5%205.5zM15%206l7.5%203.5L15%2013z%22%2F%3E%3Cpath%20fill%3D%22none%22%20stroke%3D%22%2304121d%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%20d%3D%22M15%206v12M16.5%2012.5L21%2018%22%2F%3E%3C%2Fsvg%3E">
 <link rel="stylesheet" href="/theme.css"></head>
 <body>
 <svg style="display:none">
@@ -29,10 +30,13 @@
 <a href="/biblioteca"><svg aria-hidden="true"><use href="#lib"/></svg>Biblioteca</a>
 <a href="/#config"><svg aria-hidden="true"><use href="#cfg"/></svg>Configurações</a>
 </nav>
-<div class="foot"><strong class="rec"><span class="dot"></span><span id="rec">Carregando…</span></strong><label for="theme">Tema</label><select id="theme"><button><selectedcontent></selectedcontent></button><option value="instrumentacao">Instrumentação</option><option value="carta-registro">Carta de registro</option><option value="avionica">Aviônica</option><option value="rack-audio">Rack de áudio</option><option value="cartao-perfurado">Cartão perfurado</option><option value="suico">Suíço</option><option value="brutalista">Brutalista</option><option value="carta-nautica">Carta náutica</option><option value="lcd">LCD portátil</option><option value="prancha">Prancha de engenharia</option></select><span id="ver" class="note"></span></div>
+<div class="foot"><strong class="rec"><span class="dot"></span><span id="rec">Carregando…</span></strong><label for="theme">Tema</label><select id="theme"><button><selectedcontent></selectedcontent></button><option value="instrumentacao">Instrumentação</option><option value="carta-registro">Carta de registro</option><option value="avionica">Aviônica</option><option value="rack-audio">Rack de áudio</option><option value="cartao-perfurado">Cartão perfurado</option><option value="suico">Suíço</option><option value="brutalista">Brutalista</option><option value="carta-nautica">Carta náutica</option><option value="lcd">LCD portátil</option><option value="prancha">Prancha de engenharia</option><option value="instrumentacao-escuro">Instrumentação (escuro)</option><option value="carta-registro-escuro">Carta de registro (escuro)</option><option value="cartao-perfurado-escuro">Cartão perfurado (escuro)</option><option value="suico-escuro">Suíço (escuro)</option><option value="brutalista-escuro">Brutalista (escuro)</option><option value="carta-nautica-escuro">Carta náutica (escuro)</option><option value="lcd-escuro">LCD portátil (escuro)</option></select></div>
 </aside>
+<script src="/nav.js"></script>
 <main>
 <div class="page" id="inicio">
+<div class="banner" id="askbar" hidden><span>Programa em tela cheia: <strong id="askexe"></strong>. É um jogo?</span><span><button class="primary" id="askyes">É um jogo</button> <button id="askno">Não é</button></span></div>
+<div class="banner" id="updbar" hidden><span id="updtext"></span><button class="primary" id="updgo">Instalar agora</button></div>
 <h2>Status</h2>
 <div class="cards">
 <div class="card"><span class="note">Jogo detectado</span><strong id="st_game">—</strong></div>
@@ -45,9 +49,9 @@
 </div>
 
 <div class="page" id="config" hidden>
-<div class="topbar"><input type="search" id="find" placeholder="Buscar configuração" aria-label="Buscar configuração"><span id="jump"></span></div>
+<div class="topbar"><input type="search" id="find" placeholder="Buscar configuração" aria-label="Buscar configuração"></div>
 <div class="empty" id="nofind" hidden>Nenhuma opção encontrada.</div>
-<section class="set">
+<section class="set" id="s-video">
 <h2><svg aria-hidden="true"><use href="#lib"/></svg>Vídeo</h2>
 <div class="box">
 <div class="row"><div><label for="preset">Perfil</label><br><span class="note"><span id="presetDesc"></span></span></div><div><select id="preset"></select></div></div>
@@ -56,7 +60,7 @@
 <div class="row"><div><label for="bitrate_kbps">Taxa de bits de vídeo</label><br><span class="note">Confortável: até 20 Mbps (1440p: 30). Mudar o vídeo esvazia o buffer.</span></div><div><output id="bitrate_n"></output><input id="bitrate_kbps" type="range" min="1000" max="100000" step="1000"></div></div>
 </div>
 </section>
-<section class="set">
+<section class="set" id="s-memoria">
 <h2><svg aria-hidden="true"><use href="#cfg"/></svg>Memória e tempos</h2>
 <div class="box">
 <div class="row"><div><label for="buffer_secs">Duração do buffer (s)</label><br><span class="note">Vídeo guardado na RAM.</span></div><div><output id="buf_n"></output><input id="buffer_secs" type="range" min="10" max="600"><span id="ram"></span></div></div>
@@ -68,17 +72,17 @@
 <div class="wide"><label><input id="separate_matches" type="checkbox"> Separar por partida (uma subpasta por partida, com os clips, a linha do tempo e um resumo)</label></div>
 </div>
 </section>
-<section class="set">
+<section class="set" id="s-audio">
 <h2><svg aria-hidden="true"><use href="#assist"/></svg>Áudio</h2>
 <div class="box">
-<div class="row"><div><label for="a_what">O que gravar</label><br><span class="note">"Tudo do PC" já inclui o jogo, então o som não entra em dobro.</span></div><div><select id="a_what"><option value="none">Sem áudio</option><option value="game">Só o jogo</option><option value="game-mic">Jogo e microfone</option><option value="pc-mic">Tudo do PC e microfone</option><option value="custom">Personalizado</option></select></div></div>
+<div class="row"><div><label for="a_what">O que gravar</label><br><span class="note">Com jogo e sistema ligados, o sistema grava o resto do PC: o jogo não entra em dobro.</span></div><div><select id="a_what"><option value="none">Sem áudio</option><option value="game">Só o jogo</option><option value="all">Jogo, sistema e microfone</option><option value="game-mic">Jogo e microfone</option><option value="pc-mic">Tudo do PC e microfone</option><option value="custom">Personalizado</option></select></div></div>
 <input id="a_mode" type="hidden">
 <div id="mixer"><div class="row"><div><label><label><input id="a_game_en" type="checkbox"> Jogo</label></label></div><div><div class="vol"><input id="a_game_vol" type="range" min="0" max="200" aria-label="Volume: Jogo"><meter id="m_Game" min="-60" max="0" low="-18" high="-6" optimum="-40" value="-60" aria-label="Nível: Jogo"></meter><span class="note"><span id="a_game_vol_n"></span> · <span id="db_Game">sem sinal</span></span></div></div></div><div class="row"><div><label><label><input id="a_sys_en" type="checkbox"> Sistema</label></label></div><div><div class="vol"><input id="a_sys_vol" type="range" min="0" max="200" aria-label="Volume: Sistema"><meter id="m_System" min="-60" max="0" low="-18" high="-6" optimum="-40" value="-60" aria-label="Nível: Sistema"></meter><span class="note"><span id="a_sys_vol_n"></span> · <span id="db_System">sem sinal</span></span></div></div></div><div class="row"><div><label><label><input id="a_mic_en" type="checkbox"> Microfone</label></label></div><div><div class="vol"><input id="a_mic_vol" type="range" min="0" max="200" aria-label="Volume: Microfone"><meter id="m_Mic" min="-60" max="0" low="-18" high="-6" optimum="-40" value="-60" aria-label="Nível: Microfone"></meter><span class="note"><span id="a_mic_vol_n"></span> · <span id="db_Mic">sem sinal</span></span></div><select id="a_mic_dev" aria-label="Microfone"></select></div></div></div>
 <div class="row"><div>Mistura (vai para o clip)<br><span class="note">Só mede com um jogo aberto.</span></div><div><div class="vol"><meter id="m_Mix" min="-60" max="0" low="-18" high="-6" optimum="-40" value="-60" aria-label="Nível da mistura"></meter><span class="note" id="db_Mix">sem sinal</span></div></div></div>
 <div class="row"><div><label for="a_kbps">Qualidade do áudio (kbps)</label></div><div><select id="a_kbps"><option>96</option><option>128</option><option>160</option><option>192</option></select></div></div>
 </div>
 </section>
-<section class="set">
+<section class="set" id="s-gatilhos">
 <h2><svg aria-hidden="true"><use href="#kill"/></svg>Gatilhos e atalho</h2>
 <div class="box">
 <div class="wide"><label><input id="auto_enabled" type="checkbox"> Automáticos (kills, multikills, objetivos)</label><p class="note">Por jogo (campos cinza = o app não detecta nesse jogo):</p><table id="trig"></table></div>
@@ -89,7 +93,7 @@
  </select></div></div>
 </div>
 </section>
-<section class="set">
+<section class="set" id="s-voz">
 <h2><svg aria-hidden="true"><use href="#assist"/></svg>Gatilho por voz</h2>
 <div class="box">
 <div class="wide"><p><label><input id="v_enabled" type="checkbox"> Ativar (escuta o microfone só com um jogo aberto)</label></p>
@@ -98,18 +102,33 @@
  <small>(maior = dispara mais fácil, mas erra mais)</small></p>
 <p>Microfone: <select id="v_dev"></select></p>
 <p id="v_status"></p>
+<p id="v_result" role="status"></p>
 <p><button onclick="vrec()">Gravar amostra (2,5 s)</button>
  <button onclick="post('/api/voice/train')">Treinar</button>
+ <button id="v_test" onclick="vtest()">Testar frase (3 s)</button>
  <button onclick="if (confirm('Apagar as amostras e o modelo de voz?')) post('/api/voice/clear')">Apagar amostras</button></p>
-<p><small>Grave de 3 a 10 amostras falando a frase do jeito normal de jogo. O áudio é processado só no seu PC,
+<p><small>Use uma frase de pelo menos 1 segundo, como "clipa isso agora": sons muito curtos falham ou disparam sozinhos. Grave de 3 a 10 amostras falando a frase do jeito normal de jogo. O áudio é processado só no seu PC,
  na memória; só as amostras que você grava aqui ficam salvas, e dá para apagá-las. Ligar/desligar vale na hora;
  depois de gravar amostras novas, clique em Treinar.</small></p>
 </div>
 </div>
 </section>
-<section class="set">
-<h2><svg aria-hidden="true"><use href="#kill"/></svg>PUBG: reconhecimento na tela</h2>
+<section class="set" id="s-jogos">
+<h2><svg aria-hidden="true"><use href="#kill"/></svg>Jogos</h2>
 <div class="box">
+<div class="row"><div>Jogos que você adicionou<br><span class="note">Gravados com F8 e voz, na pasta com o nome do executável.</span></div><div id="addedgames"></div></div>
+<div class="row"><div><label for="gamepick">Jogo</label><br><span class="note">Pasta e ajustes próprios de cada um.</span></div><div><select id="gamepick"><option value="cs2">Counter-Strike 2</option><option value="lol">League of Legends</option><option value="pubg">PUBG</option><option value="other">Outros / sem jogo</option></select></div></div>
+<div class="game" data-game="cs2">
+<div class="row"><div><label for="f_cs2">Nome da pasta</label><br><span class="note" id="p_cs2"></span></div><div><input id="f_cs2"></div></div>
+<div class="wide"><p><button onclick="cs2install()">Instalar integração do CS2</button> <span id="cs2msg"></span> <small>(grava o arquivo que faz o CS2 enviar kills, mapa e round; reinicie o CS2 depois)</small></p>
+</div>
+</div>
+<div class="game" data-game="lol" hidden>
+<div class="row"><div><label for="f_lol">Nome da pasta</label><br><span class="note" id="p_lol"></span></div><div><input id="f_lol"></div></div>
+
+</div>
+<div class="game" data-game="pubg" hidden>
+<div class="row"><div><label for="f_pubg">Nome da pasta</label><br><span class="note" id="p_pubg"></span></div><div><input id="f_pubg"></div></div>
 <div class="wide"><p><label><input id="p_enabled" type="checkbox"> Ativar (lê uma imagem pequena da tela 4x por segundo, só com o PUBG aberto)</label></p>
 <p><small>Calibrar, uma vez por tipo de aviso: (1) em partida, quando o aviso aparecer na tela (kill, morte ou vitória),
  aperte a tecla do clip manual: o app guarda os últimos 12 s como quadros pequenos. (2) Aqui, clique no quadro em que
@@ -126,25 +145,19 @@
 <ul id="p_templates"></ul>
 </div>
 </div>
-</section>
-<section class="set">
-<h2><svg aria-hidden="true"><use href="#kill"/></svg>CS2</h2>
-<div class="box">
-<div class="wide"><p><button onclick="cs2install()">Instalar integração do CS2</button> <span id="cs2msg"></span> <small>(grava o arquivo que faz o CS2 enviar kills, mapa e round; reinicie o CS2 depois)</small></p>
+<div class="game" data-game="other" hidden>
+<div class="row"><div><label for="f_other">Nome da pasta</label><br><span class="note" id="p_outros"></span></div><div><input id="f_other"></div></div>
+
 </div>
 </div>
 </section>
-<section class="set">
+<section class="set" id="s-armazenamento">
 <h2><svg aria-hidden="true"><use href="#home"/></svg>Armazenamento</h2>
 <div class="box">
 <div class="row"><div><label for="output_dir">Pasta base</label></div><div><input id="output_dir"></div></div>
-<div class="row"><div><label for="f_cs2">Counter-Strike 2</label><br><span class="note" id="p_cs2"></span></div><div><input id="f_cs2"></div></div>
-<div class="row"><div><label for="f_lol">League of Legends</label><br><span class="note" id="p_lol"></span></div><div><input id="f_lol"></div></div>
-<div class="row"><div><label for="f_pubg">PUBG</label><br><span class="note" id="p_pubg"></span></div><div><input id="f_pubg"></div></div>
-<div class="row"><div><label for="f_other">Outros / sem jogo</label><br><span class="note" id="p_outros"></span></div><div><input id="f_other"></div></div>
 </div>
 </section>
-<section class="set">
+<section class="set" id="s-gpu">
 <h2><svg aria-hidden="true"><use href="#cfg"/></svg>Placa de vídeo</h2>
 <div class="box">
 <div class="wide"><p>Preferência: <select id="gpu"><option>auto</option><option>nvidia</option><option>amd</option><option>intel</option></select>
@@ -154,7 +167,7 @@
 </div>
 </div>
 </section>
-<section class="set">
+<section class="set" id="s-avisos">
 <h2><svg aria-hidden="true"><use href="#assist"/></svg>Avisos na tela</h2>
 <div class="box">
 <div class="row"><div>Avisos na tela<br><span class="note"><strong>Podem causar lag no jogo</strong> quando a janela aparece ou some.</span></div><div><input id="ov_enabled" type="checkbox" class="switch" role="switch" aria-label="Avisos na tela"><span id="ov_state"></span></div></div>
@@ -167,7 +180,7 @@
 </div>
 </div>
 </section>
-<section class="set">
+<section class="set" id="s-diagnostico">
 <h2><svg aria-hidden="true"><use href="#cfg"/></svg>Diagnóstico</h2>
 <div class="box">
 <div class="wide"><table id="sources"></table>
@@ -177,9 +190,10 @@
 </div>
 </div>
 </section>
-<section class="set">
+<section class="set" id="s-sistema">
 <h2><svg aria-hidden="true"><use href="#cfg"/></svg>Sistema</h2>
 <div class="box">
+<div class="row"><div>Atualização<br><span class="note">Verifica no GitHub e baixa sozinho, com o jogo fechado.</span></div><div><button id="updcheck">Verificar agora</button><button class="primary" id="updgo2" hidden>Instalar agora</button><span id="updmsg" role="status"></span></div></div>
 <div class="row"><div><label for="autostart">Iniciar com o Windows</label><br><span class="note">Abre em segundo plano, sem janela.</span></div><div><input id="autostart" type="checkbox" class="switch" role="switch"><span id="autostart_msg"></span></div></div>
 <div class="row"><div>Encerrar o app<br><span class="note">Para a gravação. Para voltar, abra o app de novo.</span></div><div><button id="quit" class="danger">Encerrar</button></div></div>
 </div>
@@ -199,7 +213,7 @@ function videoLabels() {
   $('ram').textContent = '≈ ' + Math.round(b * s / 8000) + ' MB de RAM';
 }
 ['fps','bitrate_kbps','buffer_secs'].forEach(k => $(k).addEventListener('input', videoLabels));
-const THEMES = ['instrumentacao','carta-registro','avionica','rack-audio','cartao-perfurado','suico','brutalista','carta-nautica','lcd','prancha'];
+const THEMES = ['instrumentacao','carta-registro','avionica','rack-audio','cartao-perfurado','suico','brutalista','carta-nautica','lcd','prancha','instrumentacao-escuro','carta-registro-escuro','cartao-perfurado-escuro','suico-escuro','brutalista-escuro','carta-nautica-escuro','lcd-escuro'];
 function setTheme(t) { if (THEMES.includes(t)) { document.documentElement.dataset.theme = t; $('theme').value = t; } }
 const CHK = ['auto_enabled','manual_enabled','separate_matches','record_raw'];
 const GAMES = [['cs2','Counter-Strike 2'],['lol','League of Legends'],['pubg','PUBG']];
@@ -231,11 +245,11 @@ function show(s) {
   const vc = c.voice, vs = s.voice_status;
   $('v_enabled').checked = vc.enabled; $('v_phrase').value = vc.phrase; $('v_sens').value = vc.sensitivity; $('v_sens_n').textContent = vc.sensitivity;
   fillDevices('v_dev', s.audio_devices, vc.device);
-  $('v_status').textContent = 'Amostras: ' + vs.samples + '/' + vs.max_samples + ' (mínimo ' + vs.min_samples + ') | Modelo treinado: ' + (vs.trained ? 'sim' : 'não');
+  $('v_status').textContent = (vs.trained && !vc.enabled ? '⚠ O gatilho por voz está DESLIGADO: marque "Ativar" acima. ' : '') + 'Amostras: ' + vs.samples + '/' + vs.max_samples + ' (mínimo ' + vs.min_samples + ') | Modelo treinado: ' + (vs.trained ? 'sim' : 'não');
+  $('v_test').disabled = !vs.trained;
   renderSources(s.sources);
   $('logdir').textContent = s.log_dir; $('rawdir').textContent = s.raw_dir;
   setTheme(c.theme);
-  $('ver').textContent = 'Clutch Replay ' + s.version;
   $('p_enabled').checked = c.pubg.enabled;
   const ps = s.pubg_status;
   $('p_status').textContent = 'Quadros guardados: ' + ps.shots + ' | Modelos: ' + ps.templates.length + '/' + ps.max_templates;
@@ -252,6 +266,11 @@ function show(s) {
   $('preset').innerHTML = presets.map(p => '<option value="' + esc(p.name) + '">' + esc(p.name[0].toUpperCase() + p.name.slice(1)) + '</option>').join('') + '<option value="personalizado">Personalizado</option>';
   $('preset').value = presets.some(p => p.name === c.preset) ? c.preset : 'personalizado';
   lockVideo();
+  $('addedgames').replaceChildren(...(c.custom_games.length ? c.custom_games.map(exe => {
+    const b = document.createElement('button'); b.textContent = exe + ' ✕'; b.setAttribute('aria-label', 'Remover ' + exe);
+    b.onclick = () => post('/api/game', { exe });
+    return b;
+  }) : [document.createTextNode('Nenhum ainda')]));
   $('ov_state').textContent = c.overlay.enabled ? 'Ativado' : 'Desativado';
   status(s);
   const encs = [...new Set(s.gpu.encoders.concat(c.encoder || []))];
@@ -283,6 +302,18 @@ async function post(url, body) {
   return r.ok;
 }
 $('v_sens').oninput = () => $('v_sens_n').textContent = $('v_sens').value;
+async function vtest() {
+  const b = $('v_test'), out = $('v_result');
+  b.disabled = true; out.textContent = 'Ouvindo por 3 s… fale a frase agora.';
+  try {
+    const j = await (await fetch('/api/voice/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();
+    out.textContent = !j.ok ? j.error
+      : j.detected ? ($('v_enabled').checked ? '✓ Reconheci a frase. No jogo, ela gera um clip.' : '✓ Reconheci a frase, mas o gatilho está desligado: marque "Ativar".')
+      : j.peak < 0.02 ? '✕ Quase não ouvi som: confira o microfone escolhido.'
+      : '✕ Não reconheci. Tente de novo, aumente a sensibilidade ou grave mais amostras e treine.';
+  } catch (e) { out.textContent = 'Sem resposta do app.'; }
+  b.disabled = false;
+}
 async function vrec() { $('msg').textContent = 'Gravando 2,5 s… fale a frase agora.'; await post('/api/voice/record'); }
 let pshot = null, rect = null, drag = null, pimg = null;
 function pdraw() {
@@ -345,7 +376,7 @@ let presets = [], previous = null;
   const now = document.documentElement.dataset.theme;
   const logo = document.createElement('span');
   logo.className = 'logo';
-  logo.innerHTML = '<svg aria-hidden="true"><use href="#logo-' + o.value + '"/></svg>';
+  logo.innerHTML = '<svg aria-hidden="true"><use href="#logo-' + o.value.replace('-escuro', '') + '"/></svg>';
   document.documentElement.dataset.theme = o.value;
   const css = getComputedStyle(document.documentElement);
   logo.style.background = css.getPropertyValue('--accent');
@@ -356,6 +387,8 @@ let presets = [], previous = null;
 
 // Início: o que está acontecendo agora e os últimos clips.
 function status(s) {
+  $('askbar').hidden = !s.candidate;
+  $('askexe').textContent = s.candidate || '';
   const audio = s.sources.find(x => x.id === 'audio');
   $('rec').textContent = s.game ? s.game + ' detectado' : 'Aguardando um jogo';
   $('st_game').textContent = s.game || 'Nenhum';
@@ -372,7 +405,7 @@ async function recent() {
 }
 
 // Áudio: modos prontos por cima das fontes; "Personalizado" mostra as três.
-const AUDIO = { 'game-mic': [true, false, true], 'pc-mic': [false, true, true] };
+const AUDIO = { all: [true, true, true], 'game-mic': [true, false, true], 'pc-mic': [false, true, true] };
 const SOURCES_EN = ['a_game_en', 'a_sys_en', 'a_mic_en'];
 let custom = false;
 function audioWhat() {
@@ -415,7 +448,7 @@ async function apply(id) {
 }
 $('config').addEventListener('change', e => {
   const id = e.target.id;
-  if (['find', 'p_kind', 'p_thr', 'autostart'].includes(id)) return;
+  if (['find', 'p_kind', 'p_thr', 'autostart', 'gamepick'].includes(id)) return;
   apply(id);
 });
 $('theme').onchange = () => { setTheme($('theme').value); apply('theme'); };
@@ -423,16 +456,25 @@ $('undo').onclick = async () => { $('undo').hidden = true; custom = false; await
 
 // Telas, atalhos de seção e busca.
 function page() {
-  const id = location.hash === '#config' ? 'config' : 'inicio';
+  const [screen, section] = location.hash.slice(1).split('/');
+  const id = screen === 'config' ? 'config' : 'inicio';
   document.querySelectorAll('main>div.page').forEach(d => d.hidden = d.id !== id);
-  document.querySelectorAll('aside nav a').forEach(a => a.hash === '#' + id ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  document.querySelectorAll('aside nav>a, aside .navline>a').forEach(a => a.dataset.href.endsWith('#' + id) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   scrollTo({ top: 0, behavior: 'instant' });
   if (id === 'inicio') recent();
+  if (section) goto(section);
   spy();
 }
+function goto(section) {
+  const el = $('s-' + section);
+  if (!el) return;
+  if ($('find').value) { $('find').value = ''; $('find').oninput(); }
+  el.querySelector('h2').scrollIntoView();
+}
+// Clicar de novo na seção atual não muda o endereço: rola mesmo assim.
+$('sub').addEventListener('click', e => { if (e.target.dataset.href === '/' + location.hash) goto(location.hash.split('/')[1]); });
 const norm = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const SECS = [...document.querySelectorAll('section.set')];
-SECS.forEach(s => { const b = document.createElement('button'); b.textContent = s.querySelector('h2').textContent.trim(); b.onclick = () => s.querySelector('h2').scrollIntoView(); $('jump').append(b); });
 $('find').oninput = () => {
   const q = norm($('find').value); let total = 0;
   SECS.forEach(s => { const ok = norm(s.textContent).includes(q); s.hidden = !ok; if (ok) total++; });
@@ -442,11 +484,35 @@ function spy() {
   const end = scrollY > 0 && innerHeight + scrollY >= document.body.scrollHeight - 4;
   let on = end ? SECS.length - 1 : 0;
   if (!end) SECS.forEach((s, i) => { if (s.getBoundingClientRect().top < 140) on = i; });
-  [...$('jump').children].forEach((b, i) => i === on ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current'));
+  document.querySelectorAll('#sub a').forEach(a => !$('config').hidden && a.dataset.href === '/#config/' + SECS[on].id.slice(2) ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'));
 }
 addEventListener('scroll', spy, { passive: true });
 window.onhashchange = page;
 
+document.querySelectorAll('#config input[type=number]').forEach(input => {
+  const box = document.createElement('span'); box.className = 'stepper';
+  input.replaceWith(box);
+  const step = (text, label, fn) => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.setAttribute('aria-label', label);
+    b.onclick = () => { input[fn](); input.dispatchEvent(new Event('change', { bubbles: true })); };
+    return b;
+  };
+  box.append(step('−', 'Diminuir', 'stepDown'), input, step('+', 'Aumentar', 'stepUp'));
+});
+let wheelTimer;
+document.querySelectorAll('#config input[type=number], #config input[type=range]').forEach(input => {
+  if (['p_thr'].includes(input.id)) return;
+  input.addEventListener('wheel', e => {
+    if (document.activeElement !== input || input.disabled || !e.deltaY) return;
+    e.preventDefault();
+    input[e.deltaY < 0 ? 'stepUp' : 'stepDown']();
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    // Salva quando a roda para, não a cada passo.
+    clearTimeout(wheelTimer);
+    wheelTimer = setTimeout(() => input.dispatchEvent(new Event('change', { bubbles: true })), 500);
+  }, { passive: false });
+});
+$('gamepick').onchange = () => document.querySelectorAll('.game').forEach(g => g.hidden = g.dataset.game !== $('gamepick').value);
 const METER = ['Game', 'System', 'Mic', 'Mix'];
 function renderLevels(list) {
   METER.forEach(n => {
@@ -458,6 +524,33 @@ function renderLevels(list) {
   });
 }
 setInterval(() => { if (!$('config').hidden) fetch('/api/levels').then(r => r.json()).then(renderLevels).catch(() => renderLevels([])); }, 200);
+// Atualização: o app baixa sozinho; aqui só aparece o botão de instalar.
+const POST = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' };
+function showUpdate(u) {
+  $('updbar').hidden = $('updgo2').hidden = !u.ready;
+  $('updtext').textContent = u.ready ? 'Versão ' + u.ready + ' baixada e pronta.' : '';
+  $('updmsg').textContent = u.message;
+}
+const pollUpdate = () => fetch('/api/update').then(r => r.json()).then(showUpdate).catch(() => {});
+setInterval(pollUpdate, 15000); pollUpdate();
+$('updcheck').onclick = async () => {
+  $('updcheck').disabled = true; $('updmsg').textContent = 'Verificando…';
+  try { showUpdate(await (await fetch('/api/update/check', POST)).json()); } catch (e) { $('updmsg').textContent = 'Sem resposta do app.'; }
+  $('updcheck').disabled = false;
+};
+$('updgo').onclick = $('updgo2').onclick = async () => {
+  if (!confirm('Instalar a versão nova? O app fecha e reabre sozinho.')) return;
+  const install = async stop => (await fetch('/api/update/install', { ...POST, body: JSON.stringify({ stop_recording: stop }) })).json();
+  let j = await install(false);
+  if (j.game_open) {
+    if (!confirm('Há um jogo aberto. Para instalar, a gravação para agora e o que está no buffer se perde. O jogo continua aberto e o app volta sozinho na bandeja. Instalar?')) return;
+    j = await install(true);
+  }
+  if (!j.ok) { alert(j.error); return; }
+  document.body.textContent = 'Instalando a versão nova… o Clutch Replay vai reabrir. Pode fechar esta janela.';
+};
+$('askyes').onclick = () => post('/api/game', { exe: $('askexe').textContent, is_game: true });
+$('askno').onclick = () => post('/api/game', { exe: $('askexe').textContent, is_game: false });
 // Iniciar com o Windows fica no registro, não na configuração do motor.
 function autostart(on) {
   const opts = on === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on }) };

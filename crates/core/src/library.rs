@@ -58,12 +58,21 @@ fn mp4s(dir: &Path) -> Vec<PathBuf> {
 /// suas partidas (e os clips delas) e os clips soltos.
 pub fn scan(cfg: &Config) -> Value {
     let root = &cfg.output_dir;
-    let games = [
+    let mut games = vec![
         ("cs2", "Counter-Strike 2", &cfg.folders.cs2),
         ("lol", "League of Legends", &cfg.folders.lol),
         ("pubg", "PUBG", &cfg.folders.pubg),
         ("outros", "Outros", &cfg.folders.other),
     ];
+    use crate::capture::detect::{exe_stem, OTHER_GAMES};
+    let added = cfg.custom_games.iter().map(|e| exe_stem(e));
+    let others: Vec<(&str, String)> = OTHER_GAMES.iter().map(|(_, n)| *n).chain(added).map(|n| (n, n.to_string())).collect();
+    for (name, folder) in &others {
+        // Há jogos com dois .exe: cada pasta entra uma vez.
+        if !games.iter().any(|g| g.0 == *name) {
+            games.push((name, name, folder));
+        }
+    }
     let mut days = vec![];
     for (id, label, folder) in games {
         let gdir = root.join(folder);

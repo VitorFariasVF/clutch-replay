@@ -94,6 +94,21 @@ pub fn clear(dir: &Path) {
     let _ = std::fs::remove_file(model_path(dir));
 }
 
+/// Só o trecho com voz (blocos de 20 ms acima de 8% do mais alto, com 100 ms de folga).
+/// Com o silêncio da gravação dentro, o modelo não reconhece a mesma frase dita de novo.
+fn trim_silence(samples: &[f32]) -> Option<&[f32]> {
+    const BLOCK: usize = SAMPLE_RATE / 50;
+    let rms: Vec<f32> = samples.chunks(BLOCK).map(|c| (c.iter().map(|x| x * x).sum::<f32>() / c.len() as f32).sqrt()).collect();
+    let top = rms.iter().fold(0f32, |m, &x| m.max(x));
+    // Abaixo disto é o ruído de um microfone parado, não uma fala.
+    if top < 0.005 {
+        return None;
+    }
+    let first = rms.iter().position(|&x| x > top * 0.08)?.saturating_sub(5);
+    let last = rms.iter().rposition(|&x| x > top * 0.08)? + 6;
+    Some(&samples[first * BLOCK..(last * BLOCK).min(samples.len())])
+}
+
 /// Treina o modelo a partir das amostras da pasta. Devolve quantas usou.
 pub fn train(dir: &Path, phrase: &str) -> Result<usize> {
     let files = list_samples(dir);
@@ -102,7 +117,11 @@ pub fn train(dir: &Path, phrase: &str) -> Result<usize> {
     }
     let mut samples = HashMap::new();
     for f in &files {
-        samples.insert(f.file_name().unwrap().to_string_lossy().into_owned(), std::fs::read(f)?);
+        let name = f.file_name().unwrap().to_string_lossy().into_owned();
+        // O arquivo fica como foi gravado; só o treino usa o trecho cortado (WAV mono 16 bits).
+        let pcm: Vec<f32> = std::fs::read(f)?.get(44..).unwrap_or_default().chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]]) as f32 / 32767.0).collect();
+        let voice = trim_silence(&pcm).ok_or_else(|| anyhow!("{name} está sem som: apague as amostras e grave de novo."))?;
+        samples.insert(name, wav_bytes(voice));
     }
     // Limites ficam fora do modelo (None): a sensibilidade da tela vale ao vivo, sem retreinar.
     let wake = WakewordRef::new_from_sample_buffers(phrase.to_string(), None, None, samples, MFCC_SIZE)
@@ -153,6 +172,14 @@ impl Detector {
         }
         hit
     }
+}
+
+/// A frase aparece nesta gravação? O silêncio em volta é para o detector aquecer e confirmar.
+pub fn heard(det: &mut Detector, samples_16k: &[f32]) -> bool {
+    let mut audio = vec![0.0; SAMPLE_RATE / 2];
+    audio.extend_from_slice(samples_16k);
+    audio.resize(audio.len() + SAMPLE_RATE * 2, 0.0);
+    det.feed(&audio)
 }
 
 pub fn status(dir: &Path) -> (usize, bool) {
@@ -217,6 +244,26 @@ mod tests {
         other.extend(silence(2.0));
         assert!(!d.feed(&other), "não devia disparar com outra frase");
         assert!(!d.feed(&silence(3.0)), "silêncio não dispara");
+    }
+
+    #[test]
+    fn heard_confirms_a_recording_without_surrounding_silence() {
+        let dir = std::env::temp_dir().join("clutch-replay-voice-test-heard");
+        let mut d = trained(&dir, 50);
+        assert!(heard(&mut d, &phrase(&A, 99)), "a gravação do teste devia ser reconhecida");
+        let mut d = Detector::with_min_scores(&model_path(&dir), 50, 1).unwrap();
+        assert!(!heard(&mut d, &phrase(&B, 7)));
+    }
+
+    #[test]
+    fn trims_silence_around_the_phrase() {
+        let mut audio = silence(1.0);
+        audio.extend(phrase(&A, 1));
+        audio.extend(silence(1.0));
+        let cut = trim_silence(&audio).unwrap().len();
+        let spoken = phrase(&A, 1).len();
+        assert!(cut >= spoken * 9 / 10 && cut <= spoken + SAMPLE_RATE / 4, "{cut} x {spoken}");
+        assert!(trim_silence(&silence(2.0)).is_none());
     }
 
     #[test]

@@ -1,5 +1,5 @@
 //! LoL: interpreta a lista de eventos da Live Client Data API
-//! (`https://127.0.0.1:2999/liveclientdata/eventlist`). Só leitura de JSON, sem rede.
+//! (`https://127.0.0.1:2999/liveclientdata/eventdata`). Só leitura de JSON, sem rede.
 use crate::event::Kind;
 use serde_json::Value;
 
@@ -26,7 +26,7 @@ impl LolTracker {
         self.feed_timed(list).into_iter().map(|(k, _)| k).collect()
     }
 
-    /// Recebe o JSON de /eventlist e devolve os eventos novos relevantes,
+    /// Recebe o JSON de /eventdata e devolve os eventos novos relevantes,
     /// cada um com o `EventTime` (segundos de jogo) em que o jogo o registrou.
     pub fn feed_timed(&mut self, list: &Value) -> Vec<(Kind, Option<f64>)> {
         let mut out: Vec<(Kind, Option<f64>)> = vec![];

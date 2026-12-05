@@ -31,6 +31,7 @@ pub fn game_label(g: Game) -> &'static str {
         Game::Lol => "League of Legends",
         Game::Pubg => "PUBG",
         Game::Manual => "Jogo",
+        Game::Other(name) => name,
     }
 }
 

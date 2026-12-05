@@ -301,7 +301,7 @@ dependencies = [
 
 [[package]]
 name = "clutch-core"
-version = "0.3.0"
+version = "0.3.7"
 dependencies = [
  "anyhow",
  "chrono",
@@ -320,15 +320,17 @@ dependencies = [
 
 [[package]]
 name = "clutch-replay"
-version = "0.3.0"
+version = "0.3.7"
 dependencies = [
  "anyhow",
  "chrono",
  "clutch-cep",
  "clutch-core",
+ "ring",
  "serde",
  "serde_json",
  "tiny_http",
+ "ureq",
  "windows 0.61.3",
 ]
 

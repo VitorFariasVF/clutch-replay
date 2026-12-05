@@ -45,6 +45,7 @@ impl Engine {
         let (samples, trained) = voice::status(&voice::voice_dir());
         json!({
             "config": cfg,
+            "candidate": crate::capture::detect::candidate(),
             "game": self.current_game().map(crate::overlay::game_label),
             "presets": presets(),
             "gpu": report,
@@ -72,6 +73,21 @@ impl Engine {
                 "outros": clip_dir(&cfg, Game::Manual, today),
             },
         })
+    }
+
+    /// Sua resposta para "isto é um jogo?" (ou a remoção de um adicionado, com `None`).
+    pub fn answer_game(&self, exe: &str, is_game: Option<bool>) -> Result<(), Vec<String>> {
+        let mut c = self.config();
+        c.custom_games.retain(|x| !x.eq_ignore_ascii_case(exe));
+        c.ignored_programs.retain(|x| !x.eq_ignore_ascii_case(exe));
+        match is_game {
+            Some(true) if crate::capture::detect::worth_asking(exe, &[], &[]) => c.custom_games.push(exe.to_string()),
+            Some(true) => return Err(vec!["Esse programa não pode ser adicionado.".into()]),
+            Some(false) => c.ignored_programs.push(exe.to_string()),
+            None => {}
+        }
+        crate::capture::detect::set_candidate(None);
+        self.set_config(c)
     }
 
     /// Relatório de GPU e encoders (guardado; use [`Engine::refresh_gpu`] para refazer).
@@ -139,6 +155,22 @@ impl Engine {
     /// Treina o detector com as amostras gravadas e a frase da configuração.
     pub fn voice_train(&self) -> Result<(), String> {
         voice::train(&voice::voice_dir(), &self.config().voice.phrase).map(|_| ()).map_err(|e| e.to_string())
+    }
+
+    /// Grava 3 s do microfone e diz se a frase treinada seria reconhecida, com a sensibilidade
+    /// atual. Devolve (reconheceu, pico do microfone de 0 a 1). Não salva o áudio nem gera clip.
+    pub fn voice_test(&self) -> Result<(bool, f32), String> {
+        let v = self.config().voice;
+        let model = voice::model_path(&voice::voice_dir());
+        if !model.exists() {
+            return Err("Treine a frase antes de testar.".into());
+        }
+        let mut det = voice::Detector::new(&model, v.sensitivity).map_err(|e| e.to_string())?;
+        let pcm = audio::record_voice_sample(&v.device, 3.0).map_err(|e| format!("Falha ao ouvir o microfone: {e}"))?;
+        let peak = pcm.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+        let heard = voice::heard(&mut det, &pcm);
+        crate::clog!("[voz] teste: reconheceu={heard} pico={peak:.3} sensibilidade={}", v.sensitivity);
+        Ok((heard, peak))
     }
 
     /// Apaga as amostras e o modelo de voz (e desliga o gatilho por voz, que ficaria sem modelo).

@@ -200,7 +200,17 @@ fn supervise(cfg: SharedCfg, game: SharedGame, tx: mpsc::Sender<TriggerEvent>, r
     let mut recording_pid: Option<u32> = None;
     let mut last: Option<Game> = None;
     while !shutdown.load(Relaxed) {
-        let detected = detector.running_game();
+        let (added, ignored) = {
+            let c = cfg.read().unwrap();
+            (c.custom_games.clone(), c.ignored_programs.clone())
+        };
+        let detected = detector.running_game(&added);
+        // Sem jogo conhecido: um programa em tela cheia vira pergunta na tela do app.
+        if detected.is_none() {
+            if let Some(exe) = detector.fullscreen_exe().filter(|e| detect::worth_asking(e, &added, &ignored)) {
+                detect::set_candidate(Some(exe));
+            }
+        }
         let game_now = detected.map(|d| d.0);
         if game_now != last {
             crate::clog!("[detect] jogo: {:?}", game_now);

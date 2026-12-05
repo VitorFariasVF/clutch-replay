@@ -2,7 +2,7 @@
 ; Gerar: cargo build --release  e depois  ISCC.exe installer\clutch-replay.iss
 ; Instala só para o usuário atual, sem pedir administrador. Não toca nos clips nem na configuração.
 #define App "Clutch Replay"
-#define Ver "0.3.0"
+#define Ver "0.3.7"
 
 [Setup]
 AppId={{7B0E4C1A-5D3F-4B7E-9C61-2A8F0D5E1C94}
@@ -20,8 +20,11 @@ OutputBaseFilename=ClutchReplay-Setup-{#Ver}
 Compression=lzma2
 SolidCompression=yes
 LicenseFile=..\LICENSE
-UninstallDisplayIcon={app}\clutch-replay.exe
+UninstallDisplayIcon={app}\clutch-replay.ico
+SetupIconFile=..\assets\clutch-replay.ico
 CloseApplications=force
+; Mesma trava do app: pede para encerrar antes de instalar ou desinstalar.
+AppMutex=ClutchReplaySingleInstance
 
 [Languages]
 Name: "pt"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
@@ -33,10 +36,11 @@ Name: "autostart"; Description: "Iniciar com o Windows (em segundo plano)"; Flag
 [Files]
 Source: "..\target\release\clutch-replay.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"
+Source: "..\assets\clutch-replay.ico"; DestDir: "{app}"
 
 [Icons]
-Name: "{group}\{#App}"; Filename: "{app}\clutch-replay.exe"; Parameters: "--config"
-Name: "{autodesktop}\{#App}"; Filename: "{app}\clutch-replay.exe"; Parameters: "--config"; Tasks: desktopicon
+Name: "{group}\{#App}"; Filename: "{app}\clutch-replay.exe"; Parameters: "--config"; IconFilename: "{app}\clutch-replay.ico"
+Name: "{autodesktop}\{#App}"; Filename: "{app}\clutch-replay.exe"; Parameters: "--config"; IconFilename: "{app}\clutch-replay.ico"; Tasks: desktopicon
 
 [Registry]
 ; Mesmo valor que o botão "Iniciar com o Windows" da tela usa; a desinstalação remove.
@@ -45,3 +49,6 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: 
 
 [Run]
 Filename: "{app}\clutch-replay.exe"; Parameters: "--config"; Description: "Abrir o {#App}"; Flags: nowait postinstall skipifsilent
+; Atualização pelo próprio app (instalação silenciosa): reabre ao terminar.
+; /appargs=--background (atualização com jogo aberto) reabre só na bandeja.
+Filename: "{app}\clutch-replay.exe"; Parameters: "{param:appargs|}"; Flags: nowait; Check: WizardSilent

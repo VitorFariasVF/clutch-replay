@@ -97,7 +97,8 @@ impl Matches {
     ///   para [`Matches::take_changes`]).
     /// - `day_dir`: pasta do dia desse jogo; as pastas `partida-NN_...` nascem dentro dela.
     pub fn handle(&mut self, enabled: bool, day_dir: &Path, ev: &TriggerEvent, wall: DateTime<Local>) -> Option<Ctx> {
-        if ev.game == Game::Manual {
+        // Sem fonte de eventos não há início nem fim de partida: o clip vai para a pasta do dia.
+        if matches!(ev.game, Game::Manual | Game::Other(_)) {
             return None;
         }
         match ev.kind {

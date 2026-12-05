@@ -146,7 +146,7 @@ use cep::{lol::LolTracker, matches::Matches, Game, Kind, TriggerEvent};
 ```
 
 1. Crie um `LolTracker::new("SeuNome#TAG")` ou `Cs2Tracker::default()`.
-2. A cada resposta da API (`/eventlist` no LoL, POST do GSI no CS2), chame `feed_timed(&json)` / `feed(&json)`.
+2. A cada resposta da API (`/eventdata` no LoL, POST do GSI no CS2), chame `feed_timed(&json)` / `feed(&json)`.
 3. Para cada evento, monte um `TriggerEvent` e passe por `Matches::handle(...)` para saber a partida.
 4. Grave onde quiser; `cep::files` tem o formato da timeline e dos metadados.
 

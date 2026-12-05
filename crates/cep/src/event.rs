@@ -12,6 +12,9 @@ pub enum Game {
     Pubg,
     /// Nenhum jogo detectado (clip manual no desktop).
     Manual,
+    /// Reconhecido só pelo nome do processo: grava e aceita clip manual/voz, sem eventos.
+    /// O texto é o nome mostrado e o nome da pasta.
+    Other(&'static str),
 }
 
 /// Tipo padronizado de evento, igual para todos os jogos.

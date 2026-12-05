@@ -8,6 +8,7 @@ use tiny_http::{Header, Method, Request, Response, Server};
 const PAGE: &str = include_str!("ui.html");
 const LIBRARY: &str = include_str!("library.html");
 const THEME_CSS: &str = include_str!("theme.css");
+const NAV_JS: &str = include_str!("nav.js");
 
 mod autostart;
 
@@ -93,6 +94,11 @@ fn handle(ctx: &Ctx, port: u16, mut req: Request) {
             let _ = req.respond(r);
             return;
         }
+        (Method::Get, "/nav.js") => {
+            let r = Response::from_string(NAV_JS.replace("{VERSION}", env!("CARGO_PKG_VERSION"))).with_header(Header::from_bytes("Content-Type", "text/javascript; charset=utf-8").unwrap());
+            let _ = req.respond(r);
+            return;
+        }
         (Method::Get, "/theme.css") => {
             let r = Response::from_string(THEME_CSS).with_header(Header::from_bytes("Content-Type", "text/css; charset=utf-8").unwrap());
             let _ = req.respond(r);
@@ -148,6 +154,28 @@ fn handle(ctx: &Ctx, port: u16, mut req: Request) {
             ctx.engine.shutdown();
             return;
         }
+        (Method::Get, "/api/update") => json_resp(200, crate::update::status()),
+        (Method::Post, "/api/update/check") => {
+            crate::update::check();
+            json_resp(200, crate::update::status())
+        }
+        (Method::Post, "/api/update/install") => {
+            let confirmed = serde_json::from_str::<serde_json::Value>(&body).ok().and_then(|v| v["stop_recording"].as_bool()).unwrap_or(false);
+            match crate::update::install(&ctx.engine, confirmed) {
+                Ok(crate::update::Install::Ready) => {
+                    let _ = req.respond(json_resp(200, json!({"ok": true})));
+                    ctx.engine.shutdown();
+                    return;
+                }
+                Ok(crate::update::Install::AskGame) => json_resp(200, json!({"ok": false, "game_open": true})),
+                Err(e) => json_resp(400, json!({"ok": false, "error": e})),
+            }
+        }
+        (Method::Post, "/api/game") => {
+            let v = serde_json::from_str::<serde_json::Value>(&body).unwrap_or_default();
+            let exe = v["exe"].as_str().unwrap_or_default();
+            reply(ctx, ctx.engine.answer_game(exe, v["is_game"].as_bool()))
+        }
         (Method::Get, "/api/levels") => json_resp(200, json!(clutch_core::base::health::levels())),
         (Method::Get, "/api/state") => json_resp(200, state(ctx, vec![])),
         (Method::Post, "/api/cs2/install") => match ctx.engine.install_cs2_integration() {
@@ -168,6 +196,10 @@ fn handle(ctx: &Ctx, port: u16, mut req: Request) {
         },
         (Method::Post, "/api/voice/record") => reply(ctx, ctx.engine.voice_record_sample().map_err(|e| vec![e])),
         (Method::Post, "/api/voice/train") => reply(ctx, ctx.engine.voice_train().map_err(|e| vec![e])),
+        (Method::Post, "/api/voice/test") => match ctx.engine.voice_test() {
+            Ok((detected, peak)) => json_resp(200, json!({"ok": true, "detected": detected, "peak": peak})),
+            Err(e) => json_resp(400, json!({"ok": false, "error": e})),
+        },
         (Method::Post, "/api/voice/clear") => {
             ctx.engine.voice_clear();
             json_resp(200, state(ctx, vec![]))
