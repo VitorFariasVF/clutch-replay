@@ -114,7 +114,7 @@ const WORDS: [&str; 11] = [
     "vídeo perfil resolução fps taxa de bits qualidade",
     "memória buffer ram segundos antes depois duração partida tempos",
     "áudio som volume microfone sistema jogo mistura qualidade",
-    "gatilhos kill morte tecla atalho f8 manual automático",
+    "gatilhos kill morte tecla atalho f8 f9 manual automático partida início fim",
     "voz frase sensibilidade amostra treinar testar microfone",
     "jogos pasta cs2 integração pubg calibração adicionados",
     "armazenamento disco espaço limite pasta base",
@@ -421,6 +421,10 @@ impl Settings {
             look::switch(ui, p, &mut c.manual_enabled, "Manual");
             choice(ui, "tecla", &mut c.hotkey_vk, &keys);
         });
+        let mut match_keys = vec![(0, "Desligada".to_string())];
+        match_keys.extend((0x70..=0x7B).filter(|vk| *vk != c.hotkey_vk || *vk == c.match_hotkey_vk).map(|vk| (vk, key_name(vk))));
+        let note = if c.match_hotkey_vk == c.hotkey_vk && c.manual_enabled { "Igual à tecla do clip: escolha outra." } else { "Só nos jogos sem reconhecimento. Um toque abre a partida, outro fecha (com um som)." };
+        look::row(ui, p, "Início e fim de partida", note, |ui| choice(ui, "tecla-partida", &mut c.match_hotkey_vk, &match_keys));
         look::row(ui, p, "Como captar a tecla", "", |ui| choice(ui, "modo-tecla", &mut c.hotkey_mode, &[("sistema".into(), "Atalho do sistema (a tecla não chega ao jogo)".into()), ("leitura".into(), "Leitura de teclado (a tecla continua no jogo)".into())]));
     }
 

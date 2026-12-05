@@ -127,6 +127,8 @@ pub struct ClipsView {
     column: Column,
     ascending: bool,
     deleting: Option<Clip>,
+    /// Partida (pasta relativa) esperando confirmação para ser excluída.
+    removing: Option<String>,
     /// Clip mostrado no quadro de cima.
     current: String,
     message: String,
@@ -139,7 +141,7 @@ pub struct ClipsView {
 
 impl ClipsView {
     pub fn new(engine: &Engine) -> Self {
-        Self { groups: groups(&engine.library()), loaded: Instant::now(), selected: String::new(), game: String::new(), kind: String::new(), column: Column::Name, ascending: true, deleting: None, current: String::new(), message: String::new(), player: None, wanted: None, volume: 0.8 }
+        Self { groups: groups(&engine.library()), loaded: Instant::now(), selected: String::new(), game: String::new(), kind: String::new(), column: Column::Name, ascending: true, deleting: None, removing: None, current: String::new(), message: String::new(), player: None, wanted: None, volume: 0.8 }
     }
 
     /// Mostra e toca este clip (caminho relativo à pasta base).
@@ -258,14 +260,23 @@ impl ClipsView {
             });
         });
         self.confirm(ui.ctx().clone(), engine);
+        self.confirm_match(ui.ctx().clone(), engine);
     }
 
     fn clips(&mut self, ui: &mut egui::Ui, engine: &Engine, group: usize, p: Palette, thumbs: &mut Thumbs) {
         let g = &self.groups[group];
-        ui.label(look::strong(format!("{} · {}", g.title, g.detail)));
+        ui.horizontal(|ui| {
+            ui.label(look::strong(format!("{} · {}", g.title, g.detail)));
+            if g.title != "Fora de partida" && ui.button("Excluir partida").clicked() {
+                self.removing = Some(g.key.clone());
+            }
+        });
         let mut clips: Vec<Clip> = g.clips.iter().filter(|c| self.kind.is_empty() || c.kind == self.kind).cloned().collect();
         sort(&mut clips, self.column, self.ascending);
-        let Some(shown) = clips.iter().find(|c| c.file == self.current).or_else(|| clips.first()).cloned() else { return };
+        let Some(shown) = clips.iter().find(|c| c.file == self.current).or_else(|| clips.first()).cloned() else {
+            ui.label("Nenhum clip nesta partida.");
+            return;
+        };
         let width = ui.available_width().min(640.0);
         let path = Self::full_path(engine, &shown.file);
         if self.wanted.take().is_some_and(|w| w == shown.file) {
@@ -349,6 +360,35 @@ impl ClipsView {
                 }
             }
         });
+    }
+
+    fn confirm_match(&mut self, ctx: egui::Context, engine: &Engine) {
+        let Some(dir) = self.removing.clone() else { return };
+        let mut answer = None;
+        let modal = egui::Modal::new(egui::Id::unique("excluir-partida")).show(&ctx, |ui| {
+            ui.set_width(380.0);
+            ui.heading("Excluir esta partida?");
+            ui.label("Os clips não são apagados: eles vão para a pasta do dia, como clips fora de partida.");
+            ui.horizontal(|ui| {
+                if ui.button("Cancelar").clicked() {
+                    answer = Some(false);
+                }
+                if ui.button("Excluir partida").clicked() {
+                    answer = Some(true);
+                }
+            });
+        });
+        if modal.should_close() {
+            answer = answer.or(Some(false));
+        }
+        let Some(yes) = answer else { return };
+        self.removing = None;
+        if yes {
+            // O player segura o arquivo aberto, e mover falharia.
+            self.stop();
+            self.message = engine.delete_match(&dir).map_or_else(|e| e, |n| format!("Partida excluída; {n} clip(s) movidos para a pasta do dia."));
+            self.reload(engine);
+        }
     }
 
     fn confirm(&mut self, ctx: egui::Context, engine: &Engine) {

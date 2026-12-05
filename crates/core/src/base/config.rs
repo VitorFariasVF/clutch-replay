@@ -270,6 +270,8 @@ pub struct Config {
     /// "sistema": atalho registrado no Windows (mais discreto; a tecla NÃO chega ao jogo).
     /// "leitura": consulta o teclado a cada 30 ms (a tecla continua chegando ao jogo).
     pub hotkey_mode: String,
+    /// Tecla que marca início e fim de partida nos jogos sem reconhecimento. 0 = desligada.
+    pub match_hotkey_vk: i32,
     /// "auto", "nvidia", "amd" ou "intel".
     pub gpu: String,
     /// Nome do encoder H.264 de hardware. Vazio = o da GPU escolhida.
@@ -307,6 +309,7 @@ impl Default for Config {
             separate_matches: true,
             hotkey_vk: 0x77,
             hotkey_mode: "sistema".into(),
+            match_hotkey_vk: 0x78,
             gpu: "auto".into(),
             encoder: String::new(),
             storage_limit_gb: 0,
@@ -447,6 +450,9 @@ impl Config {
         }
         if !(1..=254).contains(&self.hotkey_vk) {
             e.push("Tecla de atalho inválida.".into());
+        }
+        if !(0..=254).contains(&self.match_hotkey_vk) {
+            e.push("Tecla de partida inválida.".into());
         }
         let o = &self.overlay;
         if !OVERLAY_CORNERS.contains(&o.corner.as_str()) {

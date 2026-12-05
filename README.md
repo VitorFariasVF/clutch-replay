@@ -85,7 +85,7 @@ Como cada jogo decide "é outra partida":
 
 ### Biblioteca (navegar partidas e clips)
 
-Na janela do app, "Biblioteca" lista as partidas e os clips fora de partida, com filtros por jogo e evento e ordenação por tipo, hora, duração ou tamanho. Clicar num clip e em "Assistir" toca no player do próprio app, com linha do tempo dos eventos; há também o botão para abrir no player do Windows. "Apagar" pede confirmação e remove o `.mp4` e o `.json` dele; não dá para desfazer.
+Na janela do app, "Biblioteca" lista as partidas e os clips fora de partida, com filtros por jogo e evento e ordenação por tipo, hora, duração ou tamanho. Clicar num clip e em "Assistir" toca no player do próprio app, com linha do tempo dos eventos; há também o botão para abrir no player do Windows. Nos jogos sem reconhecimento, F9 (configurável) ou o botão no Início marca o início e o fim da partida. "Excluir partida" remove a separação e move os clips para a pasta do dia, sem apagá-los. "Apagar" pede confirmação e remove o `.mp4` e o `.json` dele; não dá para desfazer.
 
 ### Temas
 

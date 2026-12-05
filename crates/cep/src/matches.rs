@@ -97,8 +97,8 @@ impl Matches {
     ///   para [`Matches::take_changes`]).
     /// - `day_dir`: pasta do dia desse jogo; as pastas `partida-NN_...` nascem dentro dela.
     pub fn handle(&mut self, enabled: bool, day_dir: &Path, ev: &TriggerEvent, wall: DateTime<Local>) -> Option<Ctx> {
-        // Sem fonte de eventos não há início nem fim de partida: o clip vai para a pasta do dia.
-        if matches!(ev.game, Game::Manual | Game::Other(_)) {
+        // Sem jogo não há partida: o clip vai para a pasta do dia.
+        if ev.game == Game::Manual {
             return None;
         }
         match ev.kind {
@@ -113,7 +113,9 @@ impl Matches {
             }
             _ => {}
         }
-        if self.open.get(&ev.game).is_some_and(|s| ev.at.saturating_duration_since(s.last_i) > GAP) {
+        // Jogo sem reconhecimento: quem marca o início e o fim é você, o silêncio não fecha.
+        let by_hand = matches!(ev.game, Game::Other(_));
+        if !by_hand && self.open.get(&ev.game).is_some_and(|s| ev.at.saturating_duration_since(s.last_i) > GAP) {
             self.close(ev.game, wall, "gap");
         }
         if !self.open.contains_key(&ev.game) {
@@ -376,6 +378,20 @@ mod tests {
         assert!(off.handle(false, &tmp, &ev(Game::Lol, Kind::MatchStart, t0), w).is_none());
         assert!(off.current_id(Game::Lol).is_some());
         assert_eq!(off.take_changes().len(), 1);
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn partida_marcada_a_mao_em_jogo_sem_reconhecimento() {
+        let tmp = std::env::temp_dir().join(format!("cr-hand-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let (mut m, t0, w, g) = (Matches::default(), Instant::now(), Local::now(), Game::Other("Jogo"));
+        assert!(m.handle(true, &tmp, &ev(g, Kind::Manual, t0), w).is_none(), "sem marcar, clip solto");
+        let a = m.handle(true, &tmp, &ev(g, Kind::MatchStart, t0), w).unwrap();
+        let k = m.handle(true, &tmp, &ev(g, Kind::Manual, t0 + GAP * 2), w).unwrap();
+        assert_eq!(a.id, k.id, "o silêncio não fecha");
+        m.handle(true, &tmp, &ev(g, Kind::MatchEnd, t0 + GAP * 2), w);
+        assert!(m.current_id(g).is_none());
         let _ = fs::remove_dir_all(&tmp);
     }
 

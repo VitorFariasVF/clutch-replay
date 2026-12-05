@@ -78,7 +78,7 @@ pub fn window_secs(c: &Config, k: Kind) -> (u64, u64) {
 }
 
 /// Roda até `stop` (ou até os remetentes fecharem). Ao parar, grava o clip que estiver pendente.
-pub fn run(cfg: SharedCfg, ring: SharedRing, rx: Receiver<TriggerEvent>, obs: crate::engine::Observer, stop: std::sync::Arc<std::sync::atomic::AtomicBool>) {
+pub fn run(cfg: SharedCfg, ring: SharedRing, rx: Receiver<TriggerEvent>, obs: crate::engine::Observer, stop: std::sync::Arc<std::sync::atomic::AtomicBool>, by_hand: std::sync::Arc<std::sync::atomic::AtomicBool>) {
     let mut pending: Option<Pending> = None;
     let mut matches = Matches::default();
     let mut track = Track::default();
@@ -108,6 +108,9 @@ pub fn run(cfg: SharedCfg, ring: SharedRing, rx: Receiver<TriggerEvent>, obs: cr
                 let m = matches.handle(c.separate_matches, &day_dir, &ev, chrono::Local::now());
                 track.apply(matches.take_changes(), &obs);
                 let mid = matches.current_id(ev.game);
+                if matches!(ev.game, crate::base::events::Game::Other(_)) {
+                    by_hand.store(mid.is_some(), std::sync::atomic::Ordering::Relaxed);
+                }
                 if matches!(ev.kind, Kind::MatchStart | Kind::MatchEnd) {
                     obs.notify(&crate::engine::Notice::Event { game: ev.game, kind: ev.kind, clipped: false });
                     continue;
@@ -247,7 +250,7 @@ mod tests {
         let seen = Arc::new(Mutex::new(Vec::new()));
         let obs = { let seen = seen.clone(); Observer::from_fn(Arc::new(move |n: &Notice| seen.lock().unwrap().push(n.clone()))) };
         let stop = Arc::new(AtomicBool::new(false));
-        let h = { let stop = stop.clone(); std::thread::spawn(move || run(cfg, ring, rx, obs, stop)) };
+        let h = { let stop = stop.clone(); std::thread::spawn(move || run(cfg, ring, rx, obs, stop, Default::default())) };
         for e in events {
             tx.send(e).unwrap();
         }

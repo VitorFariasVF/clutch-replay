@@ -1,5 +1,5 @@
-//! Biblioteca: lê as pastas de clips e partidas para a tela de navegação. A única escrita é
-//! `delete_clip` (apagar um clip a pedido do usuário). Os caminhos que chegam do navegador
+//! Biblioteca: lê as pastas de clips e partidas para a tela de navegação. As únicas escritas são
+//! `delete_clip` e `delete_match`, a pedido do usuário. Os caminhos que chegam do navegador
 //! são sempre validados para ficarem dentro da pasta base.
 use crate::base::config::Config;
 use serde_json::{json, Value};
@@ -207,6 +207,50 @@ pub fn parse_range(h: &str, len: u64) -> Range {
     Range::Part(start, end)
 }
 
+/// Exclui uma partida SEM apagar clips: eles (com os `.json`) voltam para a pasta do dia, a linha
+/// do tempo é juntada à do dia e a pasta só é removida se ficar vazia.
+pub fn delete_match(root: &Path, rel: &str) -> Result<usize, String> {
+    use std::io::Write;
+    let dir = safe_join(root, rel).filter(|p| p.is_dir() && p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("partida-"))).ok_or("Partida não encontrada.")?;
+    let day = dir.parent().ok_or("Partida sem pasta do dia.")?;
+    let mj = dir.join("match.json");
+    if read_json(&mj).is_some_and(|v| v["ended_at"].is_null()) {
+        return Err("A partida ainda está aberta: encerre antes de excluir.".into());
+    }
+    let mut moved = 0;
+    for clip in mp4s(&dir) {
+        let stem = clip.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        // Nunca sobrescreve um clip que já está na pasta do dia.
+        let mut to = day.join(format!("{stem}.mp4"));
+        let mut n = 2;
+        while to.exists() || to.with_extension("json").exists() {
+            to = day.join(format!("{stem}_{n}.mp4"));
+            n += 1;
+        }
+        fs::rename(&clip, &to).map_err(|e| format!("Não consegui mover {stem} (aberto em outro programa?): {e}"))?;
+        moved += 1;
+        let side = clip.with_extension("json");
+        if let Some(mut v) = read_json(&side) {
+            if let Some(o) = v.as_object_mut() {
+                o.remove("match");
+            }
+            if fs::write(to.with_extension("json"), v.to_string()).is_ok() {
+                let _ = fs::remove_file(&side);
+            }
+        }
+    }
+    let timeline = dir.join("timeline.jsonl");
+    if let Ok(lines) = fs::read(&timeline) {
+        if fs::OpenOptions::new().create(true).append(true).open(day.join("timeline.jsonl")).and_then(|mut f| f.write_all(&lines)).is_ok() {
+            let _ = fs::remove_file(&timeline);
+        }
+    }
+    let _ = fs::remove_file(&mj);
+    // Se você guardou outros arquivos ali, a pasta fica.
+    let _ = fs::remove_dir(&dir);
+    Ok(moved)
+}
+
 /// Apaga UM clip (`.mp4` + o `.json` dele) e tira a entrada de `clip_files` no `match.json`
 /// da partida. Só aceita arquivo `.mp4` que exista dentro da pasta base.
 pub fn delete_clip(root: &Path, rel: &str) -> Result<(), String> {
@@ -326,6 +370,31 @@ mod tests {
         let v: Value = serde_json::from_str(&fs::read_to_string(m.join("match.json")).unwrap()).unwrap();
         assert_eq!((v["clips"].as_u64(), v["clip_files"].as_array().map(Vec::len)), (Some(1), Some(1)));
         assert!(delete_clip(&tmp, "League of Legends/2026-12-04/partida-01_14-00-00/14-05-00_kill.mp4").is_err(), "já apagado");
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn excluir_partida_devolve_os_clips_ao_dia_sem_sobrescrever() {
+        let tmp = std::env::temp_dir().join(format!("cr-delmatch-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let day = tmp.join("Jogo/2026-12-05");
+        let m = day.join("partida-01_10-00-00");
+        fs::create_dir_all(&m).unwrap();
+        fs::write(day.join("a.mp4"), "solto").unwrap();
+        fs::write(m.join("a.mp4"), "da partida").unwrap();
+        fs::write(m.join("a.json"), r#"{"kind":"manual","match":{"folder":"x"}}"#).unwrap();
+        fs::write(m.join("timeline.jsonl"), "{}\n").unwrap();
+        fs::write(m.join("match.json"), r#"{"ended_at":null}"#).unwrap();
+        let rel = "Jogo/2026-12-05/partida-01_10-00-00";
+        assert!(delete_match(&tmp, rel).is_err(), "aberta");
+        fs::write(m.join("match.json"), r#"{"ended_at":"agora"}"#).unwrap();
+        assert!(delete_match(&tmp, "Jogo/2026-12-05").is_err(), "só pasta de partida");
+        assert_eq!(delete_match(&tmp, rel), Ok(1));
+        assert!(!m.exists());
+        assert_eq!(fs::read_to_string(day.join("a.mp4")).unwrap(), "solto");
+        assert_eq!(fs::read_to_string(day.join("a_2.mp4")).unwrap(), "da partida");
+        assert!(!fs::read_to_string(day.join("a_2.json")).unwrap().contains("match"));
+        assert!(day.join("timeline.jsonl").exists());
         let _ = fs::remove_dir_all(&tmp);
     }
 

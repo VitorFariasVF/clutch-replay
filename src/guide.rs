@@ -36,6 +36,8 @@ const GUIDE: [(&str, &[&str]); 8] = [
     ("Jogos fora da lista", &[
         "Deixe o jogo em tela cheia. Depois, no Início, responda à pergunta \"É um jogo?\".",
         "Aceito, ele grava com F8 e voz, numa pasta com o nome do executável. Não há clip automático.",
+        "Para separar por partida, aperte F9 no começo e no fim (ou use o botão no Início). A tecla muda em Gatilhos e atalho.",
+        "Na Biblioteca, \"Excluir partida\" desfaz a separação: os clips voltam para a pasta do dia.",
     ]),
     ("Atualização", &[
         "O app procura e baixa versões novas com o jogo fechado; instale em Sistema.",

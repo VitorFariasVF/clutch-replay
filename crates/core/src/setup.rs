@@ -228,6 +228,11 @@ impl Engine {
         library::timeline(&self.config().output_dir, dir)
     }
 
+    /// Exclui uma partida; os clips dela voltam para a pasta do dia. Devolve quantos foram movidos.
+    pub fn delete_match(&self, dir: &str) -> Result<usize, String> {
+        library::delete_match(&self.config().output_dir, dir)
+    }
+
     /// Apaga um clip (`file` é o caminho relativo que `library()` informa). Só `.mp4` dentro da pasta base.
     pub fn delete_clip(&self, file: &str) -> Result<(), String> {
         library::delete_clip(&self.config().output_dir, file)

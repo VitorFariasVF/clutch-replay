@@ -114,9 +114,21 @@ impl App {
                 });
             }
         });
-        if ui.button("Salvar clip agora").clicked() {
-            self.engine.clip_now();
-        }
+        ui.horizontal(|ui| {
+            if ui.button("Salvar clip agora").clicked() {
+                self.engine.clip_now();
+            }
+            if let Some(open) = self.engine.manual_match() {
+                if ui.button(if open { "Encerrar partida" } else { "Iniciar partida" }).clicked() {
+                    self.engine.toggle_match();
+                }
+                if config.match_hotkey_vk != 0 {
+                    let key = clutch_core::overlay::key_name(config.match_hotkey_vk);
+                    let state = if open { "Partida aberta" } else { "Sem partida" };
+                    ui.label(RichText::new(format!("{state} · {key} marca início e fim")).color(p.muted));
+                }
+            }
+        });
         ui.add_space(18.0);
         ui.label(look::strong("Últimos clips"));
         if self.clips.is_empty() {
