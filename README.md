@@ -3,11 +3,11 @@
 Clipador automático de jogos, leve, **em Rust** (Windows). Grava um buffer circular
 e salva os últimos segundos quando algo acontece, como o Outplayed, sem o Overwolf.
 
-> Versão 0.3.6 (pré-lançamento): testada em um PC com Windows, CS2, LoL e TFT; PUBG e o instalador ainda sem teste.
+> Versão 0.3.7 (pré-lançamento): testada em um PC com Windows, CS2, LoL e TFT; PUBG e o instalador ainda sem teste.
 
 ## Atualização
 
-O app consulta as releases deste repositório ao abrir e a cada 6 h (nunca com jogo aberto), baixa o instalador novo, confere o SHA-256 e mostra o botão "Instalar agora". Para uma versão ser oferecida, a release não pode ser pré-lançamento e precisa do arquivo `ClutchReplay-Setup-X.Y.Z.exe`.
+O app consulta as releases deste repositório ao abrir e a cada 6 h (nunca com jogo aberto), baixa o instalador novo, confere o SHA-256 e mostra o botão "Instalar agora". Com um jogo aberto, o app pergunta antes de parar a gravação, instala sem janela e volta na bandeja. Para uma versão ser oferecida, a release não pode ser pré-lançamento e precisa do arquivo `ClutchReplay-Setup-X.Y.Z.exe`.
 
 ## Documentação
 
@@ -89,7 +89,7 @@ Em `http://127.0.0.1:7878/biblioteca` (link "Biblioteca" no topo da tela de conf
 
 ### Temas
 
-A tela de configuração tem 10 temas (seletor no topo; o padrão é "Carta de registro"): Instrumentação, Carta de registro, Aviônica, Rack de áudio, Cartão perfurado, Suíço, Brutalista, Carta náutica, LCD portátil e Prancha de engenharia. São só CSS dentro da própria página, sem imagens nem fontes externas. Comparação lado a lado: `docs/visual/opcoes.html`.
+A tela de configuração tem 17 temas (seletor na barra lateral; o padrão é "Carta de registro"): Instrumentação, Carta de registro, Aviônica, Rack de áudio, Cartão perfurado, Suíço, Brutalista, Carta náutica, LCD portátil e Prancha de engenharia, mais as versões escuras dos sete temas claros. São só CSS dentro da própria página, sem imagens nem fontes externas. Comparação lado a lado: `docs/visual/opcoes.html`.
 
 ### Saúde das fontes e dados crus
 

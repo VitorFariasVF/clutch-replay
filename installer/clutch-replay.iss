@@ -2,7 +2,7 @@
 ; Gerar: cargo build --release  e depois  ISCC.exe installer\clutch-replay.iss
 ; Instala só para o usuário atual, sem pedir administrador. Não toca nos clips nem na configuração.
 #define App "Clutch Replay"
-#define Ver "0.3.6"
+#define Ver "0.3.7"
 
 [Setup]
 AppId={{7B0E4C1A-5D3F-4B7E-9C61-2A8F0D5E1C94}
@@ -50,4 +50,5 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: 
 [Run]
 Filename: "{app}\clutch-replay.exe"; Parameters: "--config"; Description: "Abrir o {#App}"; Flags: nowait postinstall skipifsilent
 ; Atualização pelo próprio app (instalação silenciosa): reabre ao terminar.
-Filename: "{app}\clutch-replay.exe"; Flags: nowait; Check: WizardSilent
+; /appargs=--background (atualização com jogo aberto) reabre só na bandeja.
+Filename: "{app}\clutch-replay.exe"; Parameters: "{param:appargs|}"; Flags: nowait; Check: WizardSilent

@@ -45,6 +45,7 @@ impl Engine {
         let (samples, trained) = voice::status(&voice::voice_dir());
         json!({
             "config": cfg,
+            "candidate": crate::capture::detect::candidate(),
             "game": self.current_game().map(crate::overlay::game_label),
             "presets": presets(),
             "gpu": report,
@@ -72,6 +73,21 @@ impl Engine {
                 "outros": clip_dir(&cfg, Game::Manual, today),
             },
         })
+    }
+
+    /// Sua resposta para "isto é um jogo?" (ou a remoção de um adicionado, com `None`).
+    pub fn answer_game(&self, exe: &str, is_game: Option<bool>) -> Result<(), Vec<String>> {
+        let mut c = self.config();
+        c.custom_games.retain(|x| !x.eq_ignore_ascii_case(exe));
+        c.ignored_programs.retain(|x| !x.eq_ignore_ascii_case(exe));
+        match is_game {
+            Some(true) if crate::capture::detect::worth_asking(exe, &[], &[]) => c.custom_games.push(exe.to_string()),
+            Some(true) => return Err(vec!["Esse programa não pode ser adicionado.".into()]),
+            Some(false) => c.ignored_programs.push(exe.to_string()),
+            None => {}
+        }
+        crate::capture::detect::set_candidate(None);
+        self.set_config(c)
     }
 
     /// Relatório de GPU e encoders (guardado; use [`Engine::refresh_gpu`] para refazer).

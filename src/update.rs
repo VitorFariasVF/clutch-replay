@@ -23,8 +23,8 @@ struct Ready {
 
 static READY: Mutex<Option<Ready>> = Mutex::new(None);
 static MESSAGE: Mutex<String> = Mutex::new(String::new());
-/// Instalador a abrir depois que o app terminar de sair.
-static PENDING: Mutex<Option<PathBuf>> = Mutex::new(None);
+/// Instalador a abrir depois que o app terminar de sair, e se havia um jogo aberto.
+static PENDING: Mutex<Option<(PathBuf, bool)>> = Mutex::new(None);
 /// Uma verificação por vez.
 static BUSY: Mutex<()> = Mutex::new(());
 
@@ -125,10 +125,28 @@ pub fn status() -> Value {
     json!({ "ready": ready, "message": MESSAGE.lock().unwrap().clone() })
 }
 
-/// Marca o instalador para abrir na saída; quem chama deve então parar o motor.
-pub fn install(engine: &Engine) -> Result<(), String> {
-    if engine.current_game().is_some() {
-        return Err("Feche o jogo antes de instalar.".into());
+/// Com um jogo aberto o instalador não mostra janela e o app volta só na bandeja, para não
+/// tirar o foco do jogo.
+fn installer_args(playing: bool) -> &'static [&'static str] {
+    if playing {
+        &["/VERYSILENT", "/NORESTART", "/appargs=--background"]
+    } else {
+        &["/SILENT", "/NORESTART"]
+    }
+}
+
+pub enum Install {
+    /// Pode parar o motor: o instalador abre na saída.
+    Ready,
+    /// Há um jogo aberto e o usuário ainda não confirmou parar a gravação.
+    AskGame,
+}
+
+/// Marca o instalador para abrir na saída; quem recebe `Ready` deve então parar o motor.
+pub fn install(engine: &Engine, stop_recording: bool) -> Result<Install, String> {
+    let playing = engine.current_game().is_some();
+    if playing && !stop_recording {
+        return Ok(Install::AskGame);
     }
     let ready = READY.lock().unwrap();
     let ready = ready.as_ref().ok_or("Nenhuma versão baixada.")?;
@@ -136,16 +154,16 @@ pub fn install(engine: &Engine) -> Result<(), String> {
     if std::fs::read(&ready.file).map(|d| sha256(&d)).ok().as_deref() != Some(ready.sha256.as_str()) {
         return Err("O instalador baixado mudou; verifique de novo.".into());
     }
-    *PENDING.lock().unwrap() = Some(ready.file.clone());
-    Ok(())
+    *PENDING.lock().unwrap() = Some((ready.file.clone(), playing));
+    Ok(Install::Ready)
 }
 
 /// Último passo do `main`: abre o instalador, que atualiza e reabre o app.
 pub fn run_pending() {
-    if let Some(file) = PENDING.lock().unwrap().take() {
+    if let Some((file, playing)) = PENDING.lock().unwrap().take() {
         // Solta a trava antes, senão o instalador acha que o app ainda está aberto.
         crate::window::release_instance();
-        if let Err(e) = std::process::Command::new(file).args(["/SILENT", "/NORESTART"]).spawn() {
+        if let Err(e) = std::process::Command::new(file).args(installer_args(playing)).spawn() {
             clog!("[atualização] não consegui abrir o instalador: {e}");
         }
     }
@@ -157,6 +175,12 @@ mod tests {
 
     fn release(tag: &str, url: &str, digest: Value) -> Value {
         json!({"tag_name": tag, "assets": [{"name": format!("ClutchReplay-Setup-{}.exe", &tag[1..]), "browser_download_url": url, "digest": digest}]})
+    }
+
+    #[test]
+    fn installing_over_a_game_stays_out_of_the_way() {
+        assert!(installer_args(true).contains(&"/VERYSILENT") && installer_args(true).contains(&"/appargs=--background"));
+        assert_eq!(installer_args(false), ["/SILENT", "/NORESTART"]);
     }
 
     #[test]

@@ -30,11 +30,12 @@
 <a href="/biblioteca"><svg aria-hidden="true"><use href="#lib"/></svg>Biblioteca</a>
 <a href="/#config"><svg aria-hidden="true"><use href="#cfg"/></svg>Configurações</a>
 </nav>
-<div class="foot"><strong class="rec"><span class="dot"></span><span id="rec">Carregando…</span></strong><label for="theme">Tema</label><select id="theme"><button><selectedcontent></selectedcontent></button><option value="instrumentacao">Instrumentação</option><option value="carta-registro">Carta de registro</option><option value="avionica">Aviônica</option><option value="rack-audio">Rack de áudio</option><option value="cartao-perfurado">Cartão perfurado</option><option value="suico">Suíço</option><option value="brutalista">Brutalista</option><option value="carta-nautica">Carta náutica</option><option value="lcd">LCD portátil</option><option value="prancha">Prancha de engenharia</option></select></div>
+<div class="foot"><strong class="rec"><span class="dot"></span><span id="rec">Carregando…</span></strong><label for="theme">Tema</label><select id="theme"><button><selectedcontent></selectedcontent></button><option value="instrumentacao">Instrumentação</option><option value="carta-registro">Carta de registro</option><option value="avionica">Aviônica</option><option value="rack-audio">Rack de áudio</option><option value="cartao-perfurado">Cartão perfurado</option><option value="suico">Suíço</option><option value="brutalista">Brutalista</option><option value="carta-nautica">Carta náutica</option><option value="lcd">LCD portátil</option><option value="prancha">Prancha de engenharia</option><option value="instrumentacao-escuro">Instrumentação (escuro)</option><option value="carta-registro-escuro">Carta de registro (escuro)</option><option value="cartao-perfurado-escuro">Cartão perfurado (escuro)</option><option value="suico-escuro">Suíço (escuro)</option><option value="brutalista-escuro">Brutalista (escuro)</option><option value="carta-nautica-escuro">Carta náutica (escuro)</option><option value="lcd-escuro">LCD portátil (escuro)</option></select></div>
 </aside>
 <script src="/nav.js"></script>
 <main>
 <div class="page" id="inicio">
+<div class="banner" id="askbar" hidden><span>Programa em tela cheia: <strong id="askexe"></strong>. É um jogo?</span><span><button class="primary" id="askyes">É um jogo</button> <button id="askno">Não é</button></span></div>
 <div class="banner" id="updbar" hidden><span id="updtext"></span><button class="primary" id="updgo">Instalar agora</button></div>
 <h2>Status</h2>
 <div class="cards">
@@ -115,6 +116,7 @@
 <section class="set" id="s-jogos">
 <h2><svg aria-hidden="true"><use href="#kill"/></svg>Jogos</h2>
 <div class="box">
+<div class="row"><div>Jogos que você adicionou<br><span class="note">Gravados com F8 e voz, na pasta com o nome do executável.</span></div><div id="addedgames"></div></div>
 <div class="row"><div><label for="gamepick">Jogo</label><br><span class="note">Pasta e ajustes próprios de cada um.</span></div><div><select id="gamepick"><option value="cs2">Counter-Strike 2</option><option value="lol">League of Legends</option><option value="pubg">PUBG</option><option value="other">Outros / sem jogo</option></select></div></div>
 <div class="game" data-game="cs2">
 <div class="row"><div><label for="f_cs2">Nome da pasta</label><br><span class="note" id="p_cs2"></span></div><div><input id="f_cs2"></div></div>
@@ -211,7 +213,7 @@ function videoLabels() {
   $('ram').textContent = '≈ ' + Math.round(b * s / 8000) + ' MB de RAM';
 }
 ['fps','bitrate_kbps','buffer_secs'].forEach(k => $(k).addEventListener('input', videoLabels));
-const THEMES = ['instrumentacao','carta-registro','avionica','rack-audio','cartao-perfurado','suico','brutalista','carta-nautica','lcd','prancha'];
+const THEMES = ['instrumentacao','carta-registro','avionica','rack-audio','cartao-perfurado','suico','brutalista','carta-nautica','lcd','prancha','instrumentacao-escuro','carta-registro-escuro','cartao-perfurado-escuro','suico-escuro','brutalista-escuro','carta-nautica-escuro','lcd-escuro'];
 function setTheme(t) { if (THEMES.includes(t)) { document.documentElement.dataset.theme = t; $('theme').value = t; } }
 const CHK = ['auto_enabled','manual_enabled','separate_matches','record_raw'];
 const GAMES = [['cs2','Counter-Strike 2'],['lol','League of Legends'],['pubg','PUBG']];
@@ -264,6 +266,11 @@ function show(s) {
   $('preset').innerHTML = presets.map(p => '<option value="' + esc(p.name) + '">' + esc(p.name[0].toUpperCase() + p.name.slice(1)) + '</option>').join('') + '<option value="personalizado">Personalizado</option>';
   $('preset').value = presets.some(p => p.name === c.preset) ? c.preset : 'personalizado';
   lockVideo();
+  $('addedgames').replaceChildren(...(c.custom_games.length ? c.custom_games.map(exe => {
+    const b = document.createElement('button'); b.textContent = exe + ' ✕'; b.setAttribute('aria-label', 'Remover ' + exe);
+    b.onclick = () => post('/api/game', { exe });
+    return b;
+  }) : [document.createTextNode('Nenhum ainda')]));
   $('ov_state').textContent = c.overlay.enabled ? 'Ativado' : 'Desativado';
   status(s);
   const encs = [...new Set(s.gpu.encoders.concat(c.encoder || []))];
@@ -369,7 +376,7 @@ let presets = [], previous = null;
   const now = document.documentElement.dataset.theme;
   const logo = document.createElement('span');
   logo.className = 'logo';
-  logo.innerHTML = '<svg aria-hidden="true"><use href="#logo-' + o.value + '"/></svg>';
+  logo.innerHTML = '<svg aria-hidden="true"><use href="#logo-' + o.value.replace('-escuro', '') + '"/></svg>';
   document.documentElement.dataset.theme = o.value;
   const css = getComputedStyle(document.documentElement);
   logo.style.background = css.getPropertyValue('--accent');
@@ -380,6 +387,8 @@ let presets = [], previous = null;
 
 // Início: o que está acontecendo agora e os últimos clips.
 function status(s) {
+  $('askbar').hidden = !s.candidate;
+  $('askexe').textContent = s.candidate || '';
   const audio = s.sources.find(x => x.id === 'audio');
   $('rec').textContent = s.game ? s.game + ' detectado' : 'Aguardando um jogo';
   $('st_game').textContent = s.game || 'Nenhum';
@@ -531,10 +540,17 @@ $('updcheck').onclick = async () => {
 };
 $('updgo').onclick = $('updgo2').onclick = async () => {
   if (!confirm('Instalar a versão nova? O app fecha e reabre sozinho.')) return;
-  const j = await (await fetch('/api/update/install', POST)).json();
+  const install = async stop => (await fetch('/api/update/install', { ...POST, body: JSON.stringify({ stop_recording: stop }) })).json();
+  let j = await install(false);
+  if (j.game_open) {
+    if (!confirm('Há um jogo aberto. Para instalar, a gravação para agora e o que está no buffer se perde. O jogo continua aberto e o app volta sozinho na bandeja. Instalar?')) return;
+    j = await install(true);
+  }
   if (!j.ok) { alert(j.error); return; }
   document.body.textContent = 'Instalando a versão nova… o Clutch Replay vai reabrir. Pode fechar esta janela.';
 };
+$('askyes').onclick = () => post('/api/game', { exe: $('askexe').textContent, is_game: true });
+$('askno').onclick = () => post('/api/game', { exe: $('askexe').textContent, is_game: false });
 // Iniciar com o Windows fica no registro, não na configuração do motor.
 function autostart(on) {
   const opts = on === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on }) };

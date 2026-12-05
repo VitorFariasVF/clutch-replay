@@ -274,6 +274,10 @@ pub struct Config {
     pub gpu: String,
     /// Nome do encoder H.264 de hardware. Vazio = o da GPU escolhida.
     pub encoder: String,
+    /// Executáveis que você disse que são jogos (gravados com F8 e voz).
+    pub custom_games: Vec<String>,
+    /// Executáveis que você disse que não são jogos.
+    pub ignored_programs: Vec<String>,
     pub cs2_port: u16,
     /// Senha que o CS2 manda junto dos dados (gravada no arquivo de integração). Vazio = não confere
     /// (instalações antigas); a próxima instalação da integração cria uma.
@@ -303,6 +307,8 @@ impl Default for Config {
             hotkey_mode: "sistema".into(),
             gpu: "auto".into(),
             encoder: String::new(),
+            custom_games: Vec::new(),
+            ignored_programs: Vec::new(),
             cs2_port: 3000,
             cs2_token: String::new(),
             ui_port: 7878,
@@ -335,7 +341,7 @@ pub struct Preset {
 }
 
 /// Temas da tela de configuração, na ordem do seletor.
-pub const THEMES: [&str; 10] = ["instrumentacao", "carta-registro", "avionica", "rack-audio", "cartao-perfurado", "suico", "brutalista", "carta-nautica", "lcd", "prancha"];
+pub const THEMES: [&str; 17] = ["instrumentacao", "carta-registro", "avionica", "rack-audio", "cartao-perfurado", "suico", "brutalista", "carta-nautica", "lcd", "prancha", "instrumentacao-escuro", "carta-registro-escuro", "cartao-perfurado-escuro", "suico-escuro", "brutalista-escuro", "carta-nautica-escuro", "lcd-escuro"];
 
 /// Alturas de saída aceitas (0 = a do jogo).
 pub const RESOLUTIONS: [u32; 6] = [0, 480, 720, 900, 1080, 1440];
