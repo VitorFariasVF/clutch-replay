@@ -3,7 +3,7 @@
 Clipador automático de jogos, leve, **em Rust** (Windows). Grava um buffer circular
 e salva os últimos segundos quando algo acontece, como o Outplayed, sem o Overwolf.
 
-> Versão 0.3.1 (pré-lançamento): testada em um PC com Windows e CS2; LoL, PUBG e o instalador ainda sem teste.
+> Versão 0.3.5 (pré-lançamento): testada em um PC com Windows e CS2; LoL, PUBG e o instalador ainda sem teste.
 
 ## Documentação
 
@@ -19,6 +19,10 @@ e salva os últimos segundos quando algo acontece, como o Outplayed, sem o Overw
 - Guarda vídeo e áudio (AAC) já codificados num buffer em RAM.
 - Ao disparar um gatilho, grava o trecho em MP4 sem recodificar (crate `mp4`).
 - Pastas: `<base>/<jogo>/<AAAA-MM-DD>/<hora>_<evento>.mp4`.
+
+## Jogos reconhecidos só pelo processo
+
+Além de CS2, LoL e PUBG, o app grava (com F8 e voz, sem clip automático) os jogos da lista `OTHER_GAMES` em `crates/core/src/capture/detect.rs`, como TFT, VALORANT, Fortnite e Apex.
 
 ## Gatilhos
 

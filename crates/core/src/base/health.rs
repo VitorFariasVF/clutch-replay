@@ -49,7 +49,7 @@ pub fn event(game: Game) {
         Game::Lol => "lol",
         Game::Cs2 => "cs2",
         Game::Pubg => "pubg",
-        Game::Manual => return,
+        Game::Manual | Game::Other(_) => return,
     };
     with(src, |e| e.event_at = Some(Instant::now()));
 }

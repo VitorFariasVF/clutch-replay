@@ -174,6 +174,10 @@ fn handle(ctx: &Ctx, port: u16, mut req: Request) {
         },
         (Method::Post, "/api/voice/record") => reply(ctx, ctx.engine.voice_record_sample().map_err(|e| vec![e])),
         (Method::Post, "/api/voice/train") => reply(ctx, ctx.engine.voice_train().map_err(|e| vec![e])),
+        (Method::Post, "/api/voice/test") => match ctx.engine.voice_test() {
+            Ok((detected, peak)) => json_resp(200, json!({"ok": true, "detected": detected, "peak": peak})),
+            Err(e) => json_resp(400, json!({"ok": false, "error": e})),
+        },
         (Method::Post, "/api/voice/clear") => {
             ctx.engine.voice_clear();
             json_resp(200, state(ctx, vec![]))

@@ -185,3 +185,4 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .game{border-top:1px solid var(--line)}
 .vtag{font:11px/1.6 var(--font);font-weight:400;color:var(--muted);border:1px solid var(--line);border-radius:99px;padding:0 7px}
 .brand{flex-wrap:wrap;column-gap:8px}
+a[data-href]{cursor:pointer}

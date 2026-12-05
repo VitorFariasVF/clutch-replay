@@ -141,6 +141,22 @@ impl Engine {
         voice::train(&voice::voice_dir(), &self.config().voice.phrase).map(|_| ()).map_err(|e| e.to_string())
     }
 
+    /// Grava 3 s do microfone e diz se a frase treinada seria reconhecida, com a sensibilidade
+    /// atual. Devolve (reconheceu, pico do microfone de 0 a 1). Não salva o áudio nem gera clip.
+    pub fn voice_test(&self) -> Result<(bool, f32), String> {
+        let v = self.config().voice;
+        let model = voice::model_path(&voice::voice_dir());
+        if !model.exists() {
+            return Err("Treine a frase antes de testar.".into());
+        }
+        let mut det = voice::Detector::new(&model, v.sensitivity).map_err(|e| e.to_string())?;
+        let pcm = audio::record_voice_sample(&v.device, 3.0).map_err(|e| format!("Falha ao ouvir o microfone: {e}"))?;
+        let peak = pcm.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+        let heard = voice::heard(&mut det, &pcm);
+        crate::clog!("[voz] teste: reconheceu={heard} pico={peak:.3} sensibilidade={}", v.sensitivity);
+        Ok((heard, peak))
+    }
+
     /// Apaga as amostras e o modelo de voz (e desliga o gatilho por voz, que ficaria sem modelo).
     pub fn voice_clear(&self) {
         voice::clear(&voice::voice_dir());

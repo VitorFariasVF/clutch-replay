@@ -5,8 +5,59 @@
 //! que consultam CPU/memória de cada processo.
 use crate::base::events::Game;
 
+/// Jogos reconhecidos só pelo processo: (nome do .exe sem extensão, em minúsculas; nome/pasta).
+/// Nomes genéricos (como javaw.exe) ficam de fora, para não gravar um programa qualquer.
+pub const OTHER_GAMES: &[(&str, &str)] = &[
+    ("tftclient-win64-shipping", "Teamfight Tactics"),
+    ("valorant-win64-shipping", "VALORANT"),
+    ("fortniteclient-win64-shipping", "Fortnite"),
+    ("r5apex", "Apex Legends"),
+    ("r5apex_dx12", "Apex Legends"),
+    ("overwatch", "Overwatch 2"),
+    ("marvel-win64-shipping", "Marvel Rivals"),
+    ("rocketleague", "Rocket League"),
+    ("dota2", "Dota 2"),
+    ("rainbowsix", "Rainbow Six Siege"),
+    ("rainbowsix_vulkan", "Rainbow Six Siege"),
+    ("cod", "Call of Duty"),
+    ("escapefromtarkov", "Escape from Tarkov"),
+    ("rustclient", "Rust"),
+    ("dayz_x64", "DayZ"),
+    ("squadgame", "Squad"),
+    ("huntgame", "Hunt Showdown"),
+    ("helldivers2", "Helldivers 2"),
+    ("destiny2", "Destiny 2"),
+    ("warframe.x64", "Warframe"),
+    ("deadbydaylight-win64-shipping", "Dead by Daylight"),
+    ("fallguys_client_game", "Fall Guys"),
+    ("among us", "Among Us"),
+    ("robloxplayerbeta", "Roblox"),
+    ("minecraft.windows", "Minecraft"),
+    ("gta5", "GTA V"),
+    ("gta5_enhanced", "GTA V"),
+    ("rdr2", "Red Dead Redemption 2"),
+    ("eldenring", "Elden Ring"),
+    ("bg3", "Baldurs Gate 3"),
+    ("bg3_dx11", "Baldurs Gate 3"),
+    ("cyberpunk2077", "Cyberpunk 2077"),
+    ("hades2", "Hades II"),
+    ("palworld-win64-shipping", "Palworld"),
+    ("pathofexile", "Path of Exile"),
+    ("wow", "World of Warcraft"),
+    ("genshinimpact", "Genshin Impact"),
+    ("starrail", "Honkai Star Rail"),
+    ("fc25", "EA FC 25"),
+    ("fc26", "EA FC 26"),
+];
+
 pub fn match_game(exe: &str) -> Option<Game> {
-    match exe.to_ascii_lowercase().as_str() {
+    let lower = exe.to_ascii_lowercase();
+    if let Some(stem) = lower.strip_suffix(".exe") {
+        if let Some((_, name)) = OTHER_GAMES.iter().find(|(e, _)| *e == stem) {
+            return Some(Game::Other(name));
+        }
+    }
+    match lower.as_str() {
         "cs2.exe" | "cs2" => Some(Game::Cs2),
         "league of legends.exe" => Some(Game::Lol),
         "tslgame.exe" => Some(Game::Pubg),
@@ -73,5 +124,8 @@ mod tests {
         assert_eq!(match_game("TslGame.exe"), Some(Game::Pubg));
         assert_eq!(match_game("LeagueClient.exe"), None, "o cliente não é a partida");
         assert_eq!(match_game("notepad.exe"), None);
+        assert_eq!(match_game("TFTClient-Win64-Shipping.exe"), Some(Game::Other("Teamfight Tactics")));
+        assert_eq!(match_game("TFTClient.exe"), None, "o cliente/lançador não é o jogo");
+        assert!(OTHER_GAMES.iter().all(|(e, n)| *e == e.to_ascii_lowercase() && crate::base::config::valid_folder_name(n)));
     }
 }

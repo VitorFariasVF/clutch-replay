@@ -30,6 +30,7 @@ impl GameFolders {
             Game::Lol => &self.lol,
             Game::Pubg => &self.pubg,
             Game::Manual => &self.other,
+            Game::Other(name) => name,
         }
     }
 }
@@ -206,7 +207,7 @@ impl GameTriggers {
             Game::Cs2 => Some(&self.cs2),
             Game::Lol => Some(&self.lol),
             Game::Pubg => Some(&self.pubg),
-            Game::Manual => None,
+            Game::Manual | Game::Other(_) => None,
         }
     }
 }
@@ -217,7 +218,7 @@ pub fn available_triggers(g: Game) -> &'static [&'static str] {
         Game::Cs2 => &["kill", "multikill", "assist", "death"],
         Game::Lol => &["kill", "multikill", "assist", "death", "objective", "first_blood", "ace", "victory", "defeat"],
         Game::Pubg => &["kill", "knockout", "headshot", "death", "knocked", "objective"],
-        Game::Manual => &[],
+        Game::Manual | Game::Other(_) => &[],
     }
 }
 

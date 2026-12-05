@@ -100,10 +100,12 @@
  <small>(maior = dispara mais fácil, mas erra mais)</small></p>
 <p>Microfone: <select id="v_dev"></select></p>
 <p id="v_status"></p>
+<p id="v_result" role="status"></p>
 <p><button onclick="vrec()">Gravar amostra (2,5 s)</button>
  <button onclick="post('/api/voice/train')">Treinar</button>
+ <button id="v_test" onclick="vtest()">Testar frase (3 s)</button>
  <button onclick="if (confirm('Apagar as amostras e o modelo de voz?')) post('/api/voice/clear')">Apagar amostras</button></p>
-<p><small>Grave de 3 a 10 amostras falando a frase do jeito normal de jogo. O áudio é processado só no seu PC,
+<p><small>Use uma frase de pelo menos 1 segundo, como "clipa isso agora": sons muito curtos falham ou disparam sozinhos. Grave de 3 a 10 amostras falando a frase do jeito normal de jogo. O áudio é processado só no seu PC,
  na memória; só as amostras que você grava aqui ficam salvas, e dá para apagá-las. Ligar/desligar vale na hora;
  depois de gravar amostras novas, clique em Treinar.</small></p>
 </div>
@@ -239,7 +241,8 @@ function show(s) {
   const vc = c.voice, vs = s.voice_status;
   $('v_enabled').checked = vc.enabled; $('v_phrase').value = vc.phrase; $('v_sens').value = vc.sensitivity; $('v_sens_n').textContent = vc.sensitivity;
   fillDevices('v_dev', s.audio_devices, vc.device);
-  $('v_status').textContent = 'Amostras: ' + vs.samples + '/' + vs.max_samples + ' (mínimo ' + vs.min_samples + ') | Modelo treinado: ' + (vs.trained ? 'sim' : 'não');
+  $('v_status').textContent = (vs.trained && !vc.enabled ? '⚠ O gatilho por voz está DESLIGADO: marque "Ativar" acima. ' : '') + 'Amostras: ' + vs.samples + '/' + vs.max_samples + ' (mínimo ' + vs.min_samples + ') | Modelo treinado: ' + (vs.trained ? 'sim' : 'não');
+  $('v_test').disabled = !vs.trained;
   renderSources(s.sources);
   $('logdir').textContent = s.log_dir; $('rawdir').textContent = s.raw_dir;
   setTheme(c.theme);
@@ -290,6 +293,18 @@ async function post(url, body) {
   return r.ok;
 }
 $('v_sens').oninput = () => $('v_sens_n').textContent = $('v_sens').value;
+async function vtest() {
+  const b = $('v_test'), out = $('v_result');
+  b.disabled = true; out.textContent = 'Ouvindo por 3 s… fale a frase agora.';
+  try {
+    const j = await (await fetch('/api/voice/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();
+    out.textContent = !j.ok ? j.error
+      : j.detected ? ($('v_enabled').checked ? '✓ Reconheci a frase. No jogo, ela gera um clip.' : '✓ Reconheci a frase, mas o gatilho está desligado: marque "Ativar".')
+      : j.peak < 0.02 ? '✕ Quase não ouvi som: confira o microfone escolhido.'
+      : '✕ Não reconheci. Tente de novo, aumente a sensibilidade ou grave mais amostras e treine.';
+  } catch (e) { out.textContent = 'Sem resposta do app.'; }
+  b.disabled = false;
+}
 async function vrec() { $('msg').textContent = 'Gravando 2,5 s… fale a frase agora.'; await post('/api/voice/record'); }
 let pshot = null, rect = null, drag = null, pimg = null;
 function pdraw() {
@@ -433,7 +448,7 @@ function page() {
   const [screen, section] = location.hash.slice(1).split('/');
   const id = screen === 'config' ? 'config' : 'inicio';
   document.querySelectorAll('main>div.page').forEach(d => d.hidden = d.id !== id);
-  document.querySelectorAll('aside nav>a, aside .navline>a').forEach(a => a.hash === '#' + id ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  document.querySelectorAll('aside nav>a, aside .navline>a').forEach(a => a.dataset.href.endsWith('#' + id) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   scrollTo({ top: 0, behavior: 'instant' });
   if (id === 'inicio') recent();
   if (section) goto(section);
@@ -446,7 +461,7 @@ function goto(section) {
   el.querySelector('h2').scrollIntoView();
 }
 // Clicar de novo na seção atual não muda o endereço: rola mesmo assim.
-$('sub').addEventListener('click', e => { if (e.target.hash === location.hash) goto(location.hash.split('/')[1]); });
+$('sub').addEventListener('click', e => { if (e.target.dataset.href === '/' + location.hash) goto(location.hash.split('/')[1]); });
 const norm = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const SECS = [...document.querySelectorAll('section.set')];
 $('find').oninput = () => {
@@ -458,7 +473,7 @@ function spy() {
   const end = scrollY > 0 && innerHeight + scrollY >= document.body.scrollHeight - 4;
   let on = end ? SECS.length - 1 : 0;
   if (!end) SECS.forEach((s, i) => { if (s.getBoundingClientRect().top < 140) on = i; });
-  document.querySelectorAll('#sub a').forEach(a => !$('config').hidden && a.hash === '#config/' + SECS[on].id.slice(2) ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'));
+  document.querySelectorAll('#sub a').forEach(a => !$('config').hidden && a.dataset.href === '/#config/' + SECS[on].id.slice(2) ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'));
 }
 addEventListener('scroll', spy, { passive: true });
 window.onhashchange = page;
