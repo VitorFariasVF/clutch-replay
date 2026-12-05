@@ -92,14 +92,14 @@ impl IActivateAudioInterfaceCompletionHandler_Impl for Done_Impl {
     }
 }
 
-/// Loopback só do processo do jogo (e filhos).
-fn process_loopback(pid: u32) -> Result<IAudioClient> {
+/// Loopback de um processo (e filhos): só ele, ou, com `exclude`, todo o PC menos ele.
+fn process_loopback(pid: u32, exclude: bool) -> Result<IAudioClient> {
     unsafe {
         let mut params = AUDIOCLIENT_ACTIVATION_PARAMS::default();
         params.ActivationType = AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK;
         params.Anonymous.ProcessLoopbackParams = AUDIOCLIENT_PROCESS_LOOPBACK_PARAMS {
             TargetProcessId: pid,
-            ProcessLoopbackMode: PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE,
+            ProcessLoopbackMode: if exclude { PROCESS_LOOPBACK_MODE_EXCLUDE_TARGET_PROCESS_TREE } else { PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE },
         };
         let mut pv = PROPVARIANT::default();
         let inner = &mut *pv.Anonymous.Anonymous;
@@ -261,13 +261,34 @@ fn run_inner(cfg: &SharedCfg, pid: u32, ring: &SharedRing, stop: &AtomicBool) ->
     let audio = cfg.read().unwrap().audio.clone();
     let sources = audio.active_sources();
     let mut caps: Vec<Option<Capture>> = vec![];
+    let loopback = |c: Result<IAudioClient>| c.and_then(|c| Capture::start(c, true));
+    let whole_pc = || loopback(endpoint_client(eRender, ""));
+    let with_system = sources.iter().any(|s| s.0 == SourceKind::System);
+    // Jogo e sistema juntos: o sistema grava "tudo menos o jogo", senão o jogo entraria duas vezes.
+    let mut game_apart = false;
     for (kind, _, dev) in &sources {
         let cap = match kind {
-            SourceKind::Game => process_loopback(pid).and_then(|c| Capture::start(c, true)).or_else(|e| {
-                crate::clog!("[audio] áudio só do jogo falhou ({e:?}); usando o áudio do sistema no lugar");
-                endpoint_client(eRender, "").and_then(|c| Capture::start(c, true))
+            SourceKind::Game => match loopback(process_loopback(pid, false)) {
+                Ok(c) => {
+                    game_apart = true;
+                    Ok(c)
+                }
+                // Com o sistema ligado, o jogo já vem por ele.
+                Err(e) if with_system => Err(e),
+                Err(e) => {
+                    crate::clog!("[audio] áudio só do jogo falhou ({e:?}); usando o áudio do sistema no lugar");
+                    whole_pc()
+                }
+            },
+            SourceKind::System if game_apart => loopback(process_loopback(pid, true)).or_else(|e| {
+                crate::clog!("[audio] não consegui separar o jogo do sistema ({e:?}); gravando o PC inteiro");
+                // O jogo vem dentro do PC inteiro: a fonte própria sairia em dobro.
+                if let Some(i) = sources.iter().position(|s| s.0 == SourceKind::Game) {
+                    caps[i] = None;
+                }
+                whole_pc()
             }),
-            SourceKind::System => endpoint_client(eRender, "").and_then(|c| Capture::start(c, true)),
+            SourceKind::System => whole_pc(),
             SourceKind::Mic => endpoint_client(eCapture, dev).and_then(|c| Capture::start(c, false)),
         };
         match cap {

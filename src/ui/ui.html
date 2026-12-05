@@ -74,7 +74,7 @@
 <section class="set" id="s-audio">
 <h2><svg aria-hidden="true"><use href="#assist"/></svg>Áudio</h2>
 <div class="box">
-<div class="row"><div><label for="a_what">O que gravar</label><br><span class="note">"Tudo do PC" já inclui o jogo, então o som não entra em dobro.</span></div><div><select id="a_what"><option value="none">Sem áudio</option><option value="game">Só o jogo</option><option value="game-mic">Jogo e microfone</option><option value="pc-mic">Tudo do PC e microfone</option><option value="custom">Personalizado</option></select></div></div>
+<div class="row"><div><label for="a_what">O que gravar</label><br><span class="note">Com jogo e sistema ligados, o sistema grava o resto do PC: o jogo não entra em dobro.</span></div><div><select id="a_what"><option value="none">Sem áudio</option><option value="game">Só o jogo</option><option value="all">Jogo, sistema e microfone</option><option value="game-mic">Jogo e microfone</option><option value="pc-mic">Tudo do PC e microfone</option><option value="custom">Personalizado</option></select></div></div>
 <input id="a_mode" type="hidden">
 <div id="mixer"><div class="row"><div><label><label><input id="a_game_en" type="checkbox"> Jogo</label></label></div><div><div class="vol"><input id="a_game_vol" type="range" min="0" max="200" aria-label="Volume: Jogo"><meter id="m_Game" min="-60" max="0" low="-18" high="-6" optimum="-40" value="-60" aria-label="Nível: Jogo"></meter><span class="note"><span id="a_game_vol_n"></span> · <span id="db_Game">sem sinal</span></span></div></div></div><div class="row"><div><label><label><input id="a_sys_en" type="checkbox"> Sistema</label></label></div><div><div class="vol"><input id="a_sys_vol" type="range" min="0" max="200" aria-label="Volume: Sistema"><meter id="m_System" min="-60" max="0" low="-18" high="-6" optimum="-40" value="-60" aria-label="Nível: Sistema"></meter><span class="note"><span id="a_sys_vol_n"></span> · <span id="db_System">sem sinal</span></span></div></div></div><div class="row"><div><label><label><input id="a_mic_en" type="checkbox"> Microfone</label></label></div><div><div class="vol"><input id="a_mic_vol" type="range" min="0" max="200" aria-label="Volume: Microfone"><meter id="m_Mic" min="-60" max="0" low="-18" high="-6" optimum="-40" value="-60" aria-label="Nível: Microfone"></meter><span class="note"><span id="a_mic_vol_n"></span> · <span id="db_Mic">sem sinal</span></span></div><select id="a_mic_dev" aria-label="Microfone"></select></div></div></div>
 <div class="row"><div>Mistura (vai para o clip)<br><span class="note">Só mede com um jogo aberto.</span></div><div><div class="vol"><meter id="m_Mix" min="-60" max="0" low="-18" high="-6" optimum="-40" value="-60" aria-label="Nível da mistura"></meter><span class="note" id="db_Mix">sem sinal</span></div></div></div>
@@ -396,7 +396,7 @@ async function recent() {
 }
 
 // Áudio: modos prontos por cima das fontes; "Personalizado" mostra as três.
-const AUDIO = { 'game-mic': [true, false, true], 'pc-mic': [false, true, true] };
+const AUDIO = { all: [true, true, true], 'game-mic': [true, false, true], 'pc-mic': [false, true, true] };
 const SOURCES_EN = ['a_game_en', 'a_sys_en', 'a_mic_en'];
 let custom = false;
 function audioWhat() {

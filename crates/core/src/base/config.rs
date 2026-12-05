@@ -47,7 +47,8 @@ pub struct AudioSource {
 }
 
 impl Default for AudioSource {
-    fn default() -> Self { Self { enabled: false, volume: 100, device: String::new() } }
+    // 80%: com várias fontes somadas, 100% estoura.
+    fn default() -> Self { Self { enabled: false, volume: 80, device: String::new() } }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
