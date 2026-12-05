@@ -35,6 +35,7 @@
 <script src="/nav.js"></script>
 <main>
 <div class="page" id="inicio">
+<div class="banner" id="updbar" hidden><span id="updtext"></span><button class="primary" id="updgo">Instalar agora</button></div>
 <h2>Status</h2>
 <div class="cards">
 <div class="card"><span class="note">Jogo detectado</span><strong id="st_game">—</strong></div>
@@ -190,6 +191,7 @@
 <section class="set" id="s-sistema">
 <h2><svg aria-hidden="true"><use href="#cfg"/></svg>Sistema</h2>
 <div class="box">
+<div class="row"><div>Atualização<br><span class="note">Verifica no GitHub e baixa sozinho, com o jogo fechado.</span></div><div><button id="updcheck">Verificar agora</button><button class="primary" id="updgo2" hidden>Instalar agora</button><span id="updmsg" role="status"></span></div></div>
 <div class="row"><div><label for="autostart">Iniciar com o Windows</label><br><span class="note">Abre em segundo plano, sem janela.</span></div><div><input id="autostart" type="checkbox" class="switch" role="switch"><span id="autostart_msg"></span></div></div>
 <div class="row"><div>Encerrar o app<br><span class="note">Para a gravação. Para voltar, abra o app de novo.</span></div><div><button id="quit" class="danger">Encerrar</button></div></div>
 </div>
@@ -513,6 +515,26 @@ function renderLevels(list) {
   });
 }
 setInterval(() => { if (!$('config').hidden) fetch('/api/levels').then(r => r.json()).then(renderLevels).catch(() => renderLevels([])); }, 200);
+// Atualização: o app baixa sozinho; aqui só aparece o botão de instalar.
+const POST = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' };
+function showUpdate(u) {
+  $('updbar').hidden = $('updgo2').hidden = !u.ready;
+  $('updtext').textContent = u.ready ? 'Versão ' + u.ready + ' baixada e pronta.' : '';
+  $('updmsg').textContent = u.message;
+}
+const pollUpdate = () => fetch('/api/update').then(r => r.json()).then(showUpdate).catch(() => {});
+setInterval(pollUpdate, 15000); pollUpdate();
+$('updcheck').onclick = async () => {
+  $('updcheck').disabled = true; $('updmsg').textContent = 'Verificando…';
+  try { showUpdate(await (await fetch('/api/update/check', POST)).json()); } catch (e) { $('updmsg').textContent = 'Sem resposta do app.'; }
+  $('updcheck').disabled = false;
+};
+$('updgo').onclick = $('updgo2').onclick = async () => {
+  if (!confirm('Instalar a versão nova? O app fecha e reabre sozinho.')) return;
+  const j = await (await fetch('/api/update/install', POST)).json();
+  if (!j.ok) { alert(j.error); return; }
+  document.body.textContent = 'Instalando a versão nova… o Clutch Replay vai reabrir. Pode fechar esta janela.';
+};
 // Iniciar com o Windows fica no registro, não na configuração do motor.
 function autostart(on) {
   const opts = on === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on }) };

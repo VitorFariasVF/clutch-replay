@@ -154,6 +154,19 @@ fn handle(ctx: &Ctx, port: u16, mut req: Request) {
             ctx.engine.shutdown();
             return;
         }
+        (Method::Get, "/api/update") => json_resp(200, crate::update::status()),
+        (Method::Post, "/api/update/check") => {
+            crate::update::check();
+            json_resp(200, crate::update::status())
+        }
+        (Method::Post, "/api/update/install") => match crate::update::install(&ctx.engine) {
+            Ok(()) => {
+                let _ = req.respond(json_resp(200, json!({"ok": true})));
+                ctx.engine.shutdown();
+                return;
+            }
+            Err(e) => json_resp(400, json!({"ok": false, "error": e})),
+        },
         (Method::Get, "/api/levels") => json_resp(200, json!(clutch_core::base::health::levels())),
         (Method::Get, "/api/state") => json_resp(200, state(ctx, vec![])),
         (Method::Post, "/api/cs2/install") => match ctx.engine.install_cs2_integration() {

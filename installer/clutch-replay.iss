@@ -49,3 +49,5 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: 
 
 [Run]
 Filename: "{app}\clutch-replay.exe"; Parameters: "--config"; Description: "Abrir o {#App}"; Flags: nowait postinstall skipifsilent
+; Atualização pelo próprio app (instalação silenciosa): reabre ao terminar.
+Filename: "{app}\clutch-replay.exe"; Flags: nowait; Check: WizardSilent

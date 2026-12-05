@@ -1,4 +1,5 @@
 mod ui;
+mod update;
 mod window;
 
 use clutch_core::{base::config::{self, Config}, Engine};
@@ -65,7 +66,9 @@ fn main() -> anyhow::Result<()> {
     if args.get(1).map(String::as_str) != Some("--background") {
         window::open(&url);
     }
+    update::start(engine.clone());
     window::run(engine, url);
+    update::run_pending();
     Ok(())
 }
 

@@ -326,9 +326,11 @@ dependencies = [
  "chrono",
  "clutch-cep",
  "clutch-core",
+ "ring",
  "serde",
  "serde_json",
  "tiny_http",
+ "ureq",
  "windows 0.61.3",
 ]
 

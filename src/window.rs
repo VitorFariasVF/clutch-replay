@@ -24,12 +24,34 @@ pub fn open(url: &str) {
     let _ = url;
 }
 
+#[cfg(windows)]
+static INSTANCE: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+
+/// Solta a trava de cópia única (usado antes de abrir o instalador).
+pub fn release_instance() {
+    #[cfg(windows)]
+    unsafe {
+        let h = INSTANCE.swap(0, std::sync::atomic::Ordering::SeqCst);
+        if h != 0 {
+            let _ = windows::Win32::Foundation::CloseHandle(windows::Win32::Foundation::HANDLE(h as *mut _));
+        }
+    }
+}
+
 /// `false` = já há uma cópia aberta. O nome é o mesmo do `AppMutex` do instalador.
 #[cfg(windows)]
 pub fn single_instance() -> bool {
     use windows::{core::w, Win32::{Foundation::{GetLastError, ERROR_ALREADY_EXISTS}, System::Threading::CreateMutexW}};
     // O identificador fica aberto de propósito: o Windows solta a trava quando o processo sai.
-    unsafe { CreateMutexW(None, false, w!("ClutchReplaySingleInstance")).is_ok() && GetLastError() != ERROR_ALREADY_EXISTS }
+    unsafe {
+        match CreateMutexW(None, false, w!("ClutchReplaySingleInstance")) {
+            Ok(h) if GetLastError() != ERROR_ALREADY_EXISTS => {
+                INSTANCE.store(h.0 as isize, std::sync::atomic::Ordering::SeqCst);
+                true
+            }
+            _ => false,
+        }
+    }
 }
 
 #[cfg(not(windows))]

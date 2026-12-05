@@ -5,6 +5,10 @@ e salva os últimos segundos quando algo acontece, como o Outplayed, sem o Overw
 
 > Versão 0.3.5 (pré-lançamento): testada em um PC com Windows e CS2; LoL, PUBG e o instalador ainda sem teste.
 
+## Atualização
+
+O app consulta as releases deste repositório ao abrir e a cada 6 h (nunca com jogo aberto), baixa o instalador novo, confere o SHA-256 e mostra o botão "Instalar agora". Para uma versão ser oferecida, a release não pode ser pré-lançamento e precisa do arquivo `ClutchReplay-Setup-X.Y.Z.exe`.
+
 ## Documentação
 
 - [Arquitetura](docs/ARQUITETURA.md): fluxo, pastas, princípios.
