@@ -34,8 +34,6 @@ enum Screen {
 }
 
 struct Clip {
-    /// Caminho relativo à pasta base, como a biblioteca informa.
-    file: String,
     path: PathBuf,
     name: String,
     detail: String,
@@ -54,7 +52,6 @@ fn latest_clips(engine: &Engine) -> Vec<Clip> {
         for c in in_matches.chain(day["loose"].as_array().into_iter().flatten()) {
             let (Some(file), Some(name)) = (c["file"].as_str(), c["name"].as_str()) else { continue };
             clips.push(Clip {
-                file: file.to_string(),
                 path: file.split('/').fold(base.clone(), |p, part| p.join(part)),
                 name: name.to_string(),
                 detail: format!("{game} · {date}"),
@@ -82,6 +79,8 @@ struct App {
     submenu: bool,
     /// A janela está em tela cheia (player ampliado).
     fullscreen: bool,
+    /// Barra lateral recolhida pelo usuário (só ícones), mesmo com a janela larga.
+    collapsed: bool,
 }
 
 impl App {
@@ -105,17 +104,22 @@ impl App {
         let key = if config.manual_enabled { clutch_core::overlay::key_name(config.hotkey_vk) } else { "Desligado".into() };
         ui.add_space(14.0);
         ui.label(look::strong("Status"));
-        ui.horizontal_top(|ui| {
-            for (title, value) in [("Jogo detectado", game.to_string()), ("Áudio dos clips", audio), ("Clip manual", key)] {
-                look::card(ui, p, 10, |ui| {
-                    ui.vertical(|ui| {
-                        ui.set_width(166.0);
-                        ui.label(RichText::new(title).small().color(p.muted));
-                        ui.label(look::strong(value));
+        // Cartões em linhas feitas à mão: o egui não quebra linha com cartões dentro.
+        let status = [("Jogo detectado", game.to_string()), ("Áudio dos clips", audio), ("Clip manual", key)];
+        let per_row = ((ui.available_width() / 200.0) as usize).max(1);
+        for row in status.chunks(per_row) {
+            ui.horizontal_top(|ui| {
+                for (title, value) in row {
+                    look::card(ui, p, 10, |ui| {
+                        ui.vertical(|ui| {
+                            ui.set_width(166.0);
+                            ui.label(RichText::new(*title).small().color(p.muted));
+                            ui.label(look::strong(value));
+                        });
                     });
-                });
-            }
-        });
+                }
+            });
+        }
         ui.horizontal(|ui| {
             if ui.button("Salvar clip agora").clicked() {
                 self.engine.clip_now();
@@ -152,8 +156,11 @@ impl App {
             ui.label(RichText::new("Nenhum clip ainda. Abra um jogo e aperte a tecla de clip.").color(p.muted));
         }
         let mut play = None;
-        ui.horizontal_wrapped(|ui| {
-            for clip in self.clips.iter().take(4) {
+        let per_row = ((ui.available_width() / 214.0) as usize).max(1);
+        let shown: Vec<&Clip> = self.clips.iter().take(8).collect();
+        for row in shown.chunks(per_row) {
+          ui.horizontal_top(|ui| {
+            for clip in row {
                 let thumb = self.thumbs.get(ui.ctx(), &clip.path).cloned();
                 let response = look::card(ui, p, 10, |ui| {
                     ui.vertical(|ui| {
@@ -161,7 +168,7 @@ impl App {
                         let size = egui::vec2(180.0, 101.0);
                         match &thumb {
                             Some(t) => {
-                                ui.add(egui::Image::new((t.id(), size)).corner_radius(8));
+                                ui.add(egui::Image::new((t.id(), size)).corner_radius(look::control_radius()));
                             }
                             None => {
                                 let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
@@ -175,24 +182,55 @@ impl App {
                 });
                 let card = ui.interact(response.expand(10.0), ui.scope_id().with(&clip.path), egui::Sense::click());
                 if card.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                    play = Some(clip.file.clone());
+                    play = Some(clip.path.clone());
                 }
             }
-        });
-        if let Some(file) = play {
-            let engine = self.engine.clone();
-            self.library.get_or_insert_with(|| ClipsView::new(&engine)).watch(&engine, &file);
-            self.screen = Screen::Library;
+          });
+        }
+        if let Some(path) = play {
+            // O player padrão do Windows tem todas as funções de assistir.
+            self.error = std::process::Command::new("explorer").arg(path).spawn().err().map(|e| format!("Não consegui abrir o vídeo: {e}"));
         }
     }
 
+    /// Barra estreita: só os ícones, com o nome na dica.
+    fn sidebar_icons(&mut self, ui: &mut egui::Ui, p: Palette) {
+        look::logo(ui, p, 40.0);
+        // Só dá para expandir se a janela tem largura; estreita, a barra fica em ícones.
+        if !look::narrow(ui) && look::chevron_button(ui, p, false, "Expandir a barra lateral") {
+            self.collapsed = false;
+        }
+        ui.add_space(10.0);
+        for (screen, glyph, name) in [(Screen::Home, Some(Icon::Home), "Início"), (Screen::Library, Some(Icon::Library), "Biblioteca"), (Screen::Settings, Some(Icon::Settings), "Configurações"), (Screen::Guide, None, "Guia de uso")] {
+            if look::nav_icon(ui, p, glyph, name, self.screen == screen) {
+                self.screen = screen;
+            }
+        }
+        ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
+            let game = self.engine.current_game();
+            let (rect, response) = ui.allocate_exact_size(egui::vec2(24.0, 24.0), egui::Sense::hover());
+            ui.painter().circle_filled(rect.center(), 6.0, if game.is_some() { p.accent } else { p.muted });
+            response.on_hover_text(game.map_or("Aguardando um jogo".to_string(), |g| format!("{} detectado", clutch_core::overlay::game_label(g))));
+        });
+    }
+
     fn sidebar(&mut self, ui: &mut egui::Ui, p: Palette) {
+        if look::narrow(ui) || self.collapsed {
+            return self.sidebar_icons(ui, p);
+        }
         ui.horizontal(|ui| {
             look::logo(ui, p, 42.0);
             ui.label(RichText::new("Clutch Replay").font(look::bold(17.0)));
         });
-        egui::Frame::new().stroke(egui::Stroke::new(1.0, p.line)).corner_radius(10).inner_margin(egui::Margin::symmetric(8, 1)).show(ui, |ui| {
-            ui.label(RichText::new(concat!("v", env!("CARGO_PKG_VERSION"))).small().color(p.muted));
+        ui.horizontal(|ui| {
+            egui::Frame::new().stroke(egui::Stroke::new(look::stroke_width(), p.line)).corner_radius(look::control_radius()).inner_margin(egui::Margin::symmetric(8, 1)).show(ui, |ui| {
+                ui.label(RichText::new(concat!("v", env!("CARGO_PKG_VERSION"))).small().color(p.muted));
+            });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if look::chevron_button(ui, p, true, "Recolher a barra lateral") {
+                    self.collapsed = true;
+                }
+            });
         });
         ui.add_space(10.0);
         if look::nav_item(ui, p, Some(Icon::Home), "Início", self.screen == Screen::Home) {
@@ -238,7 +276,10 @@ impl App {
         ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
             let before = self.theme.clone();
             egui::ComboBox::from_id_salt("tema").width(ui.available_width() - 10.0).selected_text(look::theme_name(&self.theme)).show_ui(ui, |ui| {
-                for t in THEMES {
+                // O Rack de áudio, o tema de referência, vem primeiro.
+                let mut themes = THEMES;
+                themes.sort_by_key(|t| *t != "rack-audio");
+                for t in themes {
                     ui.horizontal(|ui| {
                         look::logo(ui, look::palette(t), 22.0);
                         ui.selectable_value(&mut self.theme, t.to_string(), look::theme_name(t));
@@ -248,7 +289,7 @@ impl App {
             ui.label("Tema");
             ui.add_space(6.0);
             let status = self.engine.current_game().map_or("Aguardando um jogo".to_string(), |g| format!("{} detectado", clutch_core::overlay::game_label(g)));
-            egui::Frame::new().stroke(egui::Stroke::new(1.0, p.line)).corner_radius(8).inner_margin(10).show(ui, |ui| {
+            egui::Frame::new().stroke(egui::Stroke::new(look::stroke_width(), p.line)).corner_radius(look::control_radius()).inner_margin(10).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.label(look::strong(format!("●  {status}")));
             });
@@ -283,11 +324,12 @@ impl eframe::App for App {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Fullscreen(zoomed));
         }
         if !zoomed {
-        egui::Panel::left("nav").exact_size(230.0).frame(egui::Frame::new().fill(p.surface).inner_margin(12)).show(ui, |ui| self.sidebar(ui, p));
+        let icons = look::narrow(ui) || self.collapsed;
+        egui::Panel::left("nav").exact_size(if icons { 64.0 } else { 230.0 }).frame(egui::Frame::new().fill(p.surface).inner_margin(if icons { 8 } else { 12 })).show(ui, |ui| self.sidebar(ui, p));
         }
         egui::CentralPanel::default().frame(egui::Frame::new().fill(p.bg)).show(ui, |ui| {
             look::background(ui.painter(), ui.max_rect(), &self.theme);
-            egui::Frame::new().inner_margin(egui::Margin::symmetric(28, 12)).show(ui, |ui| {
+            egui::Frame::new().inner_margin(egui::Margin::symmetric(if look::narrow(ui) { 12 } else { 28 }, 12)).show(ui, |ui| {
                 if let Some(e) = &self.error {
                     ui.colored_label(p.accent, e);
                 }
@@ -324,8 +366,10 @@ fn icon() -> egui::IconData {
 }
 
 fn run_window(engine: Arc<Engine>) -> eframe::Result {
+    // CLUTCH_JANELA=LARGURAxALTURA abre num tamanho dado (para conferir o layout em telas pequenas).
+    let size = std::env::var("CLUTCH_JANELA").ok().and_then(|s| s.split_once('x').and_then(|(w, h)| Some([w.parse().ok()?, h.parse().ok()?]))).unwrap_or([1180.0, 780.0]);
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_inner_size([1180.0, 780.0]).with_min_inner_size([700.0, 480.0]).with_icon(icon()),
+        viewport: egui::ViewportBuilder::default().with_inner_size(size).with_min_inner_size([700.0, 480.0]).with_icon(icon()),
         // A thread principal é da bandeja: o laço da janela roda nesta.
         event_loop_builder: Some(Box::new(|builder| {
             #[cfg(windows)]
@@ -347,7 +391,7 @@ fn run_window(engine: Arc<Engine>) -> eframe::Result {
             look::apply(&cc.egui_ctx, &theme, &mut fonts);
             let clips = latest_clips(&engine);
             let thumbs = Thumbs::new(&cc.egui_ctx);
-            Ok(Box::new(App { engine, screen: Screen::Home, theme, fonts, clips, loaded: Instant::now(), error: None, settings: None, library: None, thumbs, submenu: true, fullscreen: false }))
+            Ok(Box::new(App { engine, screen: Screen::Home, theme, fonts, clips, loaded: Instant::now(), error: None, settings: None, library: None, thumbs, submenu: true, fullscreen: false, collapsed: false }))
         }),
     )
 }

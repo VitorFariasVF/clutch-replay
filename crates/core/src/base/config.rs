@@ -314,7 +314,7 @@ impl Default for Config {
             max_clip_secs: 0, fps: 0, bitrate_kbps: 0, resolution: 0,
             manual_enabled: true,
             auto_enabled: true,
-            theme: "carta-registro".into(),
+            theme: "rack-audio".into(),
             record_raw: false,
             overlay: OverlayCfg::default(),
             separate_matches: true,

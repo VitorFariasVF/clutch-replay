@@ -17,6 +17,61 @@ pub struct Palette {
     pub on_accent: Color32,
 }
 
+use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
+
+// Formato do tema atual (cantos e espessura da borda), lido pelos componentes.
+static CARD_RADIUS: AtomicU8 = AtomicU8::new(10);
+static CONTROL_RADIUS: AtomicU8 = AtomicU8::new(8);
+static STROKE_TENTHS: AtomicU8 = AtomicU8::new(10);
+
+/// Canto dos cartões.
+pub fn card_radius() -> u8 {
+    CARD_RADIUS.load(Relaxed)
+}
+
+/// Canto dos botões, campos e itens de menu.
+pub fn control_radius() -> u8 {
+    CONTROL_RADIUS.load(Relaxed)
+}
+
+/// Espessura das bordas, em pontos.
+pub fn stroke_width() -> f32 {
+    f32::from(STROKE_TENTHS.load(Relaxed)) / 10.0
+}
+
+/// (canto do cartão, canto do controle, borda em décimos de ponto). O Rack de áudio é a referência:
+/// cantos redondos e borda fina. Os temas técnicos ficam mais retos e o brutalista, seco e grosso.
+fn shape(theme: &str) -> (u8, u8, u8) {
+    match base(theme) {
+        "brutalista" => (4, 3, 20),
+        "lcd" | "prancha" | "instrumentacao" | "cartao-perfurado" => (6, 4, 15),
+        _ => (10, 8, 10),
+    }
+}
+
+/// Janela estreita: a barra lateral vira só ícones e as telas se empilham.
+pub fn narrow(ui: &egui::Ui) -> bool {
+    ui.ctx().content_rect().width() < 820.0
+}
+
+fn luminance(c: Color32) -> f32 {
+    let f = |v: u8| {
+        let v = f32::from(v) / 255.0;
+        if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+    };
+    0.2126 * f(c.r()) + 0.7152 * f(c.g()) + 0.0722 * f(c.b())
+}
+
+fn contrast(a: Color32, b: Color32) -> f32 {
+    let (x, y) = (luminance(a), luminance(b));
+    (x.max(y) + 0.05) / (x.min(y) + 0.05)
+}
+
+/// A borda precisa aparecer: se ficar fraca contra o cartão, ganha um pouco da cor do texto.
+fn visible_line(line: Color32, surface: Color32, text: Color32) -> Color32 {
+    (0..=20).map(|i| line.lerp_to_gamma(text, i as f32 * 0.05)).find(|c| contrast(*c, surface) >= 2.4).unwrap_or(text)
+}
+
 /// `#rgb` ou `#rrggbb` do valor `--nome` dentro de uma linha de tema.
 fn color(block: &str, name: &str) -> Option<Color32> {
     let start = block.find(&format!("--{name}:#"))? + name.len() + 4;
@@ -34,7 +89,8 @@ fn find(theme: &str) -> Option<Palette> {
     let prefix = format!("html[data-theme={theme}]{{--bg:");
     let block = CSS.lines().find(|l| l.starts_with(&prefix))?;
     let c = |n| color(block, n);
-    Some(Palette { bg: c("bg")?, surface: c("surface")?, surface2: c("surface2")?, text: c("text")?, muted: c("muted")?, line: c("line")?, accent: c("accent")?, on_accent: c("on-accent")? })
+    let (surface, text) = (c("surface")?, c("text")?);
+    Some(Palette { bg: c("bg")?, surface, surface2: c("surface2")?, text, muted: c("muted")?, line: visible_line(c("line")?, surface, text), accent: c("accent")?, on_accent: c("on-accent")? })
 }
 
 pub fn palette(theme: &str) -> Palette {
@@ -108,25 +164,33 @@ pub fn apply(ctx: &egui::Context, theme: &str, fonts: &mut String) {
         *fonts = theme.to_string();
     }
     let p = palette(theme);
+    let (card, control, stroke) = shape(theme);
+    CARD_RADIUS.store(card, Relaxed);
+    CONTROL_RADIUS.store(control, Relaxed);
+    STROKE_TENTHS.store(stroke, Relaxed);
     let dark = u32::from(p.bg.r()) + u32::from(p.bg.g()) + u32::from(p.bg.b()) < 384;
     let mut v = if dark { egui::Visuals::dark() } else { egui::Visuals::light() };
     v.panel_fill = p.bg;
     v.window_fill = p.surface;
-    v.window_stroke = Stroke::new(1.0, p.line);
+    v.window_stroke = Stroke::new(stroke_width(), p.line);
+    v.window_corner_radius = CornerRadius::same(card);
+    v.menu_corner_radius = CornerRadius::same(control);
+    v.handle_shape = egui::style::HandleShape::Circle;
     v.extreme_bg_color = p.surface2;
     v.override_text_color = Some(p.text);
     v.selection.bg_fill = p.accent;
     v.selection.stroke.color = p.on_accent;
     v.hyperlink_color = p.accent;
     v.slider_trailing_fill = true;
-    v.widgets.noninteractive.bg_stroke.color = p.line;
+    v.widgets.noninteractive.bg_stroke = Stroke::new(stroke_width(), p.line);
     for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
         w.bg_fill = p.surface2;
         w.weak_bg_fill = p.surface2;
-        w.corner_radius = CornerRadius::same(8);
-        w.bg_stroke = Stroke::new(1.0, p.line);
+        w.corner_radius = CornerRadius::same(control);
+        w.bg_stroke = Stroke::new(stroke_width(), p.line);
     }
-    v.widgets.hovered.bg_stroke = Stroke::new(1.0, p.accent);
+    v.widgets.hovered.bg_stroke = Stroke::new(stroke_width(), p.accent);
+    v.widgets.active.bg_stroke = Stroke::new(stroke_width() + 0.5, p.accent);
     ctx.set_visuals(v);
     ctx.all_styles_mut(|s| {
         s.spacing.button_padding = vec2(12.0, 7.0);
@@ -232,7 +296,7 @@ pub fn star(painter: &egui::Painter, center: egui::Pos2, radius: f32, color: Col
 /// Quadrado na cor de destaque com a marca do app.
 pub fn logo(ui: &mut egui::Ui, p: Palette, size: f32) {
     let (rect, _) = ui.allocate_exact_size(vec2(size, size), Sense::hover());
-    ui.painter().rect_filled(rect, CornerRadius::same(8), p.accent);
+    ui.painter().rect_filled(rect, CornerRadius::same(control_radius()), p.accent);
     icon(ui.painter(), rect.shrink(size * 0.1), Icon::Brand, p.on_accent);
 }
 
@@ -241,9 +305,9 @@ pub fn nav_item(ui: &mut egui::Ui, p: Palette, glyph: Option<Icon>, label: &str,
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 38.0), Sense::click());
     let color = if on { p.on_accent } else { p.text };
     if on {
-        ui.painter().rect_filled(rect, CornerRadius::same(8), p.accent);
+        ui.painter().rect_filled(rect, CornerRadius::same(control_radius()), p.accent);
     } else if response.hovered() || response.has_focus() {
-        ui.painter().rect_filled(rect, CornerRadius::same(8), p.surface2);
+        ui.painter().rect_filled(rect, CornerRadius::same(control_radius()), p.surface2);
     }
     let mut x = rect.left() + 12.0;
     if let Some(glyph) = glyph {
@@ -256,14 +320,47 @@ pub fn nav_item(ui: &mut egui::Ui, p: Palette, glyph: Option<Icon>, label: &str,
     response.clicked()
 }
 
+/// Item da barra estreita: só o ícone (ou "?" para o guia), com o nome na dica.
+pub fn nav_icon(ui: &mut egui::Ui, p: Palette, glyph: Option<Icon>, label: &str, on: bool) -> bool {
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), Sense::click());
+    let color = if on { p.on_accent } else { p.text };
+    if on {
+        ui.painter().rect_filled(rect, CornerRadius::same(control_radius()), p.accent);
+    } else if response.hovered() || response.has_focus() {
+        ui.painter().rect_filled(rect, CornerRadius::same(control_radius()), p.surface2);
+    }
+    match glyph {
+        Some(glyph) => icon(ui.painter(), Rect::from_center_size(rect.center(), vec2(20.0, 20.0)), glyph, color),
+        None => {
+            ui.painter().text(rect.center(), Align2::CENTER_CENTER, "?", bold(16.0), color);
+        }
+    }
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+    response.on_hover_text(label).clicked()
+}
+
+/// Botão quadrado com uma seta (para a esquerda ou a direita), desenhada para não depender da fonte.
+pub fn chevron_button(ui: &mut egui::Ui, p: Palette, left: bool, tip: &str) -> bool {
+    let (rect, response) = ui.allocate_exact_size(vec2(30.0, 30.0), Sense::click());
+    if response.hovered() || response.has_focus() {
+        ui.painter().rect_filled(rect, CornerRadius::same(control_radius()), p.surface2);
+    }
+    let d = if left { -1.0 } else { 1.0 };
+    let c = rect.center();
+    let line = Stroke::new(2.0, p.text);
+    ui.painter().add(egui::Shape::line(vec![c + vec2(-3.0 * d, -6.0), c + vec2(3.0 * d, 0.0), c + vec2(-3.0 * d, 6.0)], line));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
+    response.on_hover_text(tip).clicked()
+}
+
 /// Item recuado do submenu, com a barra de destaque no atual.
 pub fn sub_item(ui: &mut egui::Ui, p: Palette, label: &str, on: bool) -> bool {
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 27.0), Sense::click());
     if on {
-        ui.painter().rect_filled(rect, CornerRadius::same(6), p.surface2);
+        ui.painter().rect_filled(rect, CornerRadius::same(control_radius()), p.surface2);
         ui.painter().rect_filled(Rect::from_min_size(rect.min, vec2(3.0, rect.height())), CornerRadius::same(2), p.accent);
     } else if response.hovered() || response.has_focus() {
-        ui.painter().rect_filled(rect, CornerRadius::same(6), p.surface2);
+        ui.painter().rect_filled(rect, CornerRadius::same(control_radius()), p.surface2);
     }
     let font = if on { bold(13.0) } else { FontId::proportional(13.0) };
     ui.painter().text(pos2(rect.left() + 10.0, rect.center().y), Align2::LEFT_CENTER, label, font, p.text);
@@ -272,7 +369,7 @@ pub fn sub_item(ui: &mut egui::Ui, p: Palette, label: &str, on: bool) -> bool {
 }
 
 pub fn card<R>(ui: &mut egui::Ui, p: Palette, margin: i8, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    egui::Frame::new().fill(p.surface).stroke(Stroke::new(1.0, p.line)).corner_radius(12).inner_margin(margin).show(ui, add).inner
+    egui::Frame::new().fill(p.surface).stroke(Stroke::new(stroke_width(), p.line)).corner_radius(card_radius()).inner_margin(margin).show(ui, add).inner
 }
 
 pub fn heading(ui: &mut egui::Ui, p: Palette, glyph: Icon, title: &str) -> egui::Response {
@@ -298,6 +395,27 @@ pub fn divider(ui: &egui::Ui, p: Palette) {
 pub fn row(ui: &mut egui::Ui, p: Palette, label: &str, note: &str, control: impl FnOnce(&mut egui::Ui)) {
     let width = ui.available_width();
     divider(ui, p);
+    // Pouca largura: o nome em cima e o controle embaixo, os dois com a largura toda.
+    if width < 560.0 {
+        ui.vertical(|ui| {
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                ui.add_space(16.0);
+                ui.vertical(|ui| {
+                    ui.label(label);
+                    if !note.is_empty() {
+                        ui.label(RichText::new(note).small().color(p.muted));
+                    }
+                });
+            });
+            ui.horizontal_wrapped(|ui| {
+                ui.add_space(16.0);
+                control(ui);
+            });
+            ui.add_space(10.0);
+        });
+        return;
+    }
     ui.horizontal(|ui| {
         // As duas colunas somam a largura toda: o espaço automático entre itens empurraria o cartão para fora.
         let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.x, 0.0);
@@ -361,10 +479,12 @@ pub fn stepper<N: egui::emath::Numeric>(ui: &mut egui::Ui, value: &mut N, min: N
 
 /// Caixa com o valor e a barra ao lado.
 pub fn slider<N: egui::emath::Numeric>(ui: &mut egui::Ui, value: &mut N, min: N, max: N, shown: &str) {
-    egui::Frame::new().fill(ui.visuals().extreme_bg_color).corner_radius(8).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
+    egui::Frame::new().fill(ui.visuals().extreme_bg_color).corner_radius(control_radius()).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
         ui.set_min_width(60.0);
         ui.label(shown);
     });
+    // Cabe na coluna: em janela estreita a barra encolhe em vez de passar da borda.
+    ui.spacing_mut().slider_width = (ui.available_width() - 20.0).clamp(80.0, 260.0);
     ui.add(egui::Slider::new(value, min..=max).show_value(false));
 }
 
@@ -382,6 +502,9 @@ mod tests {
         for t in THEMES {
             assert!(find(t).is_some(), "tema sem cores: {t}");
             assert_ne!(theme_name(t), t, "tema sem nome: {t}");
+            let p = palette(t);
+            assert!(contrast(p.line, p.surface) >= 2.2, "borda quase invisível em {t}");
+            assert!(contrast(p.text, p.bg) >= 6.0 && contrast(p.on_accent, p.accent) >= 4.5, "texto ilegível em {t}");
         }
         assert_eq!(theme_name("carta-nautica-escuro"), "Carta náutica (escuro)");
         assert_eq!(color("--bg:#fff;", "bg"), Some(Color32::WHITE));

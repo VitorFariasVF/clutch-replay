@@ -241,8 +241,6 @@ pub struct ClipsView {
     message: String,
     /// Vídeo tocando (e o arquivo dele).
     player: Option<(String, Player)>,
-    /// Clip pedido por fora (Início), para abrir no próximo quadro.
-    wanted: Option<String>,
     volume: f32,
     /// Clips marcados para uma ação em lote.
     picked: std::collections::HashSet<String>,
@@ -273,24 +271,12 @@ impl ClipsView {
             current: String::new(),
             message: String::new(),
             player: None,
-            wanted: None,
             volume: 0.8,
             picked: Default::default(),
             bulk: None,
             zoom: false,
             train: None,
         }
-    }
-
-    /// Mostra e toca este clip (caminho relativo à pasta base).
-    pub fn watch(&mut self, engine: &Engine, file: &str) {
-        self.reload(engine);
-        if let Some(g) = self.groups.iter().find(|g| g.clips.iter().any(|c| c.file == file)) {
-            self.selected = g.key.clone();
-        }
-        (self.game, self.kind, self.query, self.favs) = (String::new(), String::new(), String::new(), false);
-        self.current = file.into();
-        self.wanted = Some(file.into());
     }
 
     /// Para o vídeo (saiu da tela, ou o arquivo vai ser apagado, movido ou renomeado).
@@ -388,10 +374,12 @@ impl ClipsView {
             .collect();
         let current = visible.iter().copied().find(|&i| self.groups[i].key == self.selected).or_else(|| visible.first().copied());
         ui.add_space(8.0);
-        ui.horizontal_top(|ui| {
+        // Janela estreita: a lista de partidas fica em cima e o player embaixo.
+        let narrow = look::narrow(ui);
+        let layout = |ui: &mut egui::Ui| {
             look::card(ui, p, 16, |ui| {
                 ui.vertical(|ui| {
-                    ui.set_width(228.0);
+                    ui.set_width(if narrow { ui.available_width() } else { 228.0 });
                     ui.label(look::strong("Partidas e clips"));
                     ui.add(egui::TextEdit::singleline(&mut self.query).hint_text("Buscar por nome, jogo, campeão, mapa ou data").desired_width(200.0).margin(8));
                     for (id, value, options, label) in [("jogo", &mut self.game, &games, "Todos os jogos"), ("evento", &mut self.kind, &kinds, "Todos os eventos")] {
@@ -410,7 +398,7 @@ impl ClipsView {
                     if ui.button("Atualizar lista").clicked() {
                         self.reload(engine);
                     }
-                    egui::ScrollArea::vertical().id_salt("partidas").auto_shrink([false, true]).show(ui, |ui| {
+                    egui::ScrollArea::vertical().id_salt("partidas").max_height(if narrow { 170.0 } else { f32::INFINITY }).auto_shrink([false, true]).show(ui, |ui| {
                         let mut day = "";
                         for &i in &visible {
                             let Some(g) = self.groups.get(i) else { break };
@@ -430,7 +418,7 @@ impl ClipsView {
             });
             look::card(ui, p, 16, |ui| {
                 ui.vertical(|ui| {
-                    ui.set_width((ui.available_width()).min(840.0));
+                    ui.set_width(ui.available_width().min(1100.0));
                     match current.filter(|&i| i < self.groups.len()) {
                         Some(i) => self.clips(ui, engine, i, p, thumbs),
                         None => {
@@ -439,7 +427,12 @@ impl ClipsView {
                     }
                 });
             });
-        });
+        };
+        if narrow {
+            ui.vertical(layout);
+        } else {
+            ui.horizontal_top(layout);
+        }
         let ctx = ui.ctx().clone();
         self.confirm(&ctx, engine);
         self.confirm_match(&ctx, engine);
@@ -562,11 +555,8 @@ impl ClipsView {
             ui.label("Nenhum clip nesta partida.");
             return;
         };
-        let width = ui.available_width().min(640.0);
+        let width = ui.available_width().min(900.0);
         let path = Self::full_path(engine, &shown.file);
-        if self.wanted.take().is_some_and(|w| w == shown.file) {
-            self.play(ui.ctx(), engine, &shown.file);
-        }
         if self.player.as_ref().is_some_and(|(file, _)| *file != shown.file) {
             self.stop();
         }
@@ -578,19 +568,22 @@ impl ClipsView {
             let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
             ui.painter().rect_filled(rect, 8, p.surface2);
             if let Some(t) = thumbs.get(ui.ctx(), &path) {
-                egui::Image::new((t.id(), size)).corner_radius(8).paint_at(ui, rect);
+                egui::Image::new((t.id(), size)).corner_radius(look::control_radius()).paint_at(ui, rect);
             }
             ui.painter().circle_filled(rect.center(), 30.0, egui::Color32::from_black_alpha(160));
             ui.painter().add(egui::Shape::convex_polygon(vec![rect.center() + egui::vec2(-9.0, -13.0), rect.center() + egui::vec2(15.0, 0.0), rect.center() + egui::vec2(-9.0, 13.0)], egui::Color32::WHITE, egui::Stroke::NONE));
-            if response.on_hover_text("Assistir").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                self.play(ui.ctx(), engine, &shown.file);
+            if response.on_hover_text("Assistir no player do Windows").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                self.open(path.clone());
             }
         }
         ui.horizontal(|ui| {
             ui.label(format!("{} · {:.0} s", shown.name, shown.secs));
-            if ui.button("Abrir no player do Windows").clicked() {
+            if ui.add(look::primary(p, "Assistir no player do Windows")).clicked() {
                 self.stop();
                 self.open(path.clone());
+            }
+            if self.player.is_none() && ui.button("Player do app (cortar, quadro a quadro, treinar)").clicked() {
+                self.play(ui.ctx(), engine, &shown.file);
             }
             if let Some(dir) = path.parent() {
                 if ui.button("Abrir a pasta").clicked() {
@@ -602,6 +595,8 @@ impl ClipsView {
             ui.label(&self.message);
         }
         ui.label(look::strong("Clips"));
+        // Pouca largura: some a duração e o tamanho.
+        let wide = ui.available_width() >= 800.0;
         let files: Vec<String> = clips.iter().map(|c| c.file.clone()).collect();
         self.picked.retain(|f| files.contains(f));
         ui.horizontal_wrapped(|ui| {
@@ -627,16 +622,21 @@ impl ClipsView {
                 }
             }
         });
-        ui.horizontal(|ui| {
-            ui.add_space(60.0);
-            for (column, name, w) in [(Column::Kind, "Tipo", 100.0), (Column::Name, "Hora", 230.0), (Column::Duration, "Duração", 80.0), (Column::Size, "Tamanho", 90.0)] {
-                let arrow = if self.column != column { "" } else if self.ascending { " ▲" } else { " ▼" };
-                if ui.add_sized([w, 28.0], egui::Button::new(format!("{name}{arrow}")).frame(false)).clicked() {
-                    self.ascending = self.column != column || !self.ascending;
-                    self.column = column;
-                }
+        // Cabeçalho desenhado nas mesmas posições das colunas das linhas.
+        let (header, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 26.0), egui::Sense::hover());
+        let mut hx = header.left() + 62.0;
+        let titles = [(Column::Kind, "Tipo", 108.0), (Column::Name, "Hora", 238.0), (Column::Duration, "Duração", 88.0), (Column::Size, "Tamanho", 98.0)];
+        for (column, name, w) in titles.into_iter().take(if wide { 4 } else { 2 }) {
+            let cell = egui::Rect::from_min_size(egui::pos2(hx, header.top()), egui::vec2(w, 26.0));
+            let click = ui.interact(cell, ui.scope_id().with(("ordem", name)), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+            let arrow = if self.column != column { "" } else if self.ascending { " ▲" } else { " ▼" };
+            ui.painter().text(cell.left_center(), egui::Align2::LEFT_CENTER, format!("{name}{arrow}"), look::bold(13.0), p.muted);
+            if click.clicked() {
+                self.ascending = self.column != column || !self.ascending;
+                self.column = column;
             }
-        });
+            hx += w;
+        }
         egui::ScrollArea::vertical().id_salt("clips").auto_shrink([false, false]).show(ui, |ui| {
             for c in clips {
                 let (row, response) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 44.0), egui::Sense::click());
@@ -667,11 +667,13 @@ impl ClipsView {
                     self.done(engine, result);
                 }
                 let mut x = row.left() + 62.0;
-                for (text, w) in [(kind_name(&c.kind), 108.0), (c.name.clone(), 238.0), (format!("{:.0} s", c.secs), 88.0), (format!("{:.1} MB", c.mb), 98.0)] {
+                let cells = [(kind_name(&c.kind), 108.0), (c.name.clone(), 238.0), (format!("{:.0} s", c.secs), 88.0), (format!("{:.1} MB", c.mb), 98.0)];
+                for (text, w) in cells.into_iter().take(if wide { 4 } else { 2 }) {
                     ui.painter().text(egui::pos2(x, row.center().y), egui::Align2::LEFT_CENTER, text, egui::FontId::proportional(14.0), p.text);
                     x += w;
                 }
-                let buttons = egui::Rect::from_min_max(egui::pos2(x, row.top() + 6.0), egui::pos2(row.right() - 6.0, row.bottom() - 6.0));
+                // Os botões ficam sempre na ponta direita da linha.
+                let buttons = egui::Rect::from_min_max(egui::pos2((row.right() - 150.0).max(x), row.top() + 6.0), egui::pos2(row.right() - 6.0, row.bottom() - 6.0));
                 let mut play = false;
                 ui.scope_builder(egui::UiBuilder::new().max_rect(buttons), |ui| {
                     ui.horizontal(|ui| {
@@ -701,7 +703,11 @@ impl ClipsView {
                     self.current = c.file.clone();
                 }
                 if play || response.double_clicked() {
-                    self.play(ui.ctx(), engine, &c.file);
+                    // O player padrão do Windows tem todas as funções de assistir.
+                    self.stop();
+                    self.current = c.file.clone();
+                    let path = Self::full_path(engine, &c.file);
+                    self.open(path);
                 }
             }
         });
@@ -716,7 +722,7 @@ impl ClipsView {
         let end = marks.iter().map(|m| m.1).chain(g.clips.iter().filter_map(|c| c.at.map(|a| a + c.secs))).fold(g.duration, f64::max).max(1.0);
         let counts: Vec<String> = g.counts.iter().filter(|(k, _)| !matches!(k.as_str(), "match_start" | "match_end")).map(|(k, n)| format!("{n} {}", kind_name(k).to_lowercase())).collect();
         ui.label(egui::RichText::new(format!("Duração {} · {} clips{}", clock(end), g.clips.len(), if counts.is_empty() { String::new() } else { format!(" · {}", counts.join(" · ")) })).small().color(p.muted));
-        let width = ui.available_width().min(640.0);
+        let width = ui.available_width().min(900.0);
         let marks = marks.clone();
         if let Some(file) = timeline_bar(ui, p, width, end, &marks, &g.clips, &self.current) {
             self.current = file;

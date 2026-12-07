@@ -221,6 +221,20 @@ impl Settings {
                 self.previous = None;
             }
         });
+        if look::narrow(ui) {
+            // Sem o submenu da barra lateral, um seletor leva à seção.
+            let mut go = None;
+            egui::ComboBox::from_id_salt("ir-para").selected_text(format!("Ir para: {}", SECTIONS[self.section.min(SECTIONS.len() - 1)])).show_ui(ui, |ui| {
+                for (i, name) in SECTIONS.iter().enumerate() {
+                    if ui.selectable_label(i == self.section, *name).clicked() {
+                        go = Some(i);
+                    }
+                }
+            });
+            if let Some(i) = go {
+                self.go_to(i);
+            }
+        }
         ui.separator();
         let query = plain(&self.search);
         let ctx = ui.ctx().clone();
@@ -364,7 +378,7 @@ impl Settings {
             let db = if peak > 0.0 { (20.0 * peak.log10()).clamp(-60.0, 0.0) } else { -60.0 };
             let text = if levels.is_empty() { "sem sinal".to_string() } else { format!("{db:.0} dB{}", if peak >= 0.8 { " · no limite" } else { "" }) };
             // Barra própria: a do egui desenha um ponto mesmo em zero.
-            let (bar, _) = ui.allocate_exact_size(egui::vec2(360.0, 8.0), egui::Sense::hover());
+            let (bar, _) = ui.allocate_exact_size(egui::vec2(ui.available_width().clamp(120.0, 360.0), 8.0), egui::Sense::hover());
             ui.painter().rect_filled(bar, 4, p.surface2);
             if db > -60.0 {
                 ui.painter().rect_filled(egui::Rect::from_min_size(bar.min, egui::vec2(bar.width() * (db + 60.0) / 60.0, bar.height())), 4, p.accent);
@@ -389,7 +403,7 @@ impl Settings {
                     });
                     ui.vertical(|ui| {
                         ui.add_space(12.0);
-                        ui.spacing_mut().slider_width = 360.0;
+                        ui.spacing_mut().slider_width = ui.available_width().clamp(120.0, 360.0);
                         ui.add(egui::Slider::new(volume, 0..=200).show_value(false)).on_hover_text(format!("Volume: {label}"));
                         meter(ui, name, Some(u32::from(*volume)));
                         if name == "Mic" {
@@ -713,6 +727,9 @@ impl Settings {
             }
             ui.label(status["message"].as_str().unwrap_or_default());
         });
+        let mut themes: Vec<(String, String)> = config::THEMES.iter().map(|t| (t.to_string(), look::theme_name(t))).collect();
+        themes.sort_by_key(|t| t.0 != "rack-audio");
+        look::row(ui, p, "Tema", "O visual do app. Também fica no canto da barra lateral.", |ui| choice(ui, "tema-config", &mut self.draft.theme, &themes));
         look::row(ui, p, "Iniciar com o Windows", "Abre em segundo plano, sem janela.", |ui| {
             let before = self.autostart;
             look::switch(ui, p, &mut self.autostart, "Iniciar com o Windows");
