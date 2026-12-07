@@ -57,6 +57,13 @@ enum Column {
     Size,
 }
 
+/// Ação em lote esperando confirmação.
+enum Bulk {
+    Delete,
+    /// Destino ("" = pasta do dia).
+    Move(String),
+}
+
 enum Rename {
     Clip(String),
     Match(String),
@@ -237,6 +244,9 @@ pub struct ClipsView {
     /// Clip pedido por fora (Início), para abrir no próximo quadro.
     wanted: Option<String>,
     volume: f32,
+    /// Clips marcados para uma ação em lote.
+    picked: std::collections::HashSet<String>,
+    bulk: Option<Bulk>,
     /// Player em tela cheia (a barra lateral some).
     zoom: bool,
     /// Treino de gatilho aberto sobre um quadro do clip.
@@ -265,6 +275,8 @@ impl ClipsView {
             player: None,
             wanted: None,
             volume: 0.8,
+            picked: Default::default(),
+            bulk: None,
             zoom: false,
             train: None,
         }
@@ -433,6 +445,66 @@ impl ClipsView {
         self.confirm_match(&ctx, engine);
         self.rename_dialog(&ctx, engine);
         self.move_dialog(&ctx, engine);
+        self.bulk_dialog(&ctx, engine);
+    }
+
+    /// Apagar ou mover os clips marcados, depois de confirmar.
+    fn bulk_dialog(&mut self, ctx: &egui::Context, engine: &Engine) {
+        let Some(action) = self.bulk.take() else { return };
+        let count = self.picked.len();
+        // Destinos: a pasta do dia e as outras partidas do dia da partida aberta.
+        let origin = self.groups.iter().find(|g| g.key == self.selected).or_else(|| self.groups.first()).cloned();
+        let targets: Vec<(String, String)> = origin.iter().flat_map(|o| self.groups.iter().filter(move |g| g.detail == o.detail && g.key != o.key && g.is_match)).map(|g| (g.key.clone(), g.title.clone())).collect();
+        let mut action = action;
+        let mut answer = None;
+        let modal = egui::Modal::new(egui::Id::unique("lote")).show(ctx, |ui| {
+            ui.set_width(400.0);
+            match &mut action {
+                Bulk::Delete => {
+                    ui.heading(format!("Apagar {count} clip(s)?"));
+                    ui.label("Os arquivos são removidos do disco e não dá para desfazer. Favoritos marcados também serão apagados.");
+                }
+                Bulk::Move(dest) => {
+                    ui.heading(format!("Mover {count} clip(s)"));
+                    let shown = if dest.is_empty() { "Pasta do dia (fora de partida)".to_string() } else { targets.iter().find(|t| &t.0 == dest).map(|t| t.1.clone()).unwrap_or_default() };
+                    egui::ComboBox::from_id_salt("destino-lote").width(360.0).selected_text(shown).show_ui(ui, |ui| {
+                        ui.selectable_value(dest, String::new(), "Pasta do dia (fora de partida)");
+                        for (key, title) in &targets {
+                            ui.selectable_value(dest, key.clone(), title);
+                        }
+                    });
+                }
+            }
+            ui.horizontal(|ui| {
+                if ui.button("Cancelar").clicked() {
+                    answer = Some(false);
+                }
+                if ui.button("Confirmar").clicked() {
+                    answer = Some(true);
+                }
+            });
+        });
+        if modal.should_close() {
+            answer = answer.or(Some(false));
+        }
+        match answer {
+            None => self.bulk = Some(action),
+            Some(false) => {}
+            Some(true) => {
+                // O player segura o arquivo aberto.
+                self.stop();
+                let files: Vec<String> = self.picked.drain().collect();
+                let failed = files
+                    .iter()
+                    .filter(|f| match &action {
+                        Bulk::Delete => engine.delete_clip(f).is_err(),
+                        Bulk::Move(dest) => engine.move_clip(f, dest).is_err(),
+                    })
+                    .count();
+                let verb = if matches!(action, Bulk::Delete) { "apagados" } else { "movidos" };
+                self.done(engine, Ok(format!("{} clip(s) {verb}{}.", files.len() - failed, if failed > 0 { format!("; {failed} falharam (abertos em outro programa ou partida aberta?)") } else { String::new() })));
+            }
+        }
     }
 
     /// Só o player, do tamanho da janela.
@@ -530,8 +602,33 @@ impl ClipsView {
             ui.label(&self.message);
         }
         ui.label(look::strong("Clips"));
+        let files: Vec<String> = clips.iter().map(|c| c.file.clone()).collect();
+        self.picked.retain(|f| files.contains(f));
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("Marcar todos").clicked() {
+                self.picked = files.iter().cloned().collect();
+            }
+            if !self.picked.is_empty() {
+                ui.label(format!("{} marcado(s)", self.picked.len()));
+                if ui.button("Desmarcar").clicked() {
+                    self.picked.clear();
+                }
+                if ui.button("Favoritar").clicked() {
+                    self.stop();
+                    let failed = self.picked.iter().filter(|f| engine.set_favorite(f, true).is_err()).count();
+                    self.picked.clear();
+                    self.done(engine, Ok(if failed == 0 { "Favoritados.".into() } else { format!("{failed} não puderam ser favoritados.") }));
+                }
+                if ui.button("Mover").clicked() {
+                    self.bulk = Some(Bulk::Move(String::new()));
+                }
+                if ui.add(egui::Button::new("Apagar marcados").fill(egui::Color32::from_rgb(150, 40, 40))).clicked() {
+                    self.bulk = Some(Bulk::Delete);
+                }
+            }
+        });
         ui.horizontal(|ui| {
-            ui.add_space(32.0);
+            ui.add_space(60.0);
             for (column, name, w) in [(Column::Kind, "Tipo", 100.0), (Column::Name, "Hora", 230.0), (Column::Duration, "Duração", 80.0), (Column::Size, "Tamanho", 90.0)] {
                 let arrow = if self.column != column { "" } else if self.ascending { " ▲" } else { " ▼" };
                 if ui.add_sized([w, 28.0], egui::Button::new(format!("{name}{arrow}")).frame(false)).clicked() {
@@ -552,14 +649,24 @@ impl ClipsView {
                 }
                 ui.painter().hline(row.x_range(), row.bottom(), egui::Stroke::new(1.0, p.line));
                 // A estrela é desenhada (as fontes dos temas nem sempre têm o caractere).
-                let star = egui::Rect::from_center_size(egui::pos2(row.left() + 20.0, row.center().y), egui::vec2(22.0, 22.0));
+                let boxed = egui::Rect::from_center_size(egui::pos2(row.left() + 18.0, row.center().y), egui::vec2(16.0, 16.0));
+                let box_click = ui.interact(boxed.expand(5.0), ui.scope_id().with(("marcar", &c.file)), egui::Sense::click()).on_hover_text("Marcar para ação em lote");
+                ui.painter().rect_stroke(boxed, 3, egui::Stroke::new(1.5, p.muted), egui::StrokeKind::Inside);
+                let marked = self.picked.contains(&c.file);
+                if marked {
+                    ui.painter().rect_filled(boxed.shrink(3.0), 2, p.accent);
+                }
+                if box_click.clicked() && !self.picked.remove(&c.file) {
+                    self.picked.insert(c.file.clone());
+                }
+                let star = egui::Rect::from_center_size(egui::pos2(row.left() + 44.0, row.center().y), egui::vec2(22.0, 22.0));
                 let star_click = ui.interact(star, ui.scope_id().with(("estrela", &c.file)), egui::Sense::click()).on_hover_text(if c.favorite { "Tirar dos favoritos" } else { "Favoritar" });
                 look::star(ui.painter(), star.center(), 8.0, if c.favorite { p.accent } else { p.muted }, c.favorite);
                 if star_click.clicked() {
                     let result = engine.set_favorite(&c.file, !c.favorite).map(|()| String::new());
                     self.done(engine, result);
                 }
-                let mut x = row.left() + 38.0;
+                let mut x = row.left() + 62.0;
                 for (text, w) in [(kind_name(&c.kind), 108.0), (c.name.clone(), 238.0), (format!("{:.0} s", c.secs), 88.0), (format!("{:.1} MB", c.mb), 98.0)] {
                     ui.painter().text(egui::pos2(x, row.center().y), egui::Align2::LEFT_CENTER, text, egui::FontId::proportional(14.0), p.text);
                     x += w;

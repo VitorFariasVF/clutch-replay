@@ -42,7 +42,7 @@ const GUIDE: [(&str, &[&str]); 10] = [
     ("Biblioteca e player", &[
         "Clique em Assistir: o clip toca no app, com a linha do tempo dos eventos, velocidade, quadro a quadro e tela cheia (duplo clique no vídeo; Esc sai).",
         "Marcar início e Marcar fim, depois Salvar corte: cria outro arquivo com o trecho; o original não muda. O corte começa no quadro-chave anterior (até 2 s antes).",
-        "Em Mais: renomear, mover para outra partida, copiar para colar no Discord e apagar. A estrela marca favoritos; a busca acha por nome, jogo, mapa, campeão ou data.",
+        "Marque vários clips (caixa à esquerda) para apagar, mover ou favoritar em lote. Em Mais: renomear, mover para outra partida, copiar para colar no Discord e apagar. A estrela marca favoritos; a busca acha por nome, jogo, mapa, campeão ou data.",
         "Na partida: Renomear, Juntar clips (um vídeo só, sem recodificar; só junta clips com a mesma resolução) e Excluir partida.",
     ]),
     ("Atalhos extras e reconhecimento por tela", &[
