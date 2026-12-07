@@ -1,4 +1,5 @@
-//! Biblioteca na janela nativa: dias e partidas à esquerda, player e clips à direita.
+//! Biblioteca na janela nativa: dias e partidas à esquerda; à direita o player, o resumo e a linha
+//! do tempo da partida e a lista de clips.
 use crate::{
     look::{self, Palette},
     player::Player,
@@ -8,6 +9,7 @@ use clutch_core::Engine;
 use eframe::egui;
 use serde_json::Value;
 use std::{
+    collections::HashMap,
     path::PathBuf,
     time::{Duration, Instant},
 };
@@ -20,18 +22,32 @@ struct Clip {
     kind: String,
     secs: f64,
     mb: f64,
-    /// (tipo, segundo do clip) de cada evento, para a linha do tempo.
+    favorite: bool,
+    /// Segundo da partida em que o clip começa (None = fora de partida).
+    at: Option<f64>,
+    /// (tipo, segundo do clip) de cada evento, para a linha do tempo do player.
     events: Vec<(String, f64)>,
 }
 
+#[derive(Clone)]
 struct Group {
-    /// Dia, jogo e partida: identifica o grupo entre uma leitura e outra.
+    /// Pasta da partida; nos clips soltos, jogo e dia.
     key: String,
     game: String,
     title: String,
+    custom: Option<String>,
     detail: String,
+    is_match: bool,
+    ended: bool,
+    duration: f64,
+    counts: Vec<(String, u64)>,
+    /// Texto em minúsculas onde a busca procura.
+    search: String,
     clips: Vec<Clip>,
 }
+
+/// Evento da linha do tempo da partida: (tipo, segundo, virou clip).
+type Mark = (String, f64, bool);
 
 #[derive(Clone, Copy, PartialEq)]
 enum Column {
@@ -39,6 +55,11 @@ enum Column {
     Name,
     Duration,
     Size,
+}
+
+enum Rename {
+    Clip(String),
+    Match(String),
 }
 
 fn kind_name(k: &str) -> String {
@@ -59,9 +80,18 @@ fn kind_name(k: &str) -> String {
         "defeat" => "Derrota",
         "manual" => "Manual",
         "voz" => "Voz",
+        "manual_longo" => "Manual longo",
+        "marcador" => "Marcador",
+        "match_start" => "Início",
+        "match_end" => "Fim",
         other => other,
     }
     .to_string()
+}
+
+fn clock(secs: f64) -> String {
+    let s = secs.max(0.0) as u64;
+    if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) } else { format!("{}:{:02}", s / 60, s % 60) }
 }
 
 fn clips_of(list: &Value) -> Vec<Clip> {
@@ -75,6 +105,8 @@ fn clips_of(list: &Value) -> Vec<Clip> {
                 kind: c["kind"].as_str().unwrap_or("clip").into(),
                 secs: c["duration_secs"].as_f64().unwrap_or(0.0),
                 mb: c["size_mb"].as_f64().unwrap_or(0.0),
+                favorite: c["favorite"].as_bool().unwrap_or(false),
+                at: c["match_start_secs"].as_f64(),
                 events: c["events"].as_array().into_iter().flatten().filter_map(|e| Some((kind_name(e["kind"].as_str()?), e["at_secs"].as_f64()?))).collect(),
             })
         })
@@ -87,20 +119,30 @@ fn groups(library: &Value) -> Vec<Group> {
     for day in library["days"].as_array().into_iter().flatten() {
         let date = day["date"].as_str().unwrap_or_default();
         let game = day["game_label"].as_str().unwrap_or_default();
+        let detail = format!("{date} · {game}");
         for m in day["matches"].as_array().into_iter().flatten() {
             let time = m["started_at"].as_str().and_then(|s| s.get(11..16)).unwrap_or("");
             let place = m["info"]["champion"].as_str().or_else(|| m["info"]["map"].as_str()).unwrap_or("");
+            let custom = m["title"].as_str().map(String::from);
+            let title = custom.clone().unwrap_or_else(|| format!("Partida {:02} · {time} {place}", m["number"].as_u64().unwrap_or(0)));
+            let counts = m["events_by_kind"].as_object().map(|o| o.iter().filter_map(|(k, v)| Some((k.clone(), v.as_u64()?))).collect()).unwrap_or_default();
             out.push(Group {
                 key: m["dir"].as_str().unwrap_or_default().into(),
                 game: game.into(),
-                title: format!("Partida {:02} · {time} {place}", m["number"].as_u64().unwrap_or(0)),
-                detail: format!("{date} · {game}"),
+                search: format!("{title} {place} {detail}").to_lowercase(),
+                title,
+                custom,
+                detail: detail.clone(),
+                is_match: true,
+                ended: !m["ended_at"].is_null(),
+                duration: m["duration_secs"].as_f64().unwrap_or(0.0),
+                counts,
                 clips: clips_of(&m["clips"]),
             });
         }
         let loose = clips_of(&day["loose"]);
         if !loose.is_empty() {
-            out.push(Group { key: format!("{game}/{date}"), game: game.into(), title: "Fora de partida".into(), detail: format!("{date} · {game}"), clips: loose });
+            out.push(Group { key: format!("{game}/{date}"), game: game.into(), title: "Fora de partida".into(), custom: None, search: format!("fora de partida {detail}").to_lowercase(), detail, is_match: false, ended: true, duration: 0.0, counts: vec![], clips: loose });
         }
     }
     out
@@ -118,17 +160,75 @@ fn sort(clips: &mut [Clip], column: Column, ascending: bool) {
     });
 }
 
+/// A busca acha o clip pelo nome ou pelo tipo.
+fn clip_matches(c: &Clip, query: &str) -> bool {
+    query.is_empty() || c.name.to_lowercase().contains(query) || kind_name(&c.kind).to_lowercase().contains(query)
+}
+
+/// Os clips do grupo depois dos filtros. Se a busca bate com a partida, todos os clips dela entram.
+fn visible_clips(g: &Group, kind: &str, favs: bool, query: &str) -> Vec<Clip> {
+    let whole = query.is_empty() || g.search.contains(query);
+    g.clips.iter().filter(|c| (kind.is_empty() || c.kind == kind) && (!favs || c.favorite) && (whole || clip_matches(c, query))).cloned().collect()
+}
+
+/// Barra com a duração da partida: um trecho por clip e um ponto por evento. Devolve o clip clicado.
+fn timeline_bar(ui: &mut egui::Ui, p: Palette, width: f32, total: f64, marks: &[Mark], clips: &[Clip], current: &str) -> Option<String> {
+    let (bar, response) = ui.allocate_exact_size(egui::vec2(width, 34.0), egui::Sense::click());
+    let at = |secs: f64| bar.left() + (secs / total).clamp(0.0, 1.0) as f32 * bar.width();
+    let line = egui::Rect::from_center_size(bar.center(), egui::vec2(bar.width(), 8.0));
+    ui.painter().rect_filled(line, 4, p.surface2);
+    let spans: Vec<(&Clip, egui::Rect)> = clips
+        .iter()
+        .filter_map(|c| {
+            let start = c.at?;
+            Some((c, egui::Rect::from_min_max(egui::pos2(at(start), bar.top() + 4.0), egui::pos2(at(start + c.secs).max(at(start) + 3.0), bar.bottom() - 4.0))))
+        })
+        .collect();
+    for (c, rect) in &spans {
+        let on = c.file == current;
+        ui.painter().rect_filled(*rect, 3, p.accent.gamma_multiply(if on { 0.75 } else { 0.35 }));
+    }
+    for (kind, secs, clipped) in marks {
+        let center = egui::pos2(at(*secs), bar.center().y);
+        ui.painter().circle_filled(center, if *clipped { 5.0 } else { 3.0 }, if *clipped { p.accent } else { p.muted });
+        let _ = kind;
+    }
+    let mut clicked = None;
+    if let Some(pos) = response.hover_pos() {
+        let near = marks.iter().min_by(|a, b| (at(a.1) - pos.x).abs().total_cmp(&(at(b.1) - pos.x).abs())).filter(|m| (at(m.1) - pos.x).abs() < 8.0);
+        let text = match (near, spans.iter().find(|(_, r)| r.contains(pos))) {
+            (Some(m), _) => Some(format!("{} · {}", kind_name(&m.0), clock(m.1))),
+            (None, Some((c, _))) => Some(format!("{} · {}", c.name, clock(c.at.unwrap_or(0.0)))),
+            _ => None,
+        };
+        if let Some(text) = text {
+            response.clone().on_hover_text_at_pointer(text);
+        }
+        if response.clicked() {
+            clicked = spans.iter().find(|(_, r)| r.contains(pos)).map(|(c, _)| c.file.clone());
+        }
+    }
+    clicked
+}
+
 pub struct ClipsView {
     groups: Vec<Group>,
     loaded: Instant,
     selected: String,
     game: String,
     kind: String,
+    query: String,
+    favs: bool,
     column: Column,
     ascending: bool,
     deleting: Option<Clip>,
-    /// Partida (pasta relativa) esperando confirmação para ser excluída.
+    /// Partida (chave) esperando a escolha de como excluir.
     removing: Option<String>,
+    renaming: Option<(Rename, String)>,
+    /// Clip que está sendo movido e o destino escolhido ("" = pasta do dia).
+    moving: Option<(Clip, String)>,
+    /// Eventos de cada partida, lidos do `timeline.jsonl` uma vez.
+    marks: HashMap<String, Vec<Mark>>,
     /// Clip mostrado no quadro de cima.
     current: String,
     message: String,
@@ -141,7 +241,27 @@ pub struct ClipsView {
 
 impl ClipsView {
     pub fn new(engine: &Engine) -> Self {
-        Self { groups: groups(&engine.library()), loaded: Instant::now(), selected: String::new(), game: String::new(), kind: String::new(), column: Column::Name, ascending: true, deleting: None, removing: None, current: String::new(), message: String::new(), player: None, wanted: None, volume: 0.8 }
+        Self {
+            groups: groups(&engine.library()),
+            loaded: Instant::now(),
+            selected: String::new(),
+            game: String::new(),
+            kind: String::new(),
+            query: String::new(),
+            favs: false,
+            column: Column::Name,
+            ascending: true,
+            deleting: None,
+            removing: None,
+            renaming: None,
+            moving: None,
+            marks: HashMap::new(),
+            current: String::new(),
+            message: String::new(),
+            player: None,
+            wanted: None,
+            volume: 0.8,
+        }
     }
 
     /// Mostra e toca este clip (caminho relativo à pasta base).
@@ -150,12 +270,12 @@ impl ClipsView {
         if let Some(g) = self.groups.iter().find(|g| g.clips.iter().any(|c| c.file == file)) {
             self.selected = g.key.clone();
         }
-        (self.game, self.kind) = (String::new(), String::new());
+        (self.game, self.kind, self.query, self.favs) = (String::new(), String::new(), String::new(), false);
         self.current = file.into();
         self.wanted = Some(file.into());
     }
 
-    /// Para o vídeo (saiu da tela, ou o arquivo vai ser apagado).
+    /// Para o vídeo (saiu da tela, ou o arquivo vai ser apagado, movido ou renomeado).
     pub fn stop(&mut self) {
         if let Some((_, player)) = self.player.take() {
             self.volume = player.volume();
@@ -176,6 +296,7 @@ impl ClipsView {
 
     fn reload(&mut self, engine: &Engine) {
         self.groups = groups(&engine.library());
+        self.marks.clear();
         self.loaded = Instant::now();
     }
 
@@ -190,6 +311,12 @@ impl ClipsView {
         file.split('/').fold(engine.config().output_dir, |p, part| p.join(part))
     }
 
+    /// Resultado de uma ação no disco: mostra a mensagem e relê a lista.
+    fn done(&mut self, engine: &Engine, result: Result<String, String>) {
+        self.message = result.unwrap_or_else(|e| e);
+        self.reload(engine);
+    }
+
     pub fn show(&mut self, ui: &mut egui::Ui, engine: &Engine, p: Palette, thumbs: &mut Thumbs) {
         if self.loaded.elapsed() > Duration::from_secs(15) {
             self.reload(engine);
@@ -200,11 +327,13 @@ impl ClipsView {
         let mut kinds: Vec<String> = self.groups.iter().flat_map(|g| g.clips.iter().map(|c| c.kind.clone())).collect();
         kinds.sort();
         kinds.dedup();
-        let (game, kind) = (self.game.clone(), self.kind.clone());
+        let (game, kind, favs) = (self.game.clone(), self.kind.clone(), self.favs);
+        let query = self.query.trim().to_lowercase();
         let visible: Vec<usize> = (0..self.groups.len())
             .filter(|&i| {
                 let g = &self.groups[i];
-                (game.is_empty() || g.game == game) && (kind.is_empty() || g.clips.iter().any(|c| c.kind == kind))
+                let empty_match = g.clips.is_empty() && g.is_match && kind.is_empty() && !favs && (query.is_empty() || g.search.contains(&query));
+                (game.is_empty() || g.game == game) && (empty_match || !visible_clips(g, &kind, favs, &query).is_empty())
             })
             .collect();
         let current = visible.iter().copied().find(|&i| self.groups[i].key == self.selected).or_else(|| visible.first().copied());
@@ -214,6 +343,7 @@ impl ClipsView {
                 ui.vertical(|ui| {
                     ui.set_width(228.0);
                     ui.label(look::strong("Partidas e clips"));
+                    ui.add(egui::TextEdit::singleline(&mut self.query).hint_text("Buscar por nome, jogo, campeão, mapa ou data").desired_width(200.0).margin(8));
                     for (id, value, options, label) in [("jogo", &mut self.game, &games, "Todos os jogos"), ("evento", &mut self.kind, &kinds, "Todos os eventos")] {
                         let shown = |v: &str| if v.is_empty() { label.to_string() } else if id == "evento" { kind_name(v) } else { v.to_string() };
                         egui::ComboBox::from_id_salt(id).width(200.0).selected_text(shown(value)).show_ui(ui, |ui| {
@@ -223,8 +353,9 @@ impl ClipsView {
                             }
                         });
                     }
-                    let matches = visible.iter().filter(|&&i| self.groups[i].title != "Fora de partida").count();
-                    let total: usize = visible.iter().map(|&i| self.groups[i].clips.len()).sum();
+                    ui.checkbox(&mut self.favs, "Só favoritos");
+                    let matches = visible.iter().filter(|&&i| self.groups[i].is_match).count();
+                    let total: usize = visible.iter().map(|&i| visible_clips(&self.groups[i], &kind, favs, &query).len()).sum();
                     ui.label(format!("{matches} partidas · {total} clips"));
                     if ui.button("Atualizar lista").clicked() {
                         self.reload(engine);
@@ -259,19 +390,31 @@ impl ClipsView {
                 });
             });
         });
-        self.confirm(ui.ctx().clone(), engine);
-        self.confirm_match(ui.ctx().clone(), engine);
+        let ctx = ui.ctx().clone();
+        self.confirm(&ctx, engine);
+        self.confirm_match(&ctx, engine);
+        self.rename_dialog(&ctx, engine);
+        self.move_dialog(&ctx, engine);
     }
 
     fn clips(&mut self, ui: &mut egui::Ui, engine: &Engine, group: usize, p: Palette, thumbs: &mut Thumbs) {
-        let g = &self.groups[group];
+        let g = self.groups[group].clone();
+        let query = self.query.trim().to_lowercase();
         ui.horizontal(|ui| {
             ui.label(look::strong(format!("{} · {}", g.title, g.detail)));
-            if g.title != "Fora de partida" && ui.button("Excluir partida").clicked() {
-                self.removing = Some(g.key.clone());
+            if g.is_match {
+                if ui.button("Renomear").clicked() {
+                    self.renaming = Some((Rename::Match(g.key.clone()), g.custom.clone().unwrap_or_default()));
+                }
+                if ui.add_enabled(g.ended, egui::Button::new("Excluir partida")).on_disabled_hover_text("A partida ainda está aberta: encerre antes.").clicked() {
+                    self.removing = Some(g.key.clone());
+                }
             }
         });
-        let mut clips: Vec<Clip> = g.clips.iter().filter(|c| self.kind.is_empty() || c.kind == self.kind).cloned().collect();
+        if g.is_match {
+            self.summary(ui, engine, &g, p);
+        }
+        let mut clips = visible_clips(&g, &self.kind, self.favs, &query);
         sort(&mut clips, self.column, self.ascending);
         let Some(shown) = clips.iter().find(|c| c.file == self.current).or_else(|| clips.first()).cloned() else {
             ui.label("Nenhum clip nesta partida.");
@@ -317,6 +460,7 @@ impl ClipsView {
         }
         ui.label(look::strong("Clips"));
         ui.horizontal(|ui| {
+            ui.add_space(32.0);
             for (column, name, w) in [(Column::Kind, "Tipo", 100.0), (Column::Name, "Hora", 230.0), (Column::Duration, "Duração", 80.0), (Column::Size, "Tamanho", 90.0)] {
                 let arrow = if self.column != column { "" } else if self.ascending { " ▲" } else { " ▼" };
                 if ui.add_sized([w, 28.0], egui::Button::new(format!("{name}{arrow}")).frame(false)).clicked() {
@@ -336,7 +480,15 @@ impl ClipsView {
                     ui.painter().rect_filled(egui::Rect::from_min_size(row.min, egui::vec2(3.0, row.height())), 0, p.accent);
                 }
                 ui.painter().hline(row.x_range(), row.bottom(), egui::Stroke::new(1.0, p.line));
-                let mut x = row.left() + 10.0;
+                // A estrela é desenhada (as fontes dos temas nem sempre têm o caractere).
+                let star = egui::Rect::from_center_size(egui::pos2(row.left() + 20.0, row.center().y), egui::vec2(22.0, 22.0));
+                let star_click = ui.interact(star, ui.scope_id().with(("estrela", &c.file)), egui::Sense::click()).on_hover_text(if c.favorite { "Tirar dos favoritos" } else { "Favoritar" });
+                look::star(ui.painter(), star.center(), 8.0, if c.favorite { p.accent } else { p.muted }, c.favorite);
+                if star_click.clicked() {
+                    let result = engine.set_favorite(&c.file, !c.favorite).map(|()| String::new());
+                    self.done(engine, result);
+                }
+                let mut x = row.left() + 38.0;
                 for (text, w) in [(kind_name(&c.kind), 108.0), (c.name.clone(), 238.0), (format!("{:.0} s", c.secs), 88.0), (format!("{:.1} MB", c.mb), 98.0)] {
                     ui.painter().text(egui::pos2(x, row.center().y), egui::Align2::LEFT_CENTER, text, egui::FontId::proportional(14.0), p.text);
                     x += w;
@@ -346,9 +498,24 @@ impl ClipsView {
                 ui.scope_builder(egui::UiBuilder::new().max_rect(buttons), |ui| {
                     ui.horizontal(|ui| {
                         play = ui.button("Assistir").clicked();
-                        if ui.button("Apagar").clicked() {
-                            self.deleting = Some(c.clone());
-                        }
+                        ui.menu_button("Mais", |ui| {
+                            if ui.button("Renomear").clicked() {
+                                self.renaming = Some((Rename::Clip(c.file.clone()), c.name.trim_end_matches(".mp4").to_string()));
+                                ui.close();
+                            }
+                            if ui.button("Mover para outra partida").clicked() {
+                                self.moving = Some((c.clone(), String::new()));
+                                ui.close();
+                            }
+                            if ui.button("Copiar para colar no Discord").clicked() {
+                                self.message = crate::share::copy_file(&Self::full_path(engine, &c.file)).map_or_else(|e| e, |()| "Copiado: cole na conversa com Ctrl+V.".into());
+                                ui.close();
+                            }
+                            if ui.button("Apagar").clicked() {
+                                self.deleting = Some(c.clone());
+                                ui.close();
+                            }
+                        });
                     });
                 });
                 if response.clicked() {
@@ -362,18 +529,76 @@ impl ClipsView {
         });
     }
 
-    fn confirm_match(&mut self, ctx: egui::Context, engine: &Engine) {
-        let Some(dir) = self.removing.clone() else { return };
+    /// Duração, contagem de eventos e linha do tempo da partida.
+    fn summary(&mut self, ui: &mut egui::Ui, engine: &Engine, g: &Group, p: Palette) {
+        let marks = self.marks.entry(g.key.clone()).or_insert_with(|| {
+            let t = engine.match_timeline(&g.key).unwrap_or_default();
+            t["events"].as_array().into_iter().flatten().filter_map(|e| Some((e["kind"].as_str()?.to_string(), e["match_t_secs"].as_f64()?, e["clipped"].as_bool().unwrap_or(false)))).collect()
+        });
+        let end = marks.iter().map(|m| m.1).chain(g.clips.iter().filter_map(|c| c.at.map(|a| a + c.secs))).fold(g.duration, f64::max).max(1.0);
+        let counts: Vec<String> = g.counts.iter().filter(|(k, _)| !matches!(k.as_str(), "match_start" | "match_end")).map(|(k, n)| format!("{n} {}", kind_name(k).to_lowercase())).collect();
+        ui.label(egui::RichText::new(format!("Duração {} · {} clips{}", clock(end), g.clips.len(), if counts.is_empty() { String::new() } else { format!(" · {}", counts.join(" · ")) })).small().color(p.muted));
+        let width = ui.available_width().min(640.0);
+        let marks = marks.clone();
+        if let Some(file) = timeline_bar(ui, p, width, end, &marks, &g.clips, &self.current) {
+            self.current = file;
+        }
+    }
+
+    fn confirm_match(&mut self, ctx: &egui::Context, engine: &Engine) {
+        let Some(key) = self.removing.clone() else { return };
+        let count = self.groups.iter().find(|g| g.key == key).map_or(0, |g| g.clips.len());
         let mut answer = None;
-        let modal = egui::Modal::new(egui::Id::unique("excluir-partida")).show(&ctx, |ui| {
-            ui.set_width(380.0);
+        let modal = egui::Modal::new(egui::Id::unique("excluir-partida")).show(ctx, |ui| {
+            ui.set_width(420.0);
             ui.heading("Excluir esta partida?");
-            ui.label("Os clips não são apagados: eles vão para a pasta do dia, como clips fora de partida.");
+            ui.label("Manter os clips: eles vão para a pasta do dia, como clips fora de partida.");
+            ui.label(format!("Excluir tudo: apaga também os {count} clip(s) da partida. Não dá para desfazer."));
+            ui.horizontal(|ui| {
+                if ui.button("Cancelar").clicked() {
+                    answer = Some(None);
+                }
+                if ui.button("Excluir e manter os clips").clicked() {
+                    answer = Some(Some(false));
+                }
+                if ui.add(egui::Button::new("Excluir com os clips").fill(egui::Color32::from_rgb(150, 40, 40))).clicked() {
+                    answer = Some(Some(true));
+                }
+            });
+        });
+        if modal.should_close() {
+            answer = answer.or(Some(None));
+        }
+        let Some(choice) = answer else { return };
+        self.removing = None;
+        let Some(everything) = choice else { return };
+        // O player segura o arquivo aberto, e mover ou apagar falharia.
+        self.stop();
+        let result = if everything {
+            engine.delete_match_all(&key).map(|n| format!("Partida excluída; {n} clip(s) apagados."))
+        } else {
+            engine.delete_match(&key).map(|n| format!("Partida excluída; {n} clip(s) movidos para a pasta do dia."))
+        };
+        self.done(engine, result);
+    }
+
+    fn rename_dialog(&mut self, ctx: &egui::Context, engine: &Engine) {
+        let Some((target, mut text)) = self.renaming.take() else { return };
+        let mut answer = None;
+        let (title, hint) = match target {
+            Rename::Clip(_) => ("Renomear o clip", "Nome do arquivo, sem .mp4"),
+            Rename::Match(_) => ("Nome da partida", "Vazio volta ao nome padrão"),
+        };
+        let modal = egui::Modal::new(egui::Id::unique("renomear")).show(ctx, |ui| {
+            ui.set_width(380.0);
+            ui.heading(title);
+            let field = ui.add(egui::TextEdit::singleline(&mut text).hint_text(hint).desired_width(f32::INFINITY).margin(8));
+            field.request_focus();
             ui.horizontal(|ui| {
                 if ui.button("Cancelar").clicked() {
                     answer = Some(false);
                 }
-                if ui.button("Excluir partida").clicked() {
+                if ui.add(look::primary(look::palette(&engine.config().theme), "Salvar")).clicked() || (field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
                     answer = Some(true);
                 }
             });
@@ -381,20 +606,71 @@ impl ClipsView {
         if modal.should_close() {
             answer = answer.or(Some(false));
         }
-        let Some(yes) = answer else { return };
-        self.removing = None;
-        if yes {
-            // O player segura o arquivo aberto, e mover falharia.
-            self.stop();
-            self.message = engine.delete_match(&dir).map_or_else(|e| e, |n| format!("Partida excluída; {n} clip(s) movidos para a pasta do dia."));
-            self.reload(engine);
+        match answer {
+            None => self.renaming = Some((target, text)),
+            Some(false) => {}
+            Some(true) => {
+                self.stop();
+                let result = match &target {
+                    Rename::Clip(file) => engine.rename_clip(file, &text).map(|new| {
+                        if self.current == *file {
+                            self.current = new;
+                        }
+                        "Clip renomeado.".to_string()
+                    }),
+                    Rename::Match(dir) => engine.rename_match(dir, &text).map(|()| "Partida renomeada.".to_string()),
+                };
+                self.done(engine, result);
+            }
         }
     }
 
-    fn confirm(&mut self, ctx: egui::Context, engine: &Engine) {
+    fn move_dialog(&mut self, ctx: &egui::Context, engine: &Engine) {
+        let Some((clip, mut dest)) = self.moving.take() else { return };
+        // Destinos: a pasta do dia e as outras partidas do mesmo dia e jogo.
+        let origin = self.groups.iter().find(|g| g.clips.iter().any(|c| c.file == clip.file)).cloned();
+        let targets: Vec<(String, String)> = origin.iter().flat_map(|o| self.groups.iter().filter(move |g| g.detail == o.detail && g.key != o.key && g.is_match)).map(|g| (g.key.clone(), g.title.clone())).collect();
+        let mut answer = None;
+        let modal = egui::Modal::new(egui::Id::unique("mover")).show(ctx, |ui| {
+            ui.set_width(380.0);
+            ui.heading("Mover o clip");
+            ui.label(&clip.name);
+            let shown = if dest.is_empty() { "Pasta do dia (fora de partida)".to_string() } else { targets.iter().find(|t| t.0 == dest).map(|t| t.1.clone()).unwrap_or_default() };
+            egui::ComboBox::from_id_salt("destino").width(340.0).selected_text(shown).show_ui(ui, |ui| {
+                if origin.as_ref().is_some_and(|o| o.is_match) {
+                    ui.selectable_value(&mut dest, String::new(), "Pasta do dia (fora de partida)");
+                }
+                for (key, title) in &targets {
+                    ui.selectable_value(&mut dest, key.clone(), title);
+                }
+            });
+            ui.horizontal(|ui| {
+                if ui.button("Cancelar").clicked() {
+                    answer = Some(false);
+                }
+                if ui.button("Mover").clicked() {
+                    answer = Some(true);
+                }
+            });
+        });
+        if modal.should_close() {
+            answer = answer.or(Some(false));
+        }
+        match answer {
+            None => self.moving = Some((clip, dest)),
+            Some(false) => {}
+            Some(true) => {
+                self.stop();
+                let result = engine.move_clip(&clip.file, &dest).map(|_| "Clip movido.".to_string());
+                self.done(engine, result);
+            }
+        }
+    }
+
+    fn confirm(&mut self, ctx: &egui::Context, engine: &Engine) {
         let Some(clip) = self.deleting.clone() else { return };
         let mut answer = None;
-        let modal = egui::Modal::new(egui::Id::unique("apagar-clip")).show(&ctx, |ui| {
+        let modal = egui::Modal::new(egui::Id::unique("apagar-clip")).show(ctx, |ui| {
             ui.set_width(380.0);
             ui.heading("Apagar este clip?");
             ui.label(&clip.name);
@@ -416,8 +692,8 @@ impl ClipsView {
         if yes {
             // O player segura o arquivo aberto.
             self.stop();
-            self.message = engine.delete_clip(&clip.file).map_or_else(|e| e, |()| "Clip apagado.".into());
-            self.reload(engine);
+            let result = engine.delete_clip(&clip.file).map(|()| "Clip apagado.".to_string());
+            self.done(engine, result);
         }
     }
 }
@@ -431,15 +707,21 @@ mod tests {
     fn reads_matches_and_loose_clips_and_sorts_them() {
         let clip = |name: &str, mb: f64| json!({"file": format!("CS2/{name}"), "name": name, "kind": "kill", "duration_secs": 30, "size_mb": mb});
         let lib = json!({"days": [{"date": "2026-12-05", "game_label": "CS2",
-            "matches": [{"dir": "CS2/p1", "number": 1, "started_at": "2026-12-05T18:31:29-03:00", "info": {"map": "mirage"}, "clips": [clip("b.mp4", 5.0), clip("a.mp4", 9.0)]}],
+            "matches": [{"dir": "CS2/p1", "number": 1, "started_at": "2026-12-05T18:31:29-03:00", "ended_at": "x", "title": "ranked", "events_by_kind": {"kill": 3}, "info": {"map": "mirage"}, "clips": [clip("b.mp4", 5.0), clip("a.mp4", 9.0)]}],
             "loose": [clip("c.mp4", 1.0)]}]});
         let g = groups(&lib);
-        assert_eq!((g.len(), g[0].title.as_str(), g[1].title.as_str()), (2, "Partida 01 · 18:31 mirage", "Fora de partida"));
+        assert_eq!((g.len(), g[0].title.as_str(), g[1].title.as_str()), (2, "ranked", "Fora de partida"));
+        assert_eq!(g[0].counts, vec![("kill".to_string(), 3)]);
         let mut clips = g[0].clips.clone();
         sort(&mut clips, Column::Name, true);
         assert_eq!(clips[0].name, "a.mp4");
         sort(&mut clips, Column::Size, false);
         assert_eq!(clips[0].mb, 9.0);
         assert_eq!(kind_name("multikill5"), "Multikill x5");
+        // busca: pelo mapa (a partida inteira) ou pelo nome do clip
+        assert_eq!(visible_clips(&g[0], "", false, "mirage").len(), 2);
+        assert_eq!(visible_clips(&g[0], "", false, "a.mp4").len(), 1);
+        assert_eq!(visible_clips(&g[0], "", true, "").len(), 0, "ninguém é favorito");
+        assert_eq!(clock(3725.0), "1:02:05");
     }
 }

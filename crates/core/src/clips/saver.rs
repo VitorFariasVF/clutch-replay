@@ -65,7 +65,8 @@ struct Pending {
 /// Aplica os interruptores: manual e voz são globais; os automáticos dependem do jogo.
 pub fn allowed(c: &Config, game: crate::base::events::Game, k: Kind) -> bool {
     match k {
-        Kind::Manual => c.manual_enabled,
+        Kind::Manual | Kind::ManualLong => c.manual_enabled,
+        Kind::Marker => false,
         Kind::Voice => c.voice.enabled,
         k => c.auto_enabled && c.triggers.for_game(game).is_some_and(|t| t.allows(k)),
     }
@@ -74,7 +75,12 @@ pub fn allowed(c: &Config, game: crate::base::events::Game, k: Kind) -> bool {
 /// (antes, depois) conforme o gatilho seja manual ou automático.
 pub fn window_secs(c: &Config, k: Kind) -> (u64, u64) {
     // O clip por voz usa os mesmos tempos do manual: é um pedido explícito seu.
-    if matches!(k, Kind::Manual | Kind::Voice) { (c.manual_pre_secs, c.manual_post_secs) } else { (c.pre_secs, c.post_secs) }
+    match k {
+        // O clip longo volta mais no tempo, até onde o buffer guarda.
+        Kind::ManualLong => (c.long_pre_secs.min(c.buffer_secs.saturating_sub(c.manual_post_secs)), c.manual_post_secs),
+        Kind::Manual | Kind::Voice => (c.manual_pre_secs, c.manual_post_secs),
+        _ => (c.pre_secs, c.post_secs),
+    }
 }
 
 /// Roda até `stop` (ou até os remetentes fecharem). Ao parar, grava o clip que estiver pendente.
@@ -133,7 +139,7 @@ pub fn run(cfg: SharedCfg, ring: SharedRing, rx: Receiver<TriggerEvent>, obs: cr
                         if let Some(p) = pending.take() {
                             save(&ring, &p, &mut matches, &obs, &mut track);
                         }
-                        if matches!(ev.kind, Kind::Manual | Kind::Voice) {
+                        if matches!(ev.kind, Kind::Manual | Kind::Voice | Kind::ManualLong) {
                             obs.notify(&crate::engine::Notice::ClipSaving { game: ev.game });
                         }
                         pending = Some(Pending {

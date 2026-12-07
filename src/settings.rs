@@ -31,6 +31,32 @@ enum Confirm {
     ClearVoice,
     Quit,
     Install { game_open: bool },
+    /// Apagar os clips marcados na limpeza (quantos).
+    Cleanup,
+}
+
+/// Um clip na lista da limpeza assistida.
+struct CleanRow {
+    file: String,
+    name: String,
+    date: String,
+    mb: f64,
+    favorite: bool,
+    on: bool,
+}
+
+/// Todos os clips da biblioteca, em linhas para marcar.
+fn clean_rows(library: &serde_json::Value) -> Vec<CleanRow> {
+    let mut rows = Vec::new();
+    for day in library["days"].as_array().into_iter().flatten() {
+        let date = day["date"].as_str().unwrap_or_default();
+        let matches = day["matches"].as_array().into_iter().flatten().flat_map(|m| m["clips"].as_array().into_iter().flatten());
+        for c in matches.chain(day["loose"].as_array().into_iter().flatten()) {
+            let (Some(file), Some(name)) = (c["file"].as_str(), c["name"].as_str()) else { continue };
+            rows.push(CleanRow { file: file.into(), name: name.into(), date: date.into(), mb: c["size_mb"].as_f64().unwrap_or(0.0), favorite: c["favorite"].as_bool().unwrap_or(false), on: false });
+        }
+    }
+    rows
 }
 
 /// Resultado de um trabalho demorado, feito fora da thread da janela.
@@ -53,6 +79,9 @@ pub struct Settings {
     autostart: bool,
     folder: Arc<Mutex<Option<std::path::PathBuf>>>,
     pubg: PubgView,
+    cleanup: Vec<CleanRow>,
+    /// 0 = maiores primeiro, 1 = mais antigos primeiro.
+    cleanup_sort: u8,
 }
 
 fn json(c: &Config) -> String {
@@ -114,7 +143,7 @@ const WORDS: [&str; 11] = [
     "vídeo perfil resolução fps taxa de bits qualidade",
     "memória buffer ram segundos antes depois duração partida tempos",
     "áudio som volume microfone sistema jogo mistura qualidade",
-    "gatilhos kill morte tecla atalho f8 f9 manual automático partida início fim",
+    "gatilhos kill morte tecla atalho f8 f9 manual automático partida início fim clip longo marcador",
     "voz frase sensibilidade amostra treinar testar microfone",
     "jogos pasta cs2 integração pubg calibração adicionados",
     "armazenamento disco espaço limite pasta base",
@@ -133,7 +162,7 @@ impl Settings {
         let draft = engine.config();
         let mut devices = vec![(String::new(), "Padrão do Windows".to_string())];
         devices.extend(engine.audio_devices().into_iter().map(|d| (d.id, d.name)));
-        Self { section: 0, jump: None, search: String::new(), saved: json(&draft), draft, previous: None, message: String::new(), confirm: None, job: Job::default(), busy: false, devices, storage: None, autostart: autostart::enabled(), folder: Default::default(), pubg: PubgView::default() }
+        Self { section: 0, jump: None, search: String::new(), saved: json(&draft), draft, previous: None, message: String::new(), confirm: None, job: Job::default(), busy: false, devices, storage: None, autostart: autostart::enabled(), folder: Default::default(), pubg: PubgView::default(), cleanup: Vec::new(), cleanup_sort: 0 }
     }
 
     fn run(&mut self, ctx: &egui::Context, working: &str, work: impl FnOnce() -> String + Send + 'static) {
@@ -421,10 +450,20 @@ impl Settings {
             look::switch(ui, p, &mut c.manual_enabled, "Manual");
             choice(ui, "tecla", &mut c.hotkey_vk, &keys);
         });
-        let mut match_keys = vec![(0, "Desligada".to_string())];
-        match_keys.extend((0x70..=0x7B).filter(|vk| *vk != c.hotkey_vk || *vk == c.match_hotkey_vk).map(|vk| (vk, key_name(vk))));
-        let note = if c.match_hotkey_vk == c.hotkey_vk && c.manual_enabled { "Igual à tecla do clip: escolha outra." } else { "Só nos jogos sem reconhecimento. Um toque abre a partida, outro fecha (com um som)." };
-        look::row(ui, p, "Início e fim de partida", note, |ui| choice(ui, "tecla-partida", &mut c.match_hotkey_vk, &match_keys));
+        let mut f_keys = vec![(0, "Desligada".to_string())];
+        f_keys.extend((0x70..=0x7B).map(|vk| (vk, key_name(vk))));
+        let repeated = |k: i32, others: &[i32]| k != 0 && others.contains(&k);
+        let clip_key = if c.manual_enabled { c.hotkey_vk } else { 0 };
+        let note = if repeated(c.match_hotkey_vk, &[clip_key]) { "Igual à tecla do clip: escolha outra." } else { "Só nos jogos sem reconhecimento. Um toque abre a partida, outro fecha (com um som)." };
+        look::row(ui, p, "Início e fim de partida", note, |ui| choice(ui, "tecla-partida", &mut c.match_hotkey_vk, &f_keys));
+        let note = if repeated(c.long_hotkey_vk, &[clip_key, c.match_hotkey_vk]) { "Igual a outra tecla: escolha outra." } else { "Salva mais segundos de antes, como um clip manual. Vale com qualquer jogo aberto." };
+        look::row(ui, p, "Clip longo", note, |ui| {
+            choice(ui, "tecla-longo", &mut c.long_hotkey_vk, &f_keys);
+            look::stepper(ui, &mut c.long_pre_secs, 5, 3600);
+            ui.label("s antes");
+        });
+        let note = if repeated(c.marker_hotkey_vk, &[clip_key, c.match_hotkey_vk, c.long_hotkey_vk]) { "Igual a outra tecla: escolha outra." } else { "Marca o momento na linha do tempo da partida, sem salvar clip, com um som." };
+        look::row(ui, p, "Marcador", note, |ui| choice(ui, "tecla-marcador", &mut c.marker_hotkey_vk, &f_keys));
         look::row(ui, p, "Como captar a tecla", "", |ui| choice(ui, "modo-tecla", &mut c.hotkey_mode, &[("sistema".into(), "Atalho do sistema (a tecla não chega ao jogo)".into()), ("leitura".into(), "Leitura de teclado (a tecla continua no jogo)".into())]));
     }
 
@@ -526,6 +565,9 @@ impl Settings {
                 }
             });
         });
+        look::wide(ui, p, |ui| {
+            ui.collapsing("Limpeza assistida", |ui| self.cleanup_ui(ui, p, engine));
+        });
         if let Some(chosen) = { let chosen = self.folder.lock().unwrap().take(); chosen } {
             self.draft.output_dir = chosen;
         }
@@ -548,6 +590,42 @@ impl Settings {
             }
             if ui.button("Pasta padrão").clicked() {
                 self.draft.output_dir = Config::default().output_dir;
+            }
+        });
+    }
+
+    /// Lista os clips para você escolher o que apagar. O app nunca apaga sozinho.
+    fn cleanup_ui(&mut self, ui: &mut egui::Ui, p: Palette, engine: &Engine) {
+        ui.horizontal(|ui| {
+            if ui.button("Listar clips").clicked() {
+                self.cleanup = clean_rows(&engine.library());
+                self.cleanup_sort = self.cleanup_sort.min(1);
+            }
+            let before = self.cleanup_sort;
+            egui::ComboBox::from_id_salt("limpeza-ordem").selected_text(if self.cleanup_sort == 0 { "Maiores primeiro" } else { "Mais antigos primeiro" }).show_ui(ui, |ui| {
+                ui.selectable_value(&mut self.cleanup_sort, 0, "Maiores primeiro");
+                ui.selectable_value(&mut self.cleanup_sort, 1, "Mais antigos primeiro");
+            });
+            if before != self.cleanup_sort || ui.small_button("Ordenar").clicked() {
+                let by_size = self.cleanup_sort == 0;
+                self.cleanup.sort_by(|a, b| if by_size { b.mb.total_cmp(&a.mb) } else { a.date.cmp(&b.date).then(a.name.cmp(&b.name)) });
+            }
+        });
+        if self.cleanup.is_empty() {
+            ui.label(RichText::new("Clique em Listar clips. Favoritos aparecem com aviso e nunca vêm marcados.").small().color(p.muted));
+            return;
+        }
+        egui::ScrollArea::vertical().id_salt("limpeza").max_height(240.0).show(ui, |ui| {
+            for row in &mut self.cleanup {
+                let text = format!("{} · {} · {:.0} MB{}", row.date, row.name, row.mb, if row.favorite { " · favorito" } else { "" });
+                ui.checkbox(&mut row.on, text);
+            }
+        });
+        let (n, mb) = self.cleanup.iter().filter(|r| r.on).fold((0, 0.0), |(n, mb), r| (n + 1, mb + r.mb));
+        ui.horizontal(|ui| {
+            ui.label(format!("{n} marcados · {:.1} GB", mb / 1024.0));
+            if ui.add_enabled(n > 0, egui::Button::new("Apagar marcados")).clicked() {
+                self.confirm = Some(Confirm::Cleanup);
             }
         });
     }
@@ -657,6 +735,7 @@ impl Settings {
             Confirm::Quit => ("Encerrar o Clutch Replay?", "A gravação para.", "Encerrar"),
             Confirm::Install { game_open: true } => ("Há um jogo aberto", "A gravação para agora e o que está no buffer se perde. O jogo continua aberto.", "Parar gravação e instalar"),
             Confirm::Install { game_open: false } => ("Instalar a versão nova?", "O app fecha e reabre sozinho.", "Instalar"),
+            Confirm::Cleanup => ("Apagar os clips marcados?", "Os arquivos são removidos do disco e não dá para desfazer. Clips favoritos marcados também serão apagados.", "Apagar"),
         };
         let mut answer = None;
         let shown = egui::Modal::new(egui::Id::unique("confirmar")).show(ctx, |ui| {
@@ -683,6 +762,15 @@ impl Settings {
         }
         match confirm {
             Confirm::ClearVoice => engine.voice_clear(),
+            Confirm::Cleanup => {
+                let (mut done, mut failed) = (0, 0);
+                for row in self.cleanup.iter().filter(|r| r.on) {
+                    if engine.delete_clip(&row.file).is_ok() { done += 1 } else { failed += 1 }
+                }
+                self.cleanup.retain(|r| !r.on);
+                self.storage = None;
+                self.message = format!("{done} clip(s) apagados{}.", if failed > 0 { format!(", {failed} não puderam ser apagados (abertos em outro programa?)") } else { String::new() });
+            }
             // O motor para numa thread à parte: parar espera gravar o que falta.
             Confirm::Quit => {
                 let e = engine.clone();
@@ -703,6 +791,13 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clean_rows_lists_every_clip_unmarked() {
+        let lib = serde_json::json!({"days": [{"date": "2026-12-05", "matches": [{"clips": [{"file": "a/b.mp4", "name": "b.mp4", "size_mb": 10.0, "favorite": true}]}], "loose": [{"file": "a/c.mp4", "name": "c.mp4", "size_mb": 2.0}]}]});
+        let rows = clean_rows(&lib);
+        assert_eq!((rows.len(), rows[0].favorite, rows.iter().any(|r| r.on)), (2, true, false));
+    }
 
     #[test]
     fn audio_presets_roundtrip_and_stay_valid() {

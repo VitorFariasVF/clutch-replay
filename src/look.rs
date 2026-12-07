@@ -212,6 +212,23 @@ pub fn icon(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color32) {
     }
 }
 
+/// Estrela de cinco pontas, cheia ou só o contorno (desenhada: as fontes dos temas variam).
+pub fn star(painter: &egui::Painter, center: egui::Pos2, radius: f32, color: Color32, filled: bool) {
+    let points: Vec<egui::Pos2> = (0..10)
+        .map(|i| {
+            let angle = std::f32::consts::PI * (i as f32 / 5.0 - 0.5);
+            center + vec2(angle.cos(), angle.sin()) * if i % 2 == 0 { radius } else { radius * 0.45 }
+        })
+        .collect();
+    if filled {
+        for i in 0..10 {
+            painter.add(egui::Shape::convex_polygon(vec![center, points[i], points[(i + 1) % 10]], color, Stroke::NONE));
+        }
+    } else {
+        painter.add(egui::Shape::closed_line(points, Stroke::new(1.5, color)));
+    }
+}
+
 /// Quadrado na cor de destaque com a marca do app.
 pub fn logo(ui: &mut egui::Ui, p: Palette, size: f32) {
     let (rect, _) = ui.allocate_exact_size(vec2(size, size), Sense::hover());

@@ -52,6 +52,10 @@ pub enum Kind {
     Manual,
     /// Pedido por voz.
     Voice,
+    /// Pedido por tecla, com mais segundos antes (clip longo).
+    ManualLong,
+    /// Marca um momento para rever depois. Nunca vira clip.
+    Marker,
 }
 
 impl Kind {
@@ -74,6 +78,8 @@ impl Kind {
             Kind::MatchEnd => "match_end".into(),
             Kind::Manual => "manual".into(),
             Kind::Voice => "voz".into(),
+            Kind::ManualLong => "manual_longo".into(),
+            Kind::Marker => "marcador".into(),
         }
     }
 }

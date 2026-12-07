@@ -120,7 +120,7 @@ impl Matches {
         }
         if !self.open.contains_key(&ev.game) {
             // Um pedido seu (tecla/voz) no menu ou depois da partida não inventa partida nova.
-            if matches!(ev.kind, Kind::Manual | Kind::Voice) {
+            if matches!(ev.kind, Kind::Manual | Kind::Voice | Kind::ManualLong | Kind::Marker) {
                 return None;
             }
             self.open(day_dir, ev, wall, true, enabled);

@@ -233,6 +233,31 @@ impl Engine {
         library::delete_match(&self.config().output_dir, dir)
     }
 
+    /// Exclui a partida e os clips dela. Devolve quantos clips foram apagados.
+    pub fn delete_match_all(&self, dir: &str) -> Result<usize, String> {
+        library::delete_match_all(&self.config().output_dir, dir)
+    }
+
+    /// Marca ou desmarca um clip como favorito.
+    pub fn set_favorite(&self, file: &str, on: bool) -> Result<(), String> {
+        library::set_favorite(&self.config().output_dir, file, on)
+    }
+
+    /// Troca o nome do arquivo de um clip; devolve o caminho novo.
+    pub fn rename_clip(&self, file: &str, new_stem: &str) -> Result<String, String> {
+        library::rename_clip(&self.config().output_dir, file, new_stem)
+    }
+
+    /// Dá um nome a uma partida (vazio volta ao padrão).
+    pub fn rename_match(&self, dir: &str, title: &str) -> Result<(), String> {
+        library::rename_match(&self.config().output_dir, dir, title)
+    }
+
+    /// Move um clip para outra partida do mesmo dia (`dest` vazio = pasta do dia).
+    pub fn move_clip(&self, file: &str, dest: &str) -> Result<String, String> {
+        library::move_clip(&self.config().output_dir, file, dest)
+    }
+
     /// Apaga um clip (`file` é o caminho relativo que `library()` informa). Só `.mp4` dentro da pasta base.
     pub fn delete_clip(&self, file: &str) -> Result<(), String> {
         library::delete_clip(&self.config().output_dir, file)

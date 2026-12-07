@@ -7,6 +7,7 @@ mod look;
 mod thumbs;
 mod pick;
 mod player;
+mod share;
 mod pubg_view;
 mod update;
 mod window;

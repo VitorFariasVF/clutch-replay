@@ -129,6 +129,21 @@ impl App {
                 }
             }
         });
+        ui.add_space(10.0);
+        let mut c = self.engine.config();
+        let before = (c.auto_enabled, c.triggers.cs2.enabled, c.triggers.lol.enabled, c.triggers.pubg.enabled);
+        ui.label(look::strong("Clips automáticos"));
+        ui.horizontal_wrapped(|ui| {
+            look::switch(ui, p, &mut c.auto_enabled, "Clips automáticos");
+            ui.add_enabled_ui(c.auto_enabled, |ui| {
+                for (name, flag) in [("CS2", &mut c.triggers.cs2.enabled), ("LoL", &mut c.triggers.lol.enabled), ("PUBG", &mut c.triggers.pubg.enabled)] {
+                    ui.checkbox(flag, name);
+                }
+            });
+        });
+        if before != (c.auto_enabled, c.triggers.cs2.enabled, c.triggers.lol.enabled, c.triggers.pubg.enabled) {
+            self.error = self.engine.set_config(c).err().map(|e| e.join(" "));
+        }
         ui.add_space(18.0);
         ui.label(look::strong("Últimos clips"));
         if self.clips.is_empty() {

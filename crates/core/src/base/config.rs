@@ -156,7 +156,7 @@ impl TriggerSet {
                 Kind::Victory => self.victory,
                 Kind::Defeat => self.defeat,
                 Kind::MatchStart | Kind::MatchEnd => false,
-                Kind::Manual | Kind::Voice => true,
+                Kind::Manual | Kind::Voice | Kind::ManualLong | Kind::Marker => true,
             }
     }
 }
@@ -272,6 +272,12 @@ pub struct Config {
     pub hotkey_mode: String,
     /// Tecla que marca início e fim de partida nos jogos sem reconhecimento. 0 = desligada.
     pub match_hotkey_vk: i32,
+    /// Tecla do clip longo (mais segundos antes). 0 = desligada.
+    pub long_hotkey_vk: i32,
+    /// Segundos antes no clip longo (limitado pelo buffer).
+    pub long_pre_secs: u64,
+    /// Tecla que marca um momento sem salvar clip. 0 = desligada.
+    pub marker_hotkey_vk: i32,
     /// "auto", "nvidia", "amd" ou "intel".
     pub gpu: String,
     /// Nome do encoder H.264 de hardware. Vazio = o da GPU escolhida.
@@ -310,6 +316,9 @@ impl Default for Config {
             hotkey_vk: 0x77,
             hotkey_mode: "sistema".into(),
             match_hotkey_vk: 0x78,
+            long_hotkey_vk: 0,
+            long_pre_secs: 120,
+            marker_hotkey_vk: 0,
             gpu: "auto".into(),
             encoder: String::new(),
             storage_limit_gb: 0,
@@ -451,8 +460,11 @@ impl Config {
         if !(1..=254).contains(&self.hotkey_vk) {
             e.push("Tecla de atalho inválida.".into());
         }
-        if !(0..=254).contains(&self.match_hotkey_vk) {
-            e.push("Tecla de partida inválida.".into());
+        if ![self.match_hotkey_vk, self.long_hotkey_vk, self.marker_hotkey_vk].iter().all(|k| (0..=254).contains(k)) {
+            e.push("Tecla de atalho inválida.".into());
+        }
+        if !(5..=3600).contains(&self.long_pre_secs) {
+            e.push("O clip longo deve voltar entre 5 e 3600 segundos.".into());
         }
         let o = &self.overlay;
         if !OVERLAY_CORNERS.contains(&o.corner.as_str()) {
