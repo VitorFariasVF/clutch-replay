@@ -2,7 +2,7 @@
 use crate::look::Palette;
 use eframe::egui;
 
-const GUIDE: [(&str, &[&str]); 8] = [
+const GUIDE: [(&str, &[&str]); 10] = [
     ("Primeiros passos", &[
         "O app fica no ícone perto do relógio (às vezes atrás da seta ^). Clique para abrir a janela; botão direito para encerrar. Fechar a janela não para a gravação.",
         "Com um jogo aberto, ele grava os últimos segundos na memória. Nada vai para o disco até um gatilho.",
@@ -37,7 +37,18 @@ const GUIDE: [(&str, &[&str]); 8] = [
         "Deixe o jogo em tela cheia. Depois, no Início, responda à pergunta \"É um jogo?\".",
         "Aceito, ele grava com F8 e voz, numa pasta com o nome do executável. Não há clip automático.",
         "Para separar por partida, aperte F9 no começo e no fim (ou use o botão no Início). A tecla muda em Gatilhos e atalho.",
-        "Na Biblioteca, \"Excluir partida\" desfaz a separação: os clips voltam para a pasta do dia.",
+        "Na Biblioteca, \"Excluir partida\" pode manter os clips (eles voltam para a pasta do dia) ou apagar tudo.",
+    ]),
+    ("Biblioteca e player", &[
+        "Clique em Assistir: o clip toca no app, com a linha do tempo dos eventos, velocidade, quadro a quadro e tela cheia (duplo clique no vídeo; Esc sai).",
+        "Marcar início e Marcar fim, depois Salvar corte: cria outro arquivo com o trecho; o original não muda. O corte começa no quadro-chave anterior (até 2 s antes).",
+        "Em Mais: renomear, mover para outra partida, copiar para colar no Discord e apagar. A estrela marca favoritos; a busca acha por nome, jogo, mapa, campeão ou data.",
+        "Na partida: Renomear, Juntar clips (um vídeo só, sem recodificar; só junta clips com a mesma resolução) e Excluir partida.",
+    ]),
+    ("Atalhos extras e reconhecimento por tela", &[
+        "Em Gatilhos e atalho: Clip longo (mais segundos antes) e Marcador (marca o momento na linha do tempo da partida, sem salvar clip). Ambos começam desligados.",
+        "Treinar gatilho: no player, pause no aviso (kill, morte, vitória...), clique em Treinar gatilho, marque o aviso e teste no vídeo inteiro antes de salvar.",
+        "Para os jogos adicionados, ligue Reconhecimento por tela em Jogos. Ele lê a tela e pode pesar: confira o FPS. Em Armazenamento há a limpeza assistida.",
     ]),
     ("Atualização", &[
         "O app procura e baixa versões novas com o jogo fechado; instale em Sistema.",

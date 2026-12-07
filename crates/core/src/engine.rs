@@ -237,7 +237,9 @@ fn supervise(cfg: SharedCfg, game: SharedGame, tx: mpsc::Sender<TriggerEvent>, r
         }
         // A leitura de tela do PUBG só fica ativa com o PUBG aberto e o recurso ligado.
         let pubg_on = cfg.read().unwrap().pubg.enabled;
-        pubg_active.store(game_now == Some(Game::Pubg) && pubg_on, Relaxed);
+        // Só lê a tela com o recurso ligado e algo para reconhecer: nos jogos adicionados, só com modelos treinados.
+        let has_models = cfg.read().unwrap().screen_enabled && matches!(game_now, Some(g @ Game::Other(_)) if pubg::game_dir(g).is_some_and(|d| !pubg::load_templates(&d).is_empty()));
+        pubg_active.store((game_now == Some(Game::Pubg) && pubg_on) || has_models, Relaxed);
         health::status("pubg", if !pubg_on { "Desligado (ative na tela de configuração)" } else if game_now == Some(Game::Pubg) { "Lendo a tela" } else { "Aguardando o PUBG abrir" });
         // Liga a gravação quando um jogo abre e desliga quando fecha (ou troca de processo).
         match (detected, recording_pid) {

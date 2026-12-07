@@ -45,45 +45,28 @@ impl Thumbs {
     }
 }
 
-#[cfg(windows)]
-fn windows_thumbnail(path: &Path) -> Option<egui::ColorImage> {
-    use windows::{
-        core::HSTRING,
-        Win32::{
-            Foundation::SIZE,
-            Graphics::Gdi::{DeleteObject, GetDC, GetDIBits, GetObjectW, ReleaseDC, BITMAP, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS},
-            System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED},
-            UI::Shell::{IShellItemImageFactory, SHCreateItemFromParsingName, SIIGBF_BIGGERSIZEOK},
-        },
-    };
-    unsafe {
-        // Repetir a inicialização na mesma thread não tem problema.
-        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
-        let item: IShellItemImageFactory = SHCreateItemFromParsingName(&HSTRING::from(path.as_os_str()), None).ok()?;
-        let bitmap = item.GetImage(SIZE { cx: 320, cy: 180 }, SIIGBF_BIGGERSIZEOK).ok()?;
-        let mut info = BITMAP::default();
-        GetObjectW(bitmap.into(), std::mem::size_of::<BITMAP>() as i32, Some((&mut info as *mut BITMAP).cast()));
-        let (w, h) = (info.bmWidth, info.bmHeight);
-        let mut pixels = vec![0u8; (w.max(0) * h.max(0) * 4) as usize];
-        let mut header = BITMAPINFO::default();
-        // Altura negativa: de cima para baixo.
-        header.bmiHeader = BITMAPINFOHEADER { biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, ..Default::default() };
-        let dc = GetDC(None);
-        let lines = if pixels.is_empty() { 0 } else { GetDIBits(dc, bitmap, 0, h as u32, Some(pixels.as_mut_ptr().cast()), &mut header, DIB_RGB_COLORS) };
-        ReleaseDC(None, dc);
-        let _ = DeleteObject(bitmap.into());
-        if lines == 0 {
-            return None;
-        }
-        for p in pixels.chunks_exact_mut(4) {
-            p.swap(0, 2);
-            p[3] = 255;
-        }
-        Some(egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &pixels))
-    }
+/// Pasta onde as miniaturas prontas ficam guardadas, para não decodificar o vídeo de novo.
+fn cache_file(path: &Path) -> Option<PathBuf> {
+    use std::hash::{Hash, Hasher};
+    let meta = std::fs::metadata(path).ok()?;
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    (path, meta.len(), meta.modified().ok()).hash(&mut hasher);
+    let dir = clutch_core::base::config::config_path().parent()?.join("miniaturas");
+    std::fs::create_dir_all(&dir).ok()?;
+    Some(dir.join(format!("{:016x}.png", hasher.finish())))
 }
 
-#[cfg(not(windows))]
-fn windows_thumbnail(_: &Path) -> Option<egui::ColorImage> {
-    None
+/// Um quadro do meio do clip (ou dos primeiros segundos, nos longos), em 320 px de largura.
+fn windows_thumbnail(path: &Path) -> Option<egui::ColorImage> {
+    let cached = cache_file(path);
+    if let Some(Ok(image)) = cached.as_ref().filter(|c| c.is_file()).map(image::open) {
+        let image = image.to_rgba8();
+        return Some(egui::ColorImage::from_rgba_unmultiplied([image.width() as usize, image.height() as usize], image.as_raw()));
+    }
+    let mut frames = crate::frames::Frames::open(path).ok()?;
+    let frame = frames.frame_at((frames.duration / 2.0).min(10.0))?.scaled(320);
+    if let (Some(file), Some(image)) = (&cached, image::RgbaImage::from_raw(frame.w as u32, frame.h as u32, frame.px.clone())) {
+        let _ = image.save(file);
+    }
+    Some(egui::ColorImage::from_rgba_unmultiplied([frame.w, frame.h], &frame.px))
 }

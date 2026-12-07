@@ -230,10 +230,14 @@ pub struct PubgCfg {
     pub enabled: bool,
 }
 
+/// Liga o reconhecimento por tela dos jogos adicionados (o do PUBG tem o interruptor dele).
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
     pub pubg: PubgCfg,
+    /// Reconhecimento por tela dos jogos adicionados que têm modelos treinados.
+    pub screen_enabled: bool,
     pub triggers: GameTriggers,
     pub audio: AudioCfg,
     pub voice: VoiceCfg,
@@ -301,6 +305,7 @@ impl Default for Config {
             output_dir: default_output_dir(),
             folders: GameFolders::default(),
             pubg: PubgCfg::default(),
+            screen_enabled: false,
             triggers: GameTriggers::default(),
             audio: AudioCfg::default(),
             voice: VoiceCfg::default(),

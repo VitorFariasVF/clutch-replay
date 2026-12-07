@@ -193,24 +193,47 @@ impl Engine {
         }
     }
 
-    /// Cria um modelo de reconhecimento do PUBG recortando um quadro guardado.
-    pub fn pubg_add_template(&self, r: PubgTemplateReq) -> Result<(), String> {
-        let dir = pubg::pubg_dir();
+    /// Pasta dos modelos de tela de um jogo, pelo nome da pasta dos clips dele.
+    fn screen_dir(&self, game: &str) -> Result<PathBuf, String> {
+        let c = self.config();
+        if game == c.folders.pubg {
+            Ok(pubg::pubg_dir())
+        } else if [&c.folders.cs2, &c.folders.lol, &c.folders.other].contains(&&game.to_string()) {
+            Err("Esse jogo já manda os próprios eventos; não precisa de reconhecimento por tela.".into())
+        } else {
+            pubg::folder_dir(game).ok_or_else(|| "Nome de jogo inválido.".to_string())
+        }
+    }
+
+    /// Jogos que aceitam reconhecimento por tela: o PUBG e os que você adicionou (nome da pasta dos clips).
+    pub fn screen_games(&self) -> Vec<String> {
+        let c = self.config();
+        std::iter::once(c.folders.pubg.clone()).chain(c.custom_games.iter().map(|e| crate::capture::detect::exe_stem(e).to_string())).collect()
+    }
+
+    /// Modelos de tela treinados de um jogo.
+    pub fn screen_templates(&self, game: &str) -> Vec<pubg::Template> {
+        self.screen_dir(game).map(|d| pubg::load_templates(&d)).unwrap_or_default()
+    }
+
+    /// Cria um modelo de reconhecimento por tela para um jogo, recortando um quadro (guardado ou enviado).
+    pub fn screen_add_template(&self, game: &str, r: PubgTemplateReq) -> Result<(), String> {
+        let dir = self.screen_dir(game)?;
         if pubg::load_templates(&dir).len() >= pubg::MAX_TEMPLATES {
             return Err(format!("Limite de {} modelos; apague algum.", pubg::MAX_TEMPLATES));
         }
         let shot = match r.gray {
             Some(px) if px.len() == pubg::W * pubg::H => pubg::Gray { w: pubg::W, h: pubg::H, px },
-            Some(_) => return Err("O print enviado tem tamanho inválido.".into()),
+            Some(_) => return Err("O quadro enviado tem tamanho inválido.".into()),
             None => std::fs::read(pubg::shot_path(&dir, r.shot)).ok().and_then(|b| pubg::read_bmp(&b)).ok_or("Quadro não encontrado.")?,
         };
         let t = pubg::make_template(&shot, r.x, r.y, r.w, r.h, &r.kind, r.threshold)?;
         pubg::save_template(&dir, &t).map_err(|e| e.to_string())
     }
 
-    /// Apaga um modelo do PUBG. `false` se não existia.
-    pub fn pubg_delete_template(&self, id: &str) -> bool {
-        pubg::delete_template(&pubg::pubg_dir(), id)
+    /// Apaga um modelo de tela. `false` se não existia.
+    pub fn screen_delete_template(&self, game: &str, id: &str) -> bool {
+        self.screen_dir(game).is_ok_and(|d| pubg::delete_template(&d, id))
     }
 
     /// Quadro guardado para calibração do PUBG (BMP), se existir.
@@ -256,6 +279,16 @@ impl Engine {
     /// Move um clip para outra partida do mesmo dia (`dest` vazio = pasta do dia).
     pub fn move_clip(&self, file: &str, dest: &str) -> Result<String, String> {
         library::move_clip(&self.config().output_dir, file, dest)
+    }
+
+    /// Salva um corte do clip (segundos) como outro arquivo; devolve o caminho novo.
+    pub fn trim_clip(&self, file: &str, start: f64, end: f64) -> Result<String, String> {
+        library::trim_clip(&self.config().output_dir, file, start, end)
+    }
+
+    /// Junta os clips da partida num vídeo só; devolve o caminho novo.
+    pub fn join_match(&self, dir: &str) -> Result<String, String> {
+        library::join_match(&self.config().output_dir, dir)
     }
 
     /// Apaga um clip (`file` é o caminho relativo que `library()` informa). Só `.mp4` dentro da pasta base.

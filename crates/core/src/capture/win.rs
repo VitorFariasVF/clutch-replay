@@ -185,10 +185,16 @@ pub fn run(s: Settings, ring: SharedRing, stop: &std::sync::atomic::AtomicBool, 
             Format: DXGI_FORMAT_B8G8R8A8_UNORM, SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
             Usage: usage, BindFlags: bind, CPUAccessFlags: cpu, ..Default::default()
         };
-        let (mut small, mut staging) = (None, None);
+        let (mut small, mut staging_a, mut staging_b) = (None, None, None);
         dev.CreateTexture2D(&tex_desc(D3D11_USAGE_DEFAULT, D3D11_BIND_RENDER_TARGET.0 as u32, 0), None, Some(&mut small))?;
-        dev.CreateTexture2D(&tex_desc(D3D11_USAGE_STAGING, 0, D3D11_CPU_ACCESS_READ.0 as u32), None, Some(&mut staging))?;
-        let (small, staging) = (small.ok_or(anyhow!("sem textura reduzida"))?, staging.ok_or(anyhow!("sem textura de staging"))?);
+        dev.CreateTexture2D(&tex_desc(D3D11_USAGE_STAGING, 0, D3D11_CPU_ACCESS_READ.0 as u32), None, Some(&mut staging_a))?;
+        dev.CreateTexture2D(&tex_desc(D3D11_USAGE_STAGING, 0, D3D11_CPU_ACCESS_READ.0 as u32), None, Some(&mut staging_b))?;
+        let small = small.ok_or(anyhow!("sem textura reduzida"))?;
+        // Duas texturas de leitura: a cópia de agora só é lida no ciclo seguinte. Ler logo depois de
+        // copiar faz a CPU esperar a GPU terminar e travava a captura do jogo.
+        let staging = [staging_a.ok_or(anyhow!("sem textura de staging"))?, staging_b.ok_or(anyhow!("sem textura de staging"))?];
+        let mut pending: Option<usize> = None;
+        let mut next = 0usize;
         let mut out_view_s = None;
         vdev.CreateVideoProcessorOutputView(&small, &venum_s, &D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC {
             ViewDimension: D3D11_VPOV_DIMENSION_TEXTURE2D, ..Default::default() }, Some(&mut out_view_s))?;
@@ -201,6 +207,9 @@ pub fn run(s: Settings, ring: SharedRing, stop: &std::sync::atomic::AtomicBool, 
         let (mut stat_t, mut stat_n, mut stat_wait) = (std::time::Instant::now(), 0u32, std::time::Duration::ZERO);
         crate::clog!("[rec] captura iniciada: {} fps pedidos, {} kbps", s.fps, s.bitrate_bps / 1000);
         let mut next_due = 0i64;
+        // O encoder conta o GOP em quadros, e a captura só entrega quadro quando a tela muda: numa tela
+        // parada os quadros-chave ficavam a dezenas de segundos um do outro. Pedimos um a cada 2 s.
+        let (mut last_key, mut forced) = (std::time::Instant::now(), std::time::Instant::now());
         let mut last_check = std::time::Instant::now();
         while !stop.load(Relaxed) {
             let ev = events.GetEvent(MF_EVENT_FLAG_NONE)?;
@@ -246,9 +255,15 @@ pub fn run(s: Settings, ring: SharedRing, stop: &std::sync::atomic::AtomicBool, 
                     // Quadro reduzido para o PUBG: ~4x por segundo, só se o recurso estiver ativo.
                     if sink.active.load(Relaxed) && last_small.elapsed() >= std::time::Duration::from_millis(250) {
                         last_small = std::time::Instant::now();
-                        match small_frame(&vdev, &vctx, &ctx, &venum_s, &vproc_s, &out_view_s, &small, &staging, &tex) {
-                            Ok(g) => { let _ = sink.tx.try_send(g); } // fila cheia = descarta
-                            Err(e) => crate::clog!("[pubg] falha ao ler quadro reduzido: {e}"),
+                        if let Some(i) = pending.take() {
+                            match read_small(&ctx, &staging[i]) {
+                                Ok(g) => { let _ = sink.tx.try_send(g); } // fila cheia = descarta
+                                Err(e) => crate::clog!("[tela] falha ao ler quadro reduzido: {e}"),
+                            }
+                        }
+                        match queue_small(&vdev, &vctx, &ctx, &venum_s, &vproc_s, &out_view_s, &small, &staging[next], &tex) {
+                            Ok(()) => { pending = Some(next); next ^= 1; }
+                            Err(e) => crate::clog!("[tela] falha ao reduzir o quadro: {e}"),
                         }
                     }
                     let buf = MFCreateDXGISurfaceBuffer(&ID3D11Texture2D::IID, &nv12, 0, false)?;
@@ -256,6 +271,10 @@ pub fn run(s: Settings, ring: SharedRing, stop: &std::sync::atomic::AtomicBool, 
                     sample.AddBuffer(&buf)?;
                     sample.SetSampleTime(frame.SystemRelativeTime()?.Duration)?; // unidades de 100 ns
                     sample.SetSampleDuration(10_000_000 / s.fps as i64)?;
+                    if last_key.elapsed() >= std::time::Duration::from_secs(2) && forced.elapsed() >= std::time::Duration::from_secs(1) {
+                        forced = std::time::Instant::now();
+                        let _ = codec.SetValue(&CODECAPI_AVEncVideoForceKeyFrame, &u32_variant(1));
+                    }
                     mft.ProcessInput(0, &sample, 0)?;
                 }
                 METransformHaveOutput => {
@@ -264,6 +283,9 @@ pub fn run(s: Settings, ring: SharedRing, stop: &std::sync::atomic::AtomicBool, 
                     if mft.ProcessOutput(0, &mut out, &mut status).is_err() { continue; }
                     let Some(sample) = out[0].pSample.take() else { continue };
                     let key = sample.GetUINT32(&MFSampleExtension_CleanPoint).unwrap_or(0) != 0;
+                    if key {
+                        last_key = std::time::Instant::now();
+                    }
                     let pts_us = (sample.GetSampleTime()? / 10) as u64;
                     let buf = sample.ConvertToContiguousBuffer()?;
                     let (mut p, mut len) = (std::ptr::null_mut(), 0u32);
@@ -349,15 +371,20 @@ unsafe fn blt(
     Ok(r?)
 }
 
-/// Reduz o frame na GPU para 640x360, copia para a CPU e converte para cinza.
+/// Reduz o frame na GPU para 640x360 e pede a cópia para a memória de leitura (sem esperar).
 #[allow(clippy::too_many_arguments)]
-unsafe fn small_frame(
+unsafe fn queue_small(
     vdev: &ID3D11VideoDevice, vctx: &ID3D11VideoContext, ctx: &ID3D11DeviceContext,
     venum: &ID3D11VideoProcessorEnumerator, vproc: &ID3D11VideoProcessor, out_view: &ID3D11VideoProcessorOutputView,
     small: &ID3D11Texture2D, staging: &ID3D11Texture2D, src: &ID3D11Texture2D,
-) -> Result<crate::triggers::pubg::Gray> {
+) -> Result<()> {
     blt(vdev, vctx, venum, vproc, out_view, src)?;
     ctx.CopyResource(staging, small);
+    Ok(())
+}
+
+/// Lê a cópia pedida no ciclo anterior e converte para cinza.
+unsafe fn read_small(ctx: &ID3D11DeviceContext, staging: &ID3D11Texture2D) -> Result<crate::triggers::pubg::Gray> {
     let mut m = D3D11_MAPPED_SUBRESOURCE::default();
     ctx.Map(staging, 0, D3D11_MAP_READ, 0, Some(&mut m))?;
     let (w, h) = (crate::triggers::pubg::W, crate::triggers::pubg::H);

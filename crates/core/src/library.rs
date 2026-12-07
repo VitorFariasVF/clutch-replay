@@ -415,6 +415,54 @@ pub fn delete_match_all(root: &Path, rel_dir: &str) -> Result<usize, String> {
     Ok(clips.len())
 }
 
+/// Nome livre na pasta: `base.mp4`, `base_2.mp4`...
+fn free_name(dir: &Path, base: &str) -> PathBuf {
+    let mut out = dir.join(format!("{base}.mp4"));
+    let mut n = 2;
+    while out.exists() {
+        out = dir.join(format!("{base}_{n}.mp4"));
+        n += 1;
+    }
+    out
+}
+
+fn write_side(out: &Path, kind: &str, secs: f64) {
+    let _ = fs::write(out.with_extension("json"), json!({"kind": kind, "duration_secs": (secs * 10.0).round() / 10.0, "started_at": chrono::Local::now().to_rfc3339()}).to_string());
+}
+
+/// Salva um corte do clip (de `start` a `end`, em segundos) como outro arquivo na mesma pasta.
+/// O original não muda. Devolve o caminho relativo do novo clip.
+pub fn trim_clip(root: &Path, file: &str, start: f64, end: f64) -> Result<String, String> {
+    let p = clip_path(root, file)?;
+    let dir = p.parent().ok_or("Clip sem pasta.")?;
+    let stem = p.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let out = free_name(dir, &format!("{stem}_corte"));
+    crate::clips::edit::trim(&p, &out, start, end).map_err(|e| {
+        let _ = fs::remove_file(&out);
+        format!("Não consegui cortar: {e}")
+    })?;
+    write_side(&out, "corte", end - start);
+    Ok(rel(&root.canonicalize().unwrap_or_else(|_| root.to_path_buf()), &out))
+}
+
+/// Junta todos os clips da partida, em ordem de nome, num vídeo só (sem recodificar).
+pub fn join_match(root: &Path, rel_dir: &str) -> Result<String, String> {
+    let dir = match_dir_of(root, rel_dir)?;
+    let clips: Vec<PathBuf> = mp4s(&dir).into_iter().filter(|c| !c.file_name().is_some_and(|n| n.to_string_lossy().starts_with("juntado"))).collect();
+    if clips.len() < 2 {
+        return Err("A partida precisa de pelo menos dois clips para juntar.".into());
+    }
+    let out = free_name(&dir, &format!("juntado_{}", chrono::Local::now().format("%H-%M-%S")));
+    let refs: Vec<&Path> = clips.iter().map(PathBuf::as_path).collect();
+    crate::clips::edit::join(&refs, &out).map_err(|e| {
+        let _ = fs::remove_file(&out);
+        format!("Não consegui juntar: {e}")
+    })?;
+    let secs: f64 = clips.iter().filter_map(|c| read_json(&c.with_extension("json"))?["duration_secs"].as_f64()).sum();
+    write_side(&out, "juntado", secs);
+    Ok(rel(&root.canonicalize().unwrap_or_else(|_| root.to_path_buf()), &out))
+}
+
 /// Linha do tempo de uma partida: `match.json` + eventos do `timeline.jsonl`.
 pub fn timeline(root: &Path, rel_dir: &str) -> Option<Value> {
     let dir = safe_join(root, rel_dir)?;

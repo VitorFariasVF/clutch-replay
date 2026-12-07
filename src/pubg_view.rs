@@ -1,4 +1,5 @@
-//! Calibração do PUBG: escolha um quadro guardado (F8) ou um print colorido, marque o aviso e salve.
+//! Calibração do reconhecimento por tela: escolha o jogo, um quadro guardado (F8, só PUBG) ou um
+//! print colorido, marque o aviso e salve.
 use crate::pick;
 use clutch_core::{
     setup::PubgTemplateReq,
@@ -42,6 +43,8 @@ pub struct PubgView {
     threshold: f32,
     picked: Arc<Mutex<Option<PathBuf>>>,
     message: String,
+    /// Jogo (pasta dos clips) cujos modelos estão sendo editados.
+    game: String,
 }
 
 impl PubgView {
@@ -55,7 +58,17 @@ impl PubgView {
 
     pub fn show(&mut self, ui: &mut egui::Ui, engine: &Engine) {
         let ctx = ui.ctx().clone();
+        let games = engine.screen_games();
+        if !games.contains(&self.game) {
+            self.game = games.first().cloned().unwrap_or_default();
+        }
+        let is_pubg = games.first() == Some(&self.game);
         let dir = pubg::pubg_dir();
+        egui::ComboBox::from_id_salt("jogo-tela").selected_text(self.game.clone()).show_ui(ui, |ui| {
+            for g in &games {
+                ui.selectable_value(&mut self.game, g.clone(), g);
+            }
+        });
         if self.threshold == 0.0 {
             self.threshold = 0.75;
         }
@@ -78,7 +91,7 @@ impl PubgView {
                     ctx.request_repaint();
                 });
             }
-            for n in 0..pubg::shots_count(&dir) {
+            for n in 0..if is_pubg { pubg::shots_count(&dir) } else { 0 } {
                 if ui.button(format!("Quadro {n}")).clicked() {
                     match engine.pubg_shot_bmp(n).and_then(|b| pubg::read_bmp(&b)) {
                         Some(gray) => self.load(&ctx, &gray, false, n),
@@ -87,7 +100,11 @@ impl PubgView {
                 }
             }
         });
-        ui.label("Os quadros são os últimos segundos guardados ao apertar a tecla do clip em partida (0 = mais recente).");
+        if is_pubg {
+            ui.label("Os quadros são os últimos segundos guardados ao apertar a tecla do clip em partida (0 = mais recente).");
+        } else {
+            ui.label("Dica: também dá para treinar por um clip, na Biblioteca: pause no aviso e use Treinar gatilho.");
+        }
         if let Some((texture, sent, shot)) = &self.image {
             let size = egui::vec2(pubg::W as f32, pubg::H as f32);
             let response = ui.add(egui::Image::new((texture.id(), size)).sense(egui::Sense::drag()));
@@ -114,17 +131,17 @@ impl PubgView {
                 self.message = match self.area {
                     None => "Arraste um retângulo em volta do aviso.".into(),
                     Some((x, y, w, h)) => engine
-                        .pubg_add_template(PubgTemplateReq { shot: *shot, x, y, w, h, kind: KINDS[self.kind].0.into(), threshold: self.threshold, gray: sent.as_ref().map(|g| g.px.clone()) })
+                        .screen_add_template(&self.game, PubgTemplateReq { shot: *shot, x, y, w, h, kind: KINDS[self.kind].0.into(), threshold: self.threshold, gray: sent.as_ref().map(|g| g.px.clone()) })
                         .map_or_else(|e| e, |()| "Modelo salvo.".into()),
                 };
             }
         }
         ui.label(&self.message);
-        for t in pubg::load_templates(&dir) {
+        for t in engine.screen_templates(&self.game) {
             ui.horizontal(|ui| {
                 ui.label(format!("{} ({}x{}, exigência {:.2})", t.kind, t.w, t.h, t.threshold));
                 if ui.button("Apagar modelo").clicked() {
-                    engine.pubg_delete_template(&t.id);
+                    engine.screen_delete_template(&self.game, &t.id);
                 }
             });
         }

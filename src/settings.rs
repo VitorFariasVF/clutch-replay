@@ -541,8 +541,10 @@ impl Settings {
         });
         let pubg = &mut self.draft.pubg.enabled;
         look::row(ui, p, "PUBG: reconhecimento pela tela", "Atenção: deixe desativado. A leitura de quadros pode causar perda massiva de desempenho.", |ui| look::switch(ui, p, pubg, "Reconhecimento do PUBG"));
+        let screen = &mut self.draft.screen_enabled;
+        look::row(ui, p, "Reconhecimento por tela: jogos adicionados", "Para os jogos sem eventos, usando os modelos que você treinou. Pode pesar no jogo: teste o FPS.", |ui| look::switch(ui, p, screen, "Reconhecimento por tela dos jogos adicionados"));
         look::wide(ui, p, |ui| {
-            ui.collapsing("Calibração do PUBG", |ui| self.pubg.show(ui, engine));
+            ui.collapsing("Calibração do reconhecimento por tela", |ui| self.pubg.show(ui, engine));
         });
     }
 

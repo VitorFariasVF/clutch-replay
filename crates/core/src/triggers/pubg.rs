@@ -135,6 +135,22 @@ impl MatchGate {
 
 // ---------- armazenamento ----------
 
+/// Pasta dos modelos de tela de um jogo: o PUBG tem a dele; os jogos adicionados, uma por nome.
+/// `None` para quem já tem API própria (CS2, LoL) ou nome inseguro.
+pub fn game_dir(game: Game) -> Option<PathBuf> {
+    match game {
+        Game::Pubg => Some(pubg_dir()),
+        Game::Other(name) => folder_dir(name),
+        _ => None,
+    }
+}
+
+/// Pasta dos modelos de um jogo adicionado, pelo nome da pasta dos clips dele.
+pub fn folder_dir(name: &str) -> Option<PathBuf> {
+    let safe = !name.is_empty() && name.len() <= 60 && name.chars().all(|c| c.is_alphanumeric() || matches!(c, ' ' | '_' | '-' | '.')) && !name.starts_with('.');
+    safe.then(|| crate::base::config::config_path().parent().map(|p| p.join("tela").join(name)).unwrap_or_else(|| PathBuf::from("tela").join(name)))
+}
+
 pub fn pubg_dir() -> PathBuf {
     crate::base::config::config_path().parent().map(|p| p.join("pubg")).unwrap_or_else(|| PathBuf::from("pubg"))
 }
@@ -244,53 +260,83 @@ struct Prepared {
     t: Template,
     mean: f32,
     norm: f32,
+    /// Média e norma usando só 1 pixel a cada 2 (busca grossa).
+    coarse: (f32, f32),
+}
+
+/// Média e norma (desvio) do modelo, olhando 1 pixel a cada `step`.
+fn stats(t: &Template, step: usize) -> (f32, f32) {
+    let px: Vec<f32> = (0..t.h).step_by(step).flat_map(|y| (0..t.w).step_by(step).map(move |x| (y, x))).map(|(y, x)| t.px[y * t.w + x] as f32).collect();
+    let mean = px.iter().sum::<f32>() / px.len().max(1) as f32;
+    (mean, px.iter().map(|p| (p - mean).powi(2)).sum::<f32>().sqrt())
 }
 
 impl Prepared {
     fn new(t: Template) -> Self {
-        let n = t.px.len() as f32;
-        let mean = t.px.iter().map(|&p| p as f32).sum::<f32>() / n;
-        let norm = t.px.iter().map(|&p| (p as f32 - mean).powi(2)).sum::<f32>().sqrt();
-        Self { t, mean, norm }
+        let (mean, norm) = stats(&t, 1);
+        let coarse = stats(&t, 2);
+        Self { t, mean, norm, coarse }
     }
 
-    /// Correlação normalizada (-1..1) do modelo posicionado em (ox, oy) no quadro.
-    fn ncc_at(&self, f: &Gray, ox: usize, oy: usize) -> f32 {
+    /// Correlação normalizada (-1..1) do modelo posicionado em (ox, oy) no quadro. Com `step` 2 só
+    /// olha 1 pixel a cada 2 em cada direção (4 vezes mais rápido, um pouco menos preciso).
+    fn ncc_at(&self, f: &Gray, ox: usize, oy: usize, step: usize) -> f32 {
         let (w, h) = (self.t.w, self.t.h);
-        let n = (w * h) as f32;
-        let (mut sf, mut sff, mut sft) = (0f32, 0f32, 0f32);
-        for y in 0..h {
+        let (mean, norm) = if step == 1 { (self.mean, self.norm) } else { self.coarse };
+        let (mut n, mut sf, mut sff, mut sft) = (0f32, 0f32, 0f32, 0f32);
+        for y in (0..h).step_by(step) {
             let fr = &f.px[(oy + y) * f.w + ox..(oy + y) * f.w + ox + w];
             let tr = &self.t.px[y * w..(y + 1) * w];
-            for x in 0..w {
+            for x in (0..w).step_by(step) {
                 let (a, b) = (fr[x] as f32, tr[x] as f32);
+                n += 1.0;
                 sf += a;
                 sff += a * a;
                 sft += a * b;
             }
         }
         let var = sff - sf * sf / n;
-        if var < 1.0 || self.norm < 1e-3 {
+        if var < 1.0 || norm < 1e-3 {
             return 0.0;
         }
-        (sft - sf * self.mean) / (var.sqrt() * self.norm)
+        (sft - sf * mean) / (var.sqrt() * norm)
     }
 
-    /// Melhor correlação procurando perto da posição original (tolera pequenos deslocamentos).
+    /// Melhor correlação perto da posição original (tolera pequenos deslocamentos). Busca grossa
+    /// em poucas posições; só refina quando algo se parece com o modelo. Antes eram 169 posições
+    /// completas por quadro e por modelo, o que pesava no jogo.
     fn best(&self, f: &Gray) -> f32 {
         if self.t.x + self.t.w > f.w || self.t.y + self.t.h > f.h {
             return 0.0;
         }
         let (x0, x1) = (self.t.x.saturating_sub(SEARCH_MARGIN), (self.t.x + SEARCH_MARGIN).min(f.w - self.t.w));
         let (y0, y1) = (self.t.y.saturating_sub(SEARCH_MARGIN), (self.t.y + SEARCH_MARGIN).min(f.h - self.t.h));
+        let mut coarse = (-1f32, self.t.x.min(x1), self.t.y.min(y1));
+        for oy in (y0..=y1).step_by(3) {
+            for ox in (x0..=x1).step_by(3) {
+                let s = self.ncc_at(f, ox, oy, 2);
+                if s > coarse.0 {
+                    coarse = (s, ox, oy);
+                }
+            }
+        }
+        // Longe de parecido: não vale refinar.
+        if coarse.0 < self.t.threshold * 0.6 {
+            return coarse.0;
+        }
         let mut best = -1f32;
-        for oy in y0..=y1 {
-            for ox in x0..=x1 {
-                best = best.max(self.ncc_at(f, ox, oy));
+        for oy in coarse.2.saturating_sub(2).max(y0)..=(coarse.2 + 2).min(y1) {
+            for ox in coarse.1.saturating_sub(2).max(x0)..=(coarse.1 + 2).min(x1) {
+                best = best.max(self.ncc_at(f, ox, oy, 1));
             }
         }
         best
     }
+}
+
+/// Quão parecido o modelo é com este quadro (0 a 1; usado para testar um modelo num vídeo).
+pub fn score(t: &Template, frame: &Gray) -> f32 {
+    Prepared::new(t.clone()).best(frame).max(0.0)
 }
 
 pub struct Matcher {
@@ -364,7 +410,8 @@ pub fn run(
     tx: Sender<TriggerEvent>,
     stop: Arc<AtomicBool>,
 ) {
-    let dir = pubg_dir();
+    let mut dir = pubg_dir();
+    let mut current: Option<Game> = None;
     let mut matcher = Matcher::new(load_templates(&dir));
     let mut thumbs = Thumbs::new();
     let mut gate = MatchGate::default();
@@ -373,21 +420,33 @@ pub fn run(
         let frame = match rx.recv_timeout(Duration::from_millis(500)) {
             Ok(f) => f,
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                // Sem quadros: o PUBG pode ter fechado no meio da partida.
-                if *game.lock().unwrap() != Some(Game::Pubg) {
+                // Sem quadros: o jogo pode ter fechado no meio da partida.
+                if !matches!(*game.lock().unwrap(), Some(Game::Pubg | Game::Other(_))) {
                     gate.reset();
                 }
                 continue;
             }
             Err(_) => break,
         };
+        let now_game = *game.lock().unwrap();
+        let wanted = match now_game {
+            Some(Game::Pubg) if cfg.read().unwrap().pubg.enabled => now_game,
+            Some(Game::Other(_)) if cfg.read().unwrap().screen_enabled => now_game,
+            _ => None,
+        };
+        // Jogo novo: outra pasta de modelos e outro começo de partida.
+        if wanted != current {
+            current = wanted;
+            gate.reset();
+            if let Some(d) = wanted.and_then(game_dir) {
+                dir = d;
+            }
+            last_reload = Instant::now() - Duration::from_secs(10);
+        }
+        let Some(game_now) = wanted else { continue };
         if last_reload.elapsed() > Duration::from_secs(3) {
             matcher = Matcher::new(load_templates(&dir)); // pega modelos novos/apagados da tela
             last_reload = Instant::now();
-        }
-        if !cfg.read().unwrap().pubg.enabled || *game.lock().unwrap() != Some(Game::Pubg) {
-            gate.reset();
-            continue;
         }
         if last_thumb.elapsed() >= THUMB_EVERY {
             thumbs.push(frame.clone());
@@ -401,7 +460,7 @@ pub fn run(
         }
         for k in matcher.feed(&frame, Instant::now()) {
             for k in gate.pass(k) {
-                let _ = tx.send(TriggerEvent::now(Game::Pubg, k));
+                let _ = tx.send(TriggerEvent::now(game_now, k));
             }
         }
     }
@@ -410,6 +469,32 @@ pub fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Quadro de teste com textura, e o modelo recortado dele.
+    fn frame_and_template(x: usize, y: usize) -> (Gray, Template) {
+        let px: Vec<u8> = (0..W * H).map(|i| (((i % W) * 7 + (i / W) * 13) % 251) as u8 ^ ((i * 2654435761usize >> 7) as u8 & 0x3F)).collect();
+        let frame = Gray { w: W, h: H, px };
+        let t = make_template(&frame, x, y, 80, 30, "kill", 0.8).unwrap();
+        (frame, t)
+    }
+
+    #[test]
+    fn busca_rapida_acha_o_modelo_no_lugar_e_deslocado_e_ignora_o_que_falta() {
+        let (frame, t) = frame_and_template(200, 100);
+        assert!(score(&t, &frame) > 0.99, "no lugar");
+        // o aviso apareceu 5 pixels para o lado e para baixo
+        let mut shifted = Gray { w: W, h: H, px: vec![0; W * H] };
+        for y in 0..H - 5 {
+            for x in 0..W - 5 {
+                shifted.px[(y + 5) * W + x + 5] = frame.px[y * W + x];
+            }
+        }
+        assert!(score(&t, &shifted) > 0.9, "deslocado: {}", score(&t, &shifted));
+        let (other, _) = frame_and_template(10, 10);
+        let mut flat = other;
+        flat.px.iter_mut().enumerate().for_each(|(i, p)| *p = ((i * 31) % 97) as u8);
+        assert!(score(&t, &flat) < t.threshold, "outra imagem não casa");
+    }
 
     #[test]
     fn inicio_e_fim_pela_tela_passam_uma_vez() {

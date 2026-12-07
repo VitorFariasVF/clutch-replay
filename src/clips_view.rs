@@ -2,7 +2,7 @@
 //! do tempo da partida e a lista de clips.
 use crate::{
     look::{self, Palette},
-    player::Player,
+    player::{Action, Player},
     thumbs::Thumbs,
 };
 use clutch_core::Engine;
@@ -237,6 +237,10 @@ pub struct ClipsView {
     /// Clip pedido por fora (Início), para abrir no próximo quadro.
     wanted: Option<String>,
     volume: f32,
+    /// Player em tela cheia (a barra lateral some).
+    zoom: bool,
+    /// Treino de gatilho aberto sobre um quadro do clip.
+    train: Option<crate::train::Train>,
 }
 
 impl ClipsView {
@@ -261,6 +265,8 @@ impl ClipsView {
             player: None,
             wanted: None,
             volume: 0.8,
+            zoom: false,
+            train: None,
         }
     }
 
@@ -277,8 +283,32 @@ impl ClipsView {
 
     /// Para o vídeo (saiu da tela, ou o arquivo vai ser apagado, movido ou renomeado).
     pub fn stop(&mut self) {
+        self.zoom = false;
         if let Some((_, player)) = self.player.take() {
             self.volume = player.volume();
+        }
+    }
+
+    /// O player ocupa a janela toda (a barra lateral some e a janela vai a tela cheia).
+    pub fn zoomed(&self) -> bool {
+        self.zoom && self.player.is_some()
+    }
+
+    /// Atende o que o player pediu.
+    fn act(&mut self, engine: &Engine, action: Action, file: &str) {
+        match action {
+            Action::None => {}
+            Action::Fullscreen(on) => self.zoom = on,
+            Action::Trim(start, end) => {
+                let result = engine.trim_clip(file, start, end).map(|new| format!("Corte salvo: {}", new.rsplit('/').next().unwrap_or(&new)));
+                self.done(engine, result);
+            }
+            Action::Train => {
+                if let Some((_, player)) = &self.player {
+                    player.pause();
+                    self.train = player.gray_frame().map(|frame| crate::train::Train::new(file, player.position(), frame));
+                }
+            }
         }
     }
 
@@ -320,6 +350,14 @@ impl ClipsView {
     pub fn show(&mut self, ui: &mut egui::Ui, engine: &Engine, p: Palette, thumbs: &mut Thumbs) {
         if self.loaded.elapsed() > Duration::from_secs(15) {
             self.reload(engine);
+        }
+        if self.zoom {
+            self.show_zoomed(ui, engine, p);
+            return;
+        }
+        if self.train.is_some() {
+            self.show_training(ui, engine, p);
+            return;
         }
         let mut games: Vec<String> = self.groups.iter().map(|g| g.game.clone()).collect();
         games.sort();
@@ -397,6 +435,33 @@ impl ClipsView {
         self.move_dialog(&ctx, engine);
     }
 
+    /// Só o player, do tamanho da janela.
+    fn show_zoomed(&mut self, ui: &mut egui::Ui, engine: &Engine, p: Palette) {
+        let Some((file, _)) = &self.player else {
+            self.zoom = false;
+            return;
+        };
+        let file = file.clone();
+        let events = self.groups.iter().flat_map(|g| g.clips.iter()).find(|c| c.file == file).map(|c| c.events.clone()).unwrap_or_default();
+        let room = ui.available_size();
+        let width = room.x.min((room.y - 130.0).max(200.0) * 16.0 / 9.0);
+        let action = match &mut self.player {
+            Some((_, player)) => player.show(ui, p, width, &events, true),
+            None => Action::None,
+        };
+        self.act(engine, action, &file);
+    }
+
+    /// Treino de gatilho: o quadro parado do clip, onde você marca o aviso.
+    fn show_training(&mut self, ui: &mut egui::Ui, engine: &Engine, p: Palette) {
+        let Some(mut train) = self.train.take() else { return };
+        let ctx = ui.ctx().clone();
+        let done = train.show(ui, &ctx, engine, p, &Self::full_path(engine, &train.file().to_string()));
+        if !done {
+            self.train = Some(train);
+        }
+    }
+
     fn clips(&mut self, ui: &mut egui::Ui, engine: &Engine, group: usize, p: Palette, thumbs: &mut Thumbs) {
         let g = self.groups[group].clone();
         let query = self.query.trim().to_lowercase();
@@ -405,6 +470,11 @@ impl ClipsView {
             if g.is_match {
                 if ui.button("Renomear").clicked() {
                     self.renaming = Some((Rename::Match(g.key.clone()), g.custom.clone().unwrap_or_default()));
+                }
+                if ui.add_enabled(g.clips.len() >= 2, egui::Button::new("Juntar clips")).on_hover_text("Cria um vídeo só com os clips da partida, em ordem. Os originais ficam.").clicked() {
+                    self.stop();
+                    let result = engine.join_match(&g.key).map(|new| format!("Vídeo criado: {}", new.rsplit('/').next().unwrap_or(&new)));
+                    self.done(engine, result);
                 }
                 if ui.add_enabled(g.ended, egui::Button::new("Excluir partida")).on_disabled_hover_text("A partida ainda está aberta: encerre antes.").clicked() {
                     self.removing = Some(g.key.clone());
@@ -429,7 +499,8 @@ impl ClipsView {
             self.stop();
         }
         if let Some((_, player)) = &mut self.player {
-            player.show(ui, p, width, &shown.events);
+            let action = player.show(ui, p, width, &shown.events, false);
+            self.act(engine, action, &shown.file);
         } else {
             let size = egui::vec2(width, width * 9.0 / 16.0);
             let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());

@@ -80,6 +80,8 @@ struct App {
     library: Option<ClipsView>,
     thumbs: Thumbs,
     submenu: bool,
+    /// A janela está em tela cheia (player ampliado).
+    fullscreen: bool,
 }
 
 impl App {
@@ -275,7 +277,14 @@ impl eframe::App for App {
                 library.stop();
             }
         }
+        let zoomed = self.library.as_ref().is_some_and(|l| self.screen == Screen::Library && l.zoomed());
+        if zoomed != self.fullscreen {
+            self.fullscreen = zoomed;
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Fullscreen(zoomed));
+        }
+        if !zoomed {
         egui::Panel::left("nav").exact_size(230.0).frame(egui::Frame::new().fill(p.surface).inner_margin(12)).show(ui, |ui| self.sidebar(ui, p));
+        }
         egui::CentralPanel::default().frame(egui::Frame::new().fill(p.bg)).show(ui, |ui| {
             look::background(ui.painter(), ui.max_rect(), &self.theme);
             egui::Frame::new().inner_margin(egui::Margin::symmetric(28, 12)).show(ui, |ui| {
@@ -338,7 +347,7 @@ fn run_window(engine: Arc<Engine>) -> eframe::Result {
             look::apply(&cc.egui_ctx, &theme, &mut fonts);
             let clips = latest_clips(&engine);
             let thumbs = Thumbs::new(&cc.egui_ctx);
-            Ok(Box::new(App { engine, screen: Screen::Home, theme, fonts, clips, loaded: Instant::now(), error: None, settings: None, library: None, thumbs, submenu: true }))
+            Ok(Box::new(App { engine, screen: Screen::Home, theme, fonts, clips, loaded: Instant::now(), error: None, settings: None, library: None, thumbs, submenu: true, fullscreen: false }))
         }),
     )
 }

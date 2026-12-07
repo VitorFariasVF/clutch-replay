@@ -3,7 +3,11 @@
 Clipador automático de jogos, leve, **em Rust** (Windows). Grava um buffer circular
 e salva os últimos segundos quando algo acontece, como o Outplayed, sem o Overwolf.
 
-> Versão 0.4.0 (pré-lançamento): testada em um PC com Windows, CS2, LoL e TFT; PUBG e o instalador ainda sem teste.
+> Versão 0.5.0 (pré-lançamento): testada em um PC com Windows, CS2, LoL e TFT; PUBG e o instalador ainda sem teste.
+
+## Novidades da 0.5.0
+
+Biblioteca com busca, favoritos, renomear, mover clips, resumo e linha do tempo da partida, excluir partida (com ou sem os clips) e juntar os clips da partida. Player com velocidade, quadro a quadro, tela cheia e corte sem recodificar. Atalhos de clip longo e marcador. Botões dos clips automáticos no Início. Limpeza assistida. Miniaturas reais. Treino de gatilhos de tela por vídeo ou print, para qualquer jogo adicionado, com a leitura de tela bem mais leve.
 
 ## Atualização
 
