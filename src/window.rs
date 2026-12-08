@@ -1,27 +1,17 @@
-//! Janela própria (Edge em modo app, sem barra de navegador) e ícone perto do relógio.
-//! shortcut: depende do Edge, que vem no Windows 10/11; trocar por WebView2 embutido se precisar
-//! de controle da janela (lembrar tamanho, uma janela só).
+//! Ícone perto do relógio, cópia única e avisos do Windows. A janela fica em `native`.
 use clutch_core::Engine;
 use std::sync::Arc;
-#[cfg(windows)]
-use std::{path::PathBuf, process::Command};
 
-/// Abre a tela numa janela própria; sem Edge, cai no navegador padrão.
-pub fn open(url: &str) {
+/// Segunda cópia: pede à que já está rodando que mostre a janela.
+pub fn ask_running_to_open() {
     #[cfg(windows)]
-    {
-        let edge = ["ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"]
-            .iter()
-            .filter_map(std::env::var_os)
-            .map(|base| PathBuf::from(base).join(r"Microsoft\Edge\Application\msedge.exe"))
-            .find(|p| p.is_file());
-        let ok = edge.is_some_and(|e| Command::new(e).arg(format!("--app={url}")).arg("--window-size=1100,820").spawn().is_ok());
-        if !ok {
-            let _ = Command::new("cmd").args(["/C", "start", "", url]).spawn();
+    unsafe {
+        use windows::{core::{w, PCWSTR}, Win32::{Foundation::{LPARAM, WPARAM}, UI::WindowsAndMessaging::{FindWindowW, PostMessageW, WM_COMMAND}}};
+        if let Ok(h) = FindWindowW(w!("ClutchReplayTray"), PCWSTR::null()) {
+            // 1 = "Abrir", o mesmo item do menu da bandeja.
+            let _ = PostMessageW(Some(h), WM_COMMAND, WPARAM(1), LPARAM(0));
         }
     }
-    #[cfg(not(windows))]
-    let _ = url;
 }
 
 #[cfg(windows)]
@@ -59,20 +49,9 @@ pub fn single_instance() -> bool {
     true
 }
 
-/// Caixa de aviso do Windows, para erros que impedem o app de abrir.
-pub fn alert(text: &str) {
-    #[cfg(windows)]
-    unsafe {
-        use windows::{core::{w, HSTRING}, Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONWARNING}};
-        MessageBoxW(None, &HSTRING::from(text), w!("Clutch Replay"), MB_ICONWARNING);
-    }
-    #[cfg(not(windows))]
-    let _ = text;
-}
-
 /// Mantém o app vivo até o motor parar, com o ícone na bandeja.
 #[cfg(not(windows))]
-pub fn run(engine: Arc<Engine>, _url: String) {
+pub fn run(engine: Arc<Engine>) {
     engine.wait();
 }
 
@@ -100,7 +79,7 @@ mod tray {
     const CLICK: u32 = WM_APP + 1;
     const OPEN: usize = 1;
     const QUIT: usize = 2;
-    static APP: OnceLock<(Arc<Engine>, String)> = OnceLock::new();
+    static APP: OnceLock<Arc<Engine>> = OnceLock::new();
     /// Vira true quando o motor terminou de parar (clip pendente já gravado).
     static STOPPED: AtomicBool = AtomicBool::new(false);
     /// Mensagem que o Explorer manda quando a barra de tarefas (re)nasce.
@@ -127,7 +106,7 @@ mod tray {
     }
 
     unsafe extern "system" fn wndproc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
-        let Some((engine, url)) = APP.get() else { return DefWindowProcW(h, msg, wp, lp) };
+        let Some(engine) = APP.get() else { return DefWindowProcW(h, msg, wp, lp) };
         if TASKBAR.get() == Some(&msg) {
             add_icon(h);
             return LRESULT(0);
@@ -135,11 +114,11 @@ mod tray {
         match msg {
             WM_TIMER if wp.0 == RETRY => add_icon(h),
             CLICK => match lp.0 as u32 {
-                WM_LBUTTONUP => open(url),
+                WM_LBUTTONUP => crate::native::show(engine),
                 WM_RBUTTONUP => menu(h),
                 _ => {}
             },
-            WM_COMMAND if wp.0 == OPEN => open(url),
+            WM_COMMAND if wp.0 == OPEN => crate::native::show(engine),
             WM_COMMAND if wp.0 == QUIT => engine.shutdown(),
             // Desligando o Windows: espera o motor gravar o que falta antes de deixar sair.
             WM_ENDSESSION if wp.0 != 0 => {
@@ -185,8 +164,8 @@ mod tray {
         CreateWindowExW(Default::default(), class, PCWSTR::null(), WS_OVERLAPPED, 0, 0, 0, 0, None, None, Some(inst.into()), None)
     }
 
-    pub fn run(engine: Arc<Engine>, url: String) {
-        let _ = APP.set((engine.clone(), url));
+    pub fn run(engine: Arc<Engine>) {
+        let _ = APP.set(engine.clone());
         let window = match unsafe { create() } {
             Ok(h) => h,
             Err(e) => {

@@ -66,7 +66,7 @@ pub fn match_game(exe: &str) -> Option<Game> {
 }
 
 /// Programas que costumam ficar em tela cheia e não são jogos: nem perguntamos.
-const NOT_GAMES: &[&str] = &["explorer.exe", "msedge.exe", "chrome.exe", "firefox.exe", "brave.exe", "opera.exe", "vlc.exe", "mpc-hc64.exe", "powerpnt.exe", "obs64.exe", "discord.exe", "code.exe", "applicationframehost.exe", "searchhost.exe", "lockapp.exe", "clutch-replay.exe", "leagueclientux.exe", "riot client.exe", "tftclient.exe", "steam.exe", "steamwebhelper.exe"];
+const NOT_GAMES: &[&str] = &["explorer.exe", "msedge.exe", "chrome.exe", "firefox.exe", "brave.exe", "opera.exe", "vlc.exe", "mpc-hc64.exe", "powerpnt.exe", "obs64.exe", "discord.exe", "code.exe", "applicationframehost.exe", "searchhost.exe", "lockapp.exe", "clutch-replay.exe", "claude.exe", "windowsterminal.exe", "chatgpt.exe", "whatsapp.exe", "stremio.exe", "ts3client_win64.exe", "leagueclientux.exe", "riot client.exe", "tftclient.exe", "steam.exe", "steamwebhelper.exe"];
 
 /// Programa em tela cheia esperando você dizer se é um jogo.
 static CANDIDATE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);

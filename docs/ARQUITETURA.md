@@ -35,7 +35,7 @@ thread que decide o que vira clip e onde o arquivo é gravado.
 | `crates/core/src/capture/` | `win` (captura + encoder), `gpu` (detecção AMD/NVIDIA/Intel), `detect` (qual jogo está aberto) |
 | `crates/core/src/audio/` | `win` (WASAPI), `mixer` (mistura com volume por fonte), `mod` (lista de dispositivos) |
 | `crates/core/src/library.rs` | ler, abrir e apagar partidas e clips (usado pela biblioteca, com validação de caminhos) |
-| `src/` (app) | só a interface: `main.rs` liga o `Engine`; `ui/` tem o servidor local, `ui.html` (configuração), `library.html` (biblioteca) e `theme.css` (os 10 temas) |
+| `src/` (app) | a interface nativa: `main.rs` liga o `Engine`; `native.rs` (janela), `settings.rs`, `clips_view.rs`, `pubg_view.rs`, `guide.rs`, `themes.css` (cores), `window.rs` (bandeja) |
 | `docs/` | esta documentação |
 
 Código que só existe no Windows fica sob `#[cfg(windows)]` (`capture/win`, `audio/win`).
@@ -48,16 +48,7 @@ Em Linux o projeto compila e roda os testes; capturar e codificar não.
 2. **Leve.** Vídeo já sai codificado pelo hardware e fica comprimido na RAM; o clip é
    cortado sem recodificar. Eventos custam bytes.
 3. **Uma thread por fonte.** Uma fonte que cai não derruba as outras.
-4. **Configuração só pelo arquivo/tela.** `%APPDATA%\clutch-replay\config.toml`, tela em `127.0.0.1:7878`.
-
-## Tela de configuração (API local)
-
-Servidor HTTP em `127.0.0.1` (porta `ui_port`), com checagem de `Host`/`Origin` (403) e
-`Content-Type` (415). Rotas: `GET /api/state`, `POST /api/config`, `POST /api/preset/<nome>`,
-`POST /api/gpu/refresh`, `POST /api/voice/{record,train,clear}`, `POST /api/cs2/install`,
-`POST /api/pubg/template`, `POST /api/pubg/template/delete`, `GET /pubg/shot/<n>.bmp`.
-
-Biblioteca: `GET /biblioteca` (página), `GET /api/library` (dias, partidas e clips), `GET /api/timeline?dir=<pasta da partida>`, `GET /clip/<caminho>.mp4` (com `Range`) e `POST /api/library/delete` (apaga um clip e o `.json` dele; é a única escrita da biblioteca). Todo caminho vindo do navegador é validado para ficar dentro da pasta base (sem `..`, sem link simbólico para fora, só `.mp4`).
+4. **Configuração só pelo arquivo/janela.** `%APPDATA%clutch-replayconfig.toml`.
 
 ## Testes
 

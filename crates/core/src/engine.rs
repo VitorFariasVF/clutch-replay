@@ -58,6 +58,8 @@ pub struct Engine {
     pub(crate) ring: ring::SharedRing,
     tx: mpsc::Sender<TriggerEvent>,
     game: SharedGame,
+    /// Há uma partida marcada à mão aberta (jogo sem reconhecimento).
+    match_open: Arc<AtomicBool>,
     shutdown: Arc<AtomicBool>,
     threads: Mutex<Vec<JoinHandle<()>>>,
     pub(crate) gpu: Mutex<Option<crate::capture::gpu::Report>>,
@@ -88,6 +90,7 @@ impl Engine {
         let sink = pubg::SmallSink { tx: small_tx, active: pubg_active.clone() };
         let ring: ring::SharedRing = Arc::new(Mutex::new(ring::Ring::new(keep)));
         let shutdown = Arc::new(AtomicBool::new(false));
+        let match_open = Arc::new(AtomicBool::new(false));
 
         // Avisos na tela: a janela fica numa thread; os avisos do motor viram textos e entram no canal.
         let (toast_tx, overlay_thread) = crate::overlay::spawn(cfg.clone(), shutdown.clone());
@@ -95,6 +98,9 @@ impl Engine {
         let obs = {
             let (cfg, toast_tx) = (cfg.clone(), Mutex::new(toast_tx.clone()));
             Observer(Some(Arc::new(move |n: &Notice| {
+                if matches!(n, Notice::ClipSaved { .. }) {
+                    crate::overlay::play_saved(&cfg.read().unwrap().overlay.clip_sound);
+                }
                 if let Some(t) = crate::overlay::toast_for(n, &cfg.read().unwrap()) {
                     let _ = toast_tx.lock().unwrap().send(t);
                 }
@@ -106,8 +112,8 @@ impl Engine {
 
         let sd = || shutdown.clone();
         let mut threads: Vec<JoinHandle<()>> = vec![overlay_thread];
-        { let (cfg, ring, obs, sd) = (cfg.clone(), ring.clone(), obs.clone(), sd()); threads.push(thread::spawn(move || saver::run(cfg, ring, rx, obs, sd))); }
-        { let (cfg, game, tx, fr, sd) = (cfg.clone(), game.clone(), tx.clone(), freeze.clone(), sd()); threads.push(thread::spawn(move || hotkey::run(cfg, game, tx, fr, sd))); }
+        { let (cfg, ring, obs, sd, mo) = (cfg.clone(), ring.clone(), obs.clone(), sd(), match_open.clone()); threads.push(thread::spawn(move || saver::run(cfg, ring, rx, obs, sd, mo))); }
+        { let (cfg, game, tx, fr, sd, mo) = (cfg.clone(), game.clone(), tx.clone(), freeze.clone(), sd(), match_open.clone()); threads.push(thread::spawn(move || hotkey::run(cfg, game, tx, fr, sd, mo))); }
         { let (cfg, game, tx, fr, sd) = (cfg.clone(), game.clone(), tx.clone(), freeze.clone(), sd()); threads.push(thread::spawn(move || pubg::run(cfg, game, fr, small_rx, tx, sd))); }
         { let (tx, sd, cfg_cs2) = (tx.clone(), sd(), cfg.clone()); threads.push(thread::spawn(move || triggers::cs2::run(cs2_port, tx, sd, cfg_cs2))); }
         { let sd = sd(); threads.push(thread::spawn(move || triggers::pubg_log::run(sd))); }
@@ -124,7 +130,7 @@ impl Engine {
             let (cfg, game, tx, ring, sd) = (cfg.clone(), game.clone(), tx.clone(), ring.clone(), sd());
             threads.push(thread::spawn(move || supervise(cfg, game, tx, ring, sink, pubg_active, sd, obs)));
         }
-        Engine { cfg, path, ring, tx, game, shutdown, threads: Mutex::new(threads), gpu: Mutex::new(None), toast_tx: Mutex::new(toast_tx) }
+        Engine { cfg, path, ring, tx, game, match_open, shutdown, threads: Mutex::new(threads), gpu: Mutex::new(None), toast_tx: Mutex::new(toast_tx) }
     }
 
     /// Cópia da configuração atual.
@@ -151,6 +157,21 @@ impl Engine {
     pub fn clip_now(&self) {
         let g = self.game.lock().unwrap().unwrap_or(Game::Manual);
         let _ = self.tx.send(TriggerEvent::now(g, Kind::Manual));
+    }
+
+    /// `Some(aberta)` quando o jogo atual não tem reconhecimento (partida marcada à mão).
+    pub fn manual_match(&self) -> Option<bool> {
+        matches!(self.current_game(), Some(Game::Other(_))).then(|| self.match_open.load(Relaxed))
+    }
+
+    /// Marca o início ou o fim da partida num jogo sem reconhecimento.
+    pub fn toggle_match(&self) {
+        hotkey::toggle_match(&self.game, &self.tx, &self.match_open);
+    }
+
+    /// Toca o som de "clip salvo" escolhido na configuração (botão de teste).
+    pub fn test_clip_sound(&self) {
+        crate::overlay::play_saved(&self.config().overlay.clip_sound);
     }
 
     /// Mostra um aviso de teste com a configuração atual (posição, tamanho, tempo).
@@ -224,7 +245,9 @@ fn supervise(cfg: SharedCfg, game: SharedGame, tx: mpsc::Sender<TriggerEvent>, r
         }
         // A leitura de tela do PUBG só fica ativa com o PUBG aberto e o recurso ligado.
         let pubg_on = cfg.read().unwrap().pubg.enabled;
-        pubg_active.store(game_now == Some(Game::Pubg) && pubg_on, Relaxed);
+        // Só lê a tela com o recurso ligado e algo para reconhecer: nos jogos adicionados, só com modelos treinados.
+        let has_models = cfg.read().unwrap().screen_enabled && matches!(game_now, Some(g @ Game::Other(_)) if pubg::game_dir(g).is_some_and(|d| !pubg::load_templates(&d).is_empty()));
+        pubg_active.store((game_now == Some(Game::Pubg) && pubg_on) || has_models, Relaxed);
         health::status("pubg", if !pubg_on { "Desligado (ative na tela de configuração)" } else if game_now == Some(Game::Pubg) { "Lendo a tela" } else { "Aguardando o PUBG abrir" });
         // Liga a gravação quando um jogo abre e desliga quando fecha (ou troca de processo).
         match (detected, recording_pid) {

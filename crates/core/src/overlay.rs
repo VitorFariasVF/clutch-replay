@@ -106,6 +106,74 @@ pub fn plan(exclusive: bool, sound: &str) -> (bool, bool) {
     (!exclusive, beep)
 }
 
+/// Melodia curta de ondas quadradas (dó, mi, sol, dó agudo), em WAV de 8 bits: o som "retrô" do clip salvo.
+pub fn chiptune_wav() -> Vec<u8> {
+    const RATE: u32 = 22_050;
+    let mut samples: Vec<u8> = Vec::new();
+    for (i, hz) in [523.25f32, 659.25, 783.99, 1046.5].into_iter().enumerate() {
+        // A última nota dura mais e todas decaem, como num chip de 8 bits.
+        let len = if i == 3 { RATE * 160 / 1000 } else { RATE * 70 / 1000 } as usize;
+        for n in 0..len {
+            let phase = (n as f32 * hz / RATE as f32).fract();
+            let level = 0.45 * (1.0 - n as f32 / len as f32 * 0.6);
+            samples.push((128.0 + if phase < 0.5 { level } else { -level } * 127.0) as u8);
+        }
+    }
+    let mut wav = Vec::with_capacity(44 + samples.len());
+    wav.extend_from_slice(b"RIFF");
+    wav.extend_from_slice(&(36 + samples.len() as u32).to_le_bytes());
+    wav.extend_from_slice(b"WAVEfmt ");
+    wav.extend_from_slice(&16u32.to_le_bytes());
+    wav.extend_from_slice(&1u16.to_le_bytes()); // PCM
+    wav.extend_from_slice(&1u16.to_le_bytes()); // mono
+    wav.extend_from_slice(&RATE.to_le_bytes());
+    wav.extend_from_slice(&RATE.to_le_bytes()); // bytes por segundo
+    wav.extend_from_slice(&1u16.to_le_bytes());
+    wav.extend_from_slice(&8u16.to_le_bytes());
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&(samples.len() as u32).to_le_bytes());
+    wav.extend_from_slice(&samples);
+    wav
+}
+
+/// Toca o som escolhido para "clip salvo". Não espera terminar e nunca trava quem chamou.
+#[cfg(windows)]
+pub fn play_saved(kind: &str) {
+    use std::sync::OnceLock;
+    use windows::{
+        core::{BSTR, PCWSTR},
+        Win32::{
+            Media::{Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT}, Speech::{ISpeechVoice, SpVoice, SpeechVoiceSpeakFlags}},
+            System::{Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED}, Diagnostics::Debug::MessageBeep},
+            UI::WindowsAndMessaging::MB_ICONASTERISK,
+        },
+    };
+    static WAV: OnceLock<Vec<u8>> = OnceLock::new();
+    match kind {
+        "bipe" => unsafe {
+            let _ = MessageBeep(MB_ICONASTERISK);
+        },
+        "retro" => unsafe {
+            // A memória do WAV precisa continuar válida enquanto toca: por isso é estática.
+            let wav = WAV.get_or_init(chiptune_wav);
+            let _ = PlaySoundW(PCWSTR(wav.as_ptr().cast()), None, SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
+        },
+        "voz" => {
+            // A voz do Windows fala numa thread própria: criar e falar demora uns instantes.
+            std::thread::spawn(|| unsafe {
+                let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+                if let Ok(voice) = CoCreateInstance::<_, ISpeechVoice>(&SpVoice, None, CLSCTX_ALL) {
+                    let _ = voice.Speak(&BSTR::from("Clipe salvo"), SpeechVoiceSpeakFlags(0));
+                }
+            });
+        }
+        _ => {}
+    }
+}
+
+#[cfg(not(windows))]
+pub fn play_saved(_: &str) {}
+
 /// Aviso de teste (botão "Testar" da configuração).
 pub fn sample() -> Toast {
     Toast { title: "Partida iniciada".into(), lines: vec!["Aviso de teste".into(), "É assim que os avisos aparecem".into()] }
@@ -165,7 +233,7 @@ mod win {
     };
 
     /// O que a janela desenha agora (lido pelo WM_PAINT).
-    static CURRENT: Mutex<Option<(Toast, String)>> = Mutex::new(None);
+    static CURRENT: Mutex<Option<(Toast, String, bool)>> = Mutex::new(None);
 
     unsafe extern "system" fn wndproc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
         if m == WM_PAINT {
@@ -173,16 +241,35 @@ mod win {
             let dc = BeginPaint(h, &mut ps);
             let mut rc = RECT::default();
             let _ = GetClientRect(h, &mut rc);
-            if let Some((t, size)) = CURRENT.lock().unwrap().clone() {
+            if let Some((t, size, pixel)) = CURRENT.lock().unwrap().clone() {
                 let (_, th, lh, pad) = metrics(&size);
-                let bg = CreateSolidBrush(COLORREF(0x001a1614)); // #14161a (BGR)
+                // Pixelado: fundo escuro, moldura em blocos amarelos com os cantos recortados e texto sem
+                // suavização, em caixa alta. Padrão: barra laranja do lado.
+                let bg = CreateSolidBrush(COLORREF(if pixel { 0x0018_1010 } else { 0x001a1614 })); // BGR
                 FillRect(dc, &rc, bg);
+                let accent = CreateSolidBrush(COLORREF(if pixel { 0x003f_d2ff } else { 0x0000b0ff }));
+                if pixel {
+                    let b = 4;
+                    for r in [
+                        RECT { left: 0, top: 0, right: rc.right, bottom: b },
+                        RECT { left: 0, top: rc.bottom - b, right: rc.right, bottom: rc.bottom },
+                        RECT { left: 0, top: 0, right: b, bottom: rc.bottom },
+                        RECT { left: rc.right - b, top: 0, right: rc.right, bottom: rc.bottom },
+                    ] {
+                        FillRect(dc, &r, accent);
+                    }
+                    for (x, y) in [(0, 0), (rc.right - b, 0), (0, rc.bottom - b), (rc.right - b, rc.bottom - b)] {
+                        FillRect(dc, &RECT { left: x, top: y, right: x + b, bottom: y + b }, bg);
+                    }
+                } else {
+                    FillRect(dc, &RECT { left: 0, top: 0, right: 5, bottom: rc.bottom }, accent);
+                }
                 let _ = DeleteObject(bg.into());
-                let bar = CreateSolidBrush(COLORREF(0x0000b0ff)); // #ffb000
-                FillRect(dc, &RECT { left: 0, top: 0, right: 5, bottom: rc.bottom }, bar);
-                let _ = DeleteObject(bar.into());
+                let _ = DeleteObject(accent.into());
                 SetBkMode(dc, TRANSPARENT);
-                let font = |px: i32, bold: bool| CreateFontW(-px, 0, 0, 0, if bold { 700 } else { 400 }, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, 0, w!("Segoe UI"));
+                let (face, quality) = if pixel { (w!("Consolas"), NONANTIALIASED_QUALITY) } else { (w!("Segoe UI"), CLEARTYPE_QUALITY) };
+                let title = if pixel && t.title == "Replay salvo" { "CLIPE SALVO!".to_string() } else if pixel { t.title.to_uppercase() } else { t.title.clone() };
+                let font = |px: i32, bold: bool| CreateFontW(-px, 0, 0, 0, if bold { 700 } else { 400 }, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, quality, 0, face);
                 let mut y = pad;
                 let ft = font(th - 6, true);
                 let old = SelectObject(dc, ft.into());
@@ -192,7 +279,7 @@ mod win {
                     let mut r = RECT { left: pad + 6, top: y, right: rc.right - pad, bottom: y + hh };
                     DrawTextW(dc, &mut wide, &mut r, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
                 };
-                line(&t.title, y, th, dc);
+                line(&title, y, th, dc);
                 y += th;
                 SelectObject(dc, old);
                 let _ = DeleteObject(ft.into());
@@ -275,7 +362,7 @@ mod win {
                     // "Replay salvo" substitui o "Salvando…" na hora, sem esperar o tempo dele.
                     if t.title == "Replay salvo" {
                         queue.retain(|(q, _)| q.title != SAVING);
-                        if CURRENT.lock().unwrap().as_ref().is_some_and(|(c, _)| c.title == SAVING) && shown_until.is_some() {
+                        if CURRENT.lock().unwrap().as_ref().is_some_and(|(c, _, _)| c.title == SAVING) && shown_until.is_some() {
                             shown_until = Some(Instant::now());
                         }
                     }
@@ -305,9 +392,10 @@ mod win {
                     if let Some((t, _)) = if show { queue.pop_front() } else { None } {
                         let (wd, ht) = size_of(&t, &o);
                         let (x, y) = place(screen_rect(), wd, ht, &o.corner, o.margin as i32);
-                        *CURRENT.lock().unwrap() = Some((t, o.size.clone()));
+                        *CURRENT.lock().unwrap() = Some((t, o.size.clone(), o.style == "pixel"));
                         let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), (o.opacity * 255 / 100) as u8, LWA_ALPHA);
-                        let rgn = CreateRoundRectRgn(0, 0, wd + 1, ht + 1, 10, 10);
+                        let round = if o.style == "pixel" { 0 } else { 10 };
+                        let rgn = CreateRoundRectRgn(0, 0, wd + 1, ht + 1, round, round);
                         let _ = SetWindowRgn(hwnd, Some(rgn), true);
                         let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), x, y, wd, ht, SWP_NOACTIVATE | SWP_SHOWWINDOW);
                         let _ = InvalidateRect(Some(hwnd), None, true);
@@ -326,6 +414,18 @@ mod win {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn melodia_retro_e_um_wav_valido() {
+        let wav = super::chiptune_wav();
+        assert_eq!(&wav[..4], b"RIFF");
+        assert_eq!(&wav[8..16], b"WAVEfmt ");
+        let data_len = u32::from_le_bytes(wav[40..44].try_into().unwrap()) as usize;
+        assert_eq!(wav.len(), 44 + data_len, "o cabeçalho confere com os dados");
+        let secs = data_len as f32 / 22_050.0;
+        assert!((0.3..0.5).contains(&secs), "melodia curta: {secs}");
+        assert!(wav[44..].iter().any(|&b| b > 160) && wav[44..].iter().any(|&b| b < 96), "tem onda, não silêncio");
+    }
+
     use super::*;
 
     fn cfg() -> Config {

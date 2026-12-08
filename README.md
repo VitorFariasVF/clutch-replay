@@ -3,7 +3,32 @@
 Clipador automático de jogos, leve, **em Rust** (Windows). Grava um buffer circular
 e salva os últimos segundos quando algo acontece, como o Outplayed, sem o Overwolf.
 
-> Versão 0.3.7 (pré-lançamento): testada em um PC com Windows, CS2, LoL e TFT; PUBG e o instalador ainda sem teste.
+> Versão 0.5.5. Testada em um PC com Windows, CS2, LoL e TFT; o PUBG e a página de tema do instalador ainda não têm teste de ponta a ponta.
+
+## Instalar
+
+1. Abra a página de downloads e clique em **[Instalar a última versão](https://github.com/VitorFariasVF/clutch-replay/releases/latest)**.
+2. Em **Assets**, clique em `ClutchReplay-Setup-X.Y.Z.exe` para baixar e execute o arquivo.
+3. Quer outra versão? Clique em **[Ver todas as versões](https://github.com/VitorFariasVF/clutch-replay/releases)**, escolha a que quiser e baixe o instalador dela, na mesma lista de Assets.
+
+Detalhes:
+- Precisa do Windows 10 versão 2004 ou mais novo (por causa do áudio por processo).
+- Instala só para o seu usuário, sem pedir administrador. Não mexe nos seus clips nem na configuração.
+- Na primeira instalação há uma página para **escolher o tema inicial**, com uma prévia de cada um. Em atualizações ela não aparece, e o seu tema continua o mesmo.
+- O instalador não é assinado digitalmente, então o Windows pode mostrar um aviso de aplicativo não reconhecido. Se aparecer, clique em "Mais informações" e depois em "Executar assim mesmo".
+- Depois de instalado, o app abre pelo ícone perto do relógio.
+
+## O que o Clutch Replay tem
+
+- **Gravação leve e contínua:** guarda os últimos segundos do jogo em memória, com o encoder de vídeo da sua placa (NVIDIA, AMD ou Intel), e só grava no disco quando há um gatilho.
+- **Gatilhos:** clips automáticos (kill, multikill, assistência, morte, objetivo e outros, por jogo), tecla de clip manual (F8), clip longo e marcador de momento (opcionais) e gatilho por voz.
+- **Jogos:** CS2, LoL e PUBG, mais qualquer jogo que você adicionar. Nos jogos sem eventos, F9 marca o início e o fim da partida, e dá para treinar o reconhecimento por tela.
+- **Biblioteca:** partidas e clips organizados por dia e jogo, com busca, favoritos, renomear, mover, resumo e linha do tempo da partida, juntar os clips de uma partida e apagar partida (com ou sem os clips).
+- **Player:** assistir no player do Windows, ou no player do app, com velocidade, quadro a quadro, tela cheia, corte sem recodificar e treino de gatilhos.
+- **Áudio:** jogo, sistema e microfone com volume e medidor por fonte.
+- **Avisos de clip salvo:** som (bipe, retrô de 8 bits ou voz) e aviso na tela, em estilo padrão ou pixelado.
+- **Aparência:** 8 temas, o Rack de áudio como padrão, e layout que se adapta ao tamanho da janela.
+- **Cuidados:** limpeza assistida de espaço (o app nunca apaga clips sozinho), aviso quando o limite de espaço é passado e nenhum código injetado no jogo.
 
 ## Atualização
 
@@ -44,13 +69,13 @@ clutch-replay --print-cs2-cfg
 
 ### Filtro de gatilhos por jogo
 
-Na tela de configuração, cada jogo tem sua própria lista (como no Outplayed): kill, multikill, assistência, morte e objetivo. Só o que está marcado gera clip automático. Disponível por jogo: CS2 (kill, multikill, assistência, morte), LoL (kill, multikill, assistência, morte, objetivo, first blood, ace, vitória, derrota), PUBG (kill, derrubou, headshot, morte, foi derrubado, vitória).
+Na janela do app, cada jogo tem sua própria lista (como no Outplayed): kill, multikill, assistência, morte e objetivo. Só o que está marcado gera clip automático. Disponível por jogo: CS2 (kill, multikill, assistência, morte), LoL (kill, multikill, assistência, morte, objetivo, first blood, ace, vitória, derrota), PUBG (kill, derrubou, headshot, morte, foi derrubado, vitória).
 
 ### PUBG: calibração
 
 O PUBG não tem API local, então o app compara uma região do quadro com modelos que você cria:
 1. Em partida, quando o aviso (kill/morte/vitória) aparecer, aperte a tecla do clip manual: os últimos ~12 s ficam guardados como quadros pequenos.
-2. Na tela de configuração, clique no quadro, arraste um retângulo em volta do aviso, escolha o tipo e salve.
+2. Na janela do app, clique no quadro, arraste um retângulo em volta do aviso, escolha o tipo e salve.
 3. Ative "PUBG: reconhecimento". Só lê a tela com o PUBG aberto (imagem 640x360, ~4x por segundo, sem injeção no jogo).
 
 A precisão depende da calibração; não foi testada em um PUBG real. Custo medido da comparação (8 modelos, build release, num servidor Linux): cerca de 4 ms por quadro, ou 1,6% de um núcleo a 4 quadros por segundo; a captura e a cópia do quadro pequeno ainda não foram medidas.
@@ -85,15 +110,15 @@ Como cada jogo decide "é outra partida":
 
 ### Biblioteca (navegar partidas e clips)
 
-Em `http://127.0.0.1:7878/biblioteca` (link "Biblioteca" no topo da tela de configuração): lista os dias, as partidas e os clips fora de partida; ao abrir uma partida, mostra o player, a linha do tempo (eventos como losangos, cheios = viraram clip, vazios = o filtro ignorou; clips como barras) e a tabela de eventos. Clicar num evento ou barra toca o clip. Cada clip tem o botão "Apagar", com confirmação: remove o `.mp4` e o `.json` dele (e tira a entrada do `match.json`); a linha do tempo da partida continua. Não dá para desfazer, e não há como apagar uma partida inteira por ali. Lê os 45 dias mais recentes de cada jogo.
+Na janela do app, "Biblioteca" lista as partidas e os clips fora de partida, com filtros por jogo e evento e ordenação por tipo, hora, duração ou tamanho. "Assistir" abre o clip no player padrão do Windows; o botão "Player do app" abre o player interno, com a linha do tempo dos eventos, velocidade, quadro a quadro, corte e treino de gatilhos. Nos jogos sem reconhecimento, F9 (configurável) ou o botão no Início marca o início e o fim da partida. "Excluir partida" remove a separação e move os clips para a pasta do dia, sem apagá-los. "Apagar" pede confirmação e remove o `.mp4` e o `.json` dele; não dá para desfazer.
 
 ### Temas
 
-A tela de configuração tem 17 temas (seletor na barra lateral; o padrão é "Carta de registro"): Instrumentação, Carta de registro, Aviônica, Rack de áudio, Cartão perfurado, Suíço, Brutalista, Carta náutica, LCD portátil e Prancha de engenharia, mais as versões escuras dos sete temas claros. São só CSS dentro da própria página, sem imagens nem fontes externas. Comparação lado a lado: `docs/visual/opcoes.html`.
+São 8 temas: Rack de áudio (o padrão), Rack claro, Grafite azul, Neve azul, Floresta, Âmbar e dois de alto contraste (escuro e claro). Troque pelo botão de paleta na barra lateral ou em Configurações → Sistema; o tema inicial também se escolhe na instalação. Quem usava um dos 17 temas antigos passa sozinho para o parecido. Botões e campos não têm contorno, menos nos temas de alto contraste. As cores ficam em `src/themes.css`.
 
 ### Saúde das fontes e dados crus
 
-Na tela de configuração, "Fontes de eventos" mostra, por jogo, o que a fonte está fazendo, há quanto tempo chegou o último dado e o último evento. Com "Gravar os dados crus" ligado, o que o LoL e o CS2 mandam é salvo em `%APPDATA%\clutch-replay\raw\<fonte>-<data>.jsonl` (até 20 MB por arquivo): é com esses arquivos que dá para criar testes com partidas reais.
+Na janela do app, "Fontes de eventos" mostra, por jogo, o que a fonte está fazendo, há quanto tempo chegou o último dado e o último evento. Com "Gravar os dados crus" ligado, o que o LoL e o CS2 mandam é salvo em `%APPDATA%\clutch-replay\raw\<fonte>-<data>.jsonl` (até 20 MB por arquivo): é com esses arquivos que dá para criar testes com partidas reais.
 
 Robustez: quando o jogo fecha, a partida dele termina; se o app cair no meio de uma partida, na próxima abertura ela é marcada `interrupted` no `match.json`.
 
@@ -106,7 +131,7 @@ Windows (captura de tela, áudio por processo), as APIs que os próprios jogos e
 - lista de processos por snapshot do Toolhelp, sem abrir o processo do jogo;
 - atalho do clip manual por `RegisterHotKey` por padrão (sem ler o estado do teclado). Há um
   segundo modo, "leitura de teclado", em que a tecla continua chegando ao jogo, escolhido
-  na tela de configuração.
+  na janela do app.
 
 Não há garantia contra nenhum anticheat; confira a política de terceiros de cada jogo.
 
@@ -118,15 +143,15 @@ jogo, sistema e microfone, com volume e mudo por fonte.
 ## Gatilho por voz (frase fixa)
 
 Ouve uma frase que você treina (por exemplo "clipa isso") e salva um clip com os tempos do
-gatilho manual. Usa `rustpotter` (Rust puro, offline). Na tela de configuração: grave de 3 a
+gatilho manual. Usa `rustpotter` (Rust puro, offline). Na janela do app: grave de 3 a
 10 amostras da frase, clique em Treinar e ative. Só escuta o microfone com um jogo aberto; o
 áudio é processado na memória e nada é enviado. Só as amostras de treino ficam salvas em
 `%APPDATA%\clutch-replay\voice`, e dá para apagá-las pela tela.
 
 ## Configuração
 
-Abra `http://127.0.0.1:7878` (ou rode `clutch-replay --config`). A config fica em
-`%APPDATA%\clutch-replay\config.toml`.
+Abra a janela pelo ícone perto do relógio. A configuração fica em
+`%APPDATA%\clutch-replay\config.toml`. A interface é nativa (egui): não há navegador nem servidor local de tela.
 
 ## Compilar (Windows)
 
@@ -148,9 +173,9 @@ A crate `clutch-core` (`crates/core`) tem tudo menos a interface: captura, buffe
 
 ## Avisos na tela
 
-**Vêm desligados: a janela do aviso pode causar lag no jogo quando aparece ou some.** Para ligar, use a aba Avisos.
+**Vêm desligados: a janela do aviso pode causar lag no jogo quando aparece ou some.** Para ligar, use Configurações → Avisos na tela. O **som de clip salvo** (bipe do Windows, melodia retrô de 8 bits ou voz dizendo "Clipe salvo") não abre janela, não pesa no jogo e funciona mesmo com os avisos desligados. O aviso na tela pode ter o estilo padrão ou o pixelado.
 
-Ao iniciar uma partida aparece um aviso pequeno no canto da tela: "Partida iniciada", o jogo, a tecla do replay manual e que os gatilhos automáticos salvam os replays. No F8 (ou voz) aparece "Salvando replay…". A cada replay gravado (manual ou automático): "Replay salvo", com o nome do arquivo. Ao encerrar: "Partida encerrada" com quantos replays foram salvos e o nome dos arquivos. Você escolhe o canto, o tamanho (pequeno, médio, grande), o tempo na tela, a margem e a opacidade na tela de configuração, com um botão "Testar".
+Ao iniciar uma partida aparece um aviso pequeno no canto da tela: "Partida iniciada", o jogo, a tecla do replay manual e que os gatilhos automáticos salvam os replays. No F8 (ou voz) aparece "Salvando replay…". A cada replay gravado (manual ou automático): "Replay salvo", com o nome do arquivo. Ao encerrar: "Partida encerrada" com quantos replays foram salvos e o nome dos arquivos. Você escolhe o canto, o tamanho (pequeno, médio, grande), o tempo na tela, a margem e a opacidade na janela do app, com um botão "Testar".
 
 - **Início:** LoL e CS2 avisam o início da partida; o PUBG, pelos modelos de tela (veja abaixo).
 - **Fim:** quando o jogo avisa, quando o jogo fecha ou depois de 45 min sem eventos. O aviso espera o último clip ser gravado.

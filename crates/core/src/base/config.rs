@@ -156,7 +156,7 @@ impl TriggerSet {
                 Kind::Victory => self.victory,
                 Kind::Defeat => self.defeat,
                 Kind::MatchStart | Kind::MatchEnd => false,
-                Kind::Manual | Kind::Voice => true,
+                Kind::Manual | Kind::Voice | Kind::ManualLong | Kind::Marker => true,
             }
     }
 }
@@ -180,7 +180,17 @@ pub struct OverlayCfg {
     /// Som curto junto do aviso: `tela-cheia` (só quando o jogo está em tela cheia exclusiva e a
     /// janela não aparece), `sempre` ou `nunca`.
     pub sound: String,
+    /// Som ao salvar um clip, mesmo com os avisos na tela desligados: `nenhum`, `bipe` (do Windows),
+    /// `retro` (melodia de 8 bits) ou `voz` (diz "clipe salvo").
+    pub clip_sound: String,
+    /// Visual do aviso na tela: `padrao` ou `pixel` (blocos, como um jogo antigo).
+    pub style: String,
 }
+
+/// Sons aceitos em [`OverlayCfg::clip_sound`].
+pub const CLIP_SOUNDS: [&str; 4] = ["nenhum", "bipe", "retro", "voz"];
+/// Estilos aceitos em [`OverlayCfg::style`].
+pub const OVERLAY_STYLES: [&str; 2] = ["padrao", "pixel"];
 
 /// Cantos aceitos em [`OverlayCfg::corner`].
 pub const OVERLAY_CORNERS: [&str; 4] = ["topo-direita", "topo-esquerda", "baixo-direita", "baixo-esquerda"];
@@ -189,7 +199,7 @@ pub const OVERLAY_SIZES: [&str; 3] = ["pequeno", "medio", "grande"];
 
 impl Default for OverlayCfg {
     fn default() -> Self {
-        Self { enabled: false, corner: "topo-direita".into(), size: "medio".into(), secs: 6, margin: 24, opacity: 92, sound: "tela-cheia".into() }
+        Self { enabled: false, corner: "topo-direita".into(), size: "medio".into(), secs: 6, margin: 24, opacity: 92, sound: "tela-cheia".into(), clip_sound: "retro".into(), style: "padrao".into() }
     }
 }
 
@@ -230,10 +240,14 @@ pub struct PubgCfg {
     pub enabled: bool,
 }
 
+/// Liga o reconhecimento por tela dos jogos adicionados (o do PUBG tem o interruptor dele).
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
     pub pubg: PubgCfg,
+    /// Reconhecimento por tela dos jogos adicionados que têm modelos treinados.
+    pub screen_enabled: bool,
     pub triggers: GameTriggers,
     pub audio: AudioCfg,
     pub voice: VoiceCfg,
@@ -270,11 +284,21 @@ pub struct Config {
     /// "sistema": atalho registrado no Windows (mais discreto; a tecla NÃO chega ao jogo).
     /// "leitura": consulta o teclado a cada 30 ms (a tecla continua chegando ao jogo).
     pub hotkey_mode: String,
+    /// Tecla que marca início e fim de partida nos jogos sem reconhecimento. 0 = desligada.
+    pub match_hotkey_vk: i32,
+    /// Tecla do clip longo (mais segundos antes). 0 = desligada.
+    pub long_hotkey_vk: i32,
+    /// Segundos antes no clip longo (limitado pelo buffer).
+    pub long_pre_secs: u64,
+    /// Tecla que marca um momento sem salvar clip. 0 = desligada.
+    pub marker_hotkey_vk: i32,
     /// "auto", "nvidia", "amd" ou "intel".
     pub gpu: String,
     /// Nome do encoder H.264 de hardware. Vazio = o da GPU escolhida.
     pub encoder: String,
     /// Executáveis que você disse que são jogos (gravados com F8 e voz).
+    /// Limite de disco para os clips, em GB. 0 = sem limite. Só avisa: nada é apagado.
+    pub storage_limit_gb: u32,
     pub custom_games: Vec<String>,
     /// Executáveis que você disse que não são jogos.
     pub ignored_programs: Vec<String>,
@@ -291,6 +315,7 @@ impl Default for Config {
             output_dir: default_output_dir(),
             folders: GameFolders::default(),
             pubg: PubgCfg::default(),
+            screen_enabled: false,
             triggers: GameTriggers::default(),
             audio: AudioCfg::default(),
             voice: VoiceCfg::default(),
@@ -299,14 +324,19 @@ impl Default for Config {
             max_clip_secs: 0, fps: 0, bitrate_kbps: 0, resolution: 0,
             manual_enabled: true,
             auto_enabled: true,
-            theme: "carta-registro".into(),
+            theme: "rack-audio".into(),
             record_raw: false,
             overlay: OverlayCfg::default(),
             separate_matches: true,
             hotkey_vk: 0x77,
             hotkey_mode: "sistema".into(),
+            match_hotkey_vk: 0x78,
+            long_hotkey_vk: 0,
+            long_pre_secs: 120,
+            marker_hotkey_vk: 0,
             gpu: "auto".into(),
             encoder: String::new(),
+            storage_limit_gb: 0,
             custom_games: Vec::new(),
             ignored_programs: Vec::new(),
             cs2_port: 3000,
@@ -341,7 +371,22 @@ pub struct Preset {
 }
 
 /// Temas da tela de configuração, na ordem do seletor.
-pub const THEMES: [&str; 17] = ["instrumentacao", "carta-registro", "avionica", "rack-audio", "cartao-perfurado", "suico", "brutalista", "carta-nautica", "lcd", "prancha", "instrumentacao-escuro", "carta-registro-escuro", "cartao-perfurado-escuro", "suico-escuro", "brutalista-escuro", "carta-nautica-escuro", "lcd-escuro"];
+pub const THEMES: [&str; 8] = ["rack-audio", "rack-claro", "grafite-azul", "neve-azul", "floresta", "ambar", "alto-contraste-escuro", "alto-contraste-claro"];
+
+/// O tema novo que substitui um dos 17 antigos (quem já usava um deles passa para o parecido).
+/// Nome desconhecido volta ao padrão, o Rack de áudio.
+pub fn migrate_theme(old: &str) -> &'static str {
+    match old {
+        "suico" | "instrumentacao" | "lcd" => "rack-claro",
+        "avionica" | "carta-nautica-escuro" | "carta-registro-escuro" | "cartao-perfurado-escuro" | "prancha" => "grafite-azul",
+        "carta-nautica" | "carta-registro" | "cartao-perfurado" => "neve-azul",
+        "lcd-escuro" => "floresta",
+        "instrumentacao-escuro" => "ambar",
+        "brutalista-escuro" => "alto-contraste-escuro",
+        "brutalista" => "alto-contraste-claro",
+        new => THEMES.iter().find(|t| **t == new).copied().unwrap_or("rack-audio"),
+    }
+}
 
 /// Alturas de saída aceitas (0 = a do jogo).
 pub const RESOLUTIONS: [u32; 6] = [0, 480, 720, 900, 1080, 1440];
@@ -445,7 +490,19 @@ impl Config {
         if !(1..=254).contains(&self.hotkey_vk) {
             e.push("Tecla de atalho inválida.".into());
         }
+        if ![self.match_hotkey_vk, self.long_hotkey_vk, self.marker_hotkey_vk].iter().all(|k| (0..=254).contains(k)) {
+            e.push("Tecla de atalho inválida.".into());
+        }
+        if !(5..=3600).contains(&self.long_pre_secs) {
+            e.push("O clip longo deve voltar entre 5 e 3600 segundos.".into());
+        }
         let o = &self.overlay;
+        if !CLIP_SOUNDS.contains(&o.clip_sound.as_str()) {
+            e.push("Som ao salvar clip inválido.".into());
+        }
+        if !OVERLAY_STYLES.contains(&o.style.as_str()) {
+            e.push("Estilo do aviso inválido.".into());
+        }
         if !OVERLAY_CORNERS.contains(&o.corner.as_str()) {
             e.push("Canto do aviso inválido.".into());
         }
@@ -469,7 +526,11 @@ impl Config {
 
     pub fn load(path: &Path) -> anyhow::Result<Self> {
         match std::fs::read_to_string(path) {
-            Ok(s) => Ok(toml::from_str(&s)?),
+            Ok(s) => {
+                let mut c: Self = toml::from_str(&s)?;
+                c.theme = migrate_theme(&c.theme).into();
+                Ok(c)
+            }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
             Err(e) => Err(e.into()),
         }
@@ -599,6 +660,23 @@ mod tests {
         assert!(c.validate().iter().any(|m| m.contains("Mixer sem nenhuma fonte")));
         c.audio.mode = "none".into(); c.audio.bitrate_kbps = 100;
         assert!(c.validate().iter().any(|m| m.contains("Bitrate de áudio")));
+    }
+
+    #[test]
+    fn temas_antigos_migram_para_um_dos_novos() {
+        for old in ["instrumentacao", "carta-registro", "avionica", "cartao-perfurado", "suico", "brutalista", "carta-nautica", "lcd", "prancha", "instrumentacao-escuro", "carta-registro-escuro", "cartao-perfurado-escuro", "suico-escuro", "brutalista-escuro", "carta-nautica-escuro", "lcd-escuro"] {
+            assert!(THEMES.contains(&migrate_theme(old)), "{old} não migra");
+        }
+        assert_eq!(migrate_theme("rack-audio"), "rack-audio");
+        assert_eq!(migrate_theme("floresta"), "floresta", "tema novo fica como está");
+        assert_eq!(migrate_theme("nome-que-nao-existe"), "rack-audio");
+        let dir = std::env::temp_dir().join(format!("cr-theme-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("config.toml");
+        std::fs::write(&file, "theme = \"lcd-escuro\"
+").unwrap();
+        assert_eq!(Config::load(&file).unwrap().theme, "floresta");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -1,0 +1,9 @@
+/* Cores dos temas (lidas por look.rs). O Rack de áudio é a referência e fica como foi desenhado. */
+html[data-theme=rack-audio]{--bg:#1f1f1f;--surface:#2a2a2a;--surface2:#363636;--text:#f0f0ec;--muted:#b9b9b2;--line:#474744;--accent:#ff5563;--on-accent:#1a0406}
+html[data-theme=rack-claro]{--bg:#efefec;--surface:#ffffff;--surface2:#e6e6e2;--text:#1c1c1a;--muted:#585854;--line:#a9a9a3;--accent:#d92b3d;--on-accent:#ffffff}
+html[data-theme=grafite-azul]{--bg:#13171d;--surface:#1b2029;--surface2:#252c38;--text:#e8edf4;--muted:#a4afbf;--line:#46526a;--accent:#5aa9ff;--on-accent:#07182b}
+html[data-theme=neve-azul]{--bg:#eef2f7;--surface:#ffffff;--surface2:#e2e8f0;--text:#16202e;--muted:#4a586b;--line:#9aa8bb;--accent:#1c6fd6;--on-accent:#ffffff}
+html[data-theme=floresta]{--bg:#121a16;--surface:#1a2520;--surface2:#24332b;--text:#e6f0ea;--muted:#a3b7ab;--line:#3f5a4b;--accent:#3ddc84;--on-accent:#04180d}
+html[data-theme=ambar]{--bg:#181510;--surface:#221e16;--surface2:#2e281c;--text:#f1ebdd;--muted:#bdb39c;--line:#574e3a;--accent:#ffb000;--on-accent:#1a1100}
+html[data-theme=alto-contraste-escuro]{--bg:#000000;--surface:#0d0d0d;--surface2:#1a1a1a;--text:#ffffff;--muted:#d0d0d0;--line:#8a8a8a;--accent:#ffe600;--on-accent:#000000}
+html[data-theme=alto-contraste-claro]{--bg:#ffffff;--surface:#ffffff;--surface2:#eeeeee;--text:#000000;--muted:#2e2e2e;--line:#595959;--accent:#0033cc;--on-accent:#ffffff}
