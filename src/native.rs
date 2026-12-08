@@ -64,6 +64,45 @@ fn latest_clips(engine: &Engine) -> Vec<Clip> {
     clips
 }
 
+/// Um print automático: tela, seção das configurações, tema só para desenhar e tamanho da janela.
+struct Shot {
+    name: String,
+    screen: Screen,
+    section: Option<usize>,
+    theme: Option<&'static str>,
+    size: [f32; 2],
+}
+
+/// Tira os prints de todas as telas e fecha a janela (`CLUTCH_PRINTS=pasta`, só para a revisão de UX).
+/// O próprio app lê os pixels da janela: não depende de captura de tela externa.
+struct Prints {
+    dir: PathBuf,
+    steps: Vec<Shot>,
+    at: usize,
+    frames: u32,
+    asked: bool,
+    done: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl Prints {
+    fn new(dir: PathBuf) -> Self {
+        let mut steps = Vec::new();
+        for (label, size) in [("largo", [1280.0, 800.0]), ("estreito", [760.0, 640.0])] {
+            steps.push(Shot { name: format!("{label}-01-inicio"), screen: Screen::Home, section: None, theme: None, size });
+            steps.push(Shot { name: format!("{label}-02-biblioteca"), screen: Screen::Library, section: None, theme: None, size });
+            for (i, name) in crate::settings::SECTIONS.iter().enumerate() {
+                steps.push(Shot { name: format!("{label}-{:02}-config-{}", 3 + i, name.to_lowercase().replace(' ', "-")), screen: Screen::Settings, section: Some(i), theme: None, size });
+            }
+            steps.push(Shot { name: format!("{label}-14-guia"), screen: Screen::Guide, section: None, theme: None, size });
+        }
+        // O Início em cada tema, só no desenho (a configuração salva não muda).
+        for t in THEMES {
+            steps.push(Shot { name: format!("tema-{t}"), screen: Screen::Home, section: None, theme: Some(t), size: [1280.0, 800.0] });
+        }
+        Self { dir, steps, at: 0, frames: 0, asked: false, done: Arc::default() }
+    }
+}
+
 struct App {
     engine: Arc<Engine>,
     screen: Screen,
@@ -81,6 +120,7 @@ struct App {
     fullscreen: bool,
     /// Barra lateral recolhida pelo usuário (só ícones), mesmo com a janela larga.
     collapsed: bool,
+    prints: Option<Prints>,
 }
 
 impl App {
@@ -298,6 +338,49 @@ impl App {
     }
 }
 
+impl App {
+    /// Um passo por vez: põe a tela, espera ela assentar, pede os pixels, salva o PNG e segue.
+    fn drive_prints(&mut self, ctx: &egui::Context) {
+        let Some(mut pr) = self.prints.take() else { return };
+        let Some(step) = pr.steps.get(pr.at) else {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            return;
+        };
+        if pr.frames == 0 {
+            self.screen = step.screen;
+            if let Some(i) = step.section {
+                let engine = self.engine.clone();
+                self.settings.get_or_insert_with(|| Settings::new(&engine)).go_to(i);
+            }
+            if let Some(t) = step.theme {
+                self.theme = t.to_string();
+            } else if step.screen != Screen::Settings {
+                self.theme = self.engine.config().theme;
+            }
+            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(step.size[0], step.size[1])));
+        }
+        pr.frames += 1;
+        ctx.request_repaint();
+        // Miniaturas e a janela precisam de uns quadros para assentar.
+        if !pr.asked && pr.frames >= 120 {
+            pr.asked = true;
+            let (path, done) = (pr.dir.join(format!("{}.png", step.name)), pr.done.clone());
+            let _ = std::fs::create_dir_all(&pr.dir);
+            ctx.request_screenshot(move |image| {
+                if let Some(png) = image::RgbaImage::from_raw(image.width() as u32, image.height() as u32, image.as_raw().to_vec()) {
+                    let _ = png.save(path);
+                }
+                done.store(true, std::sync::atomic::Ordering::SeqCst);
+            });
+        }
+        if pr.asked && pr.done.swap(false, std::sync::atomic::Ordering::SeqCst) {
+            pr.at += 1;
+            (pr.frames, pr.asked) = (0, false);
+        }
+        self.prints = Some(pr);
+    }
+}
+
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         if self.loaded.elapsed() > Duration::from_secs(10) {
@@ -305,6 +388,7 @@ impl eframe::App for App {
             self.loaded = Instant::now();
         }
         look::apply(ui.ctx(), &self.theme, &mut self.fonts);
+        self.drive_prints(ui.ctx());
         let p = look::palette(&self.theme);
         // As fontes novas só valem no quadro seguinte.
         // O estado do jogo muda sem clique: redesenha uma vez por segundo.
@@ -387,7 +471,7 @@ fn run_window(engine: Arc<Engine>) -> eframe::Result {
             look::apply(&cc.egui_ctx, &theme, &mut fonts);
             let clips = latest_clips(&engine);
             let thumbs = Thumbs::new(&cc.egui_ctx);
-            Ok(Box::new(App { engine, screen: Screen::Home, theme, fonts, clips, loaded: Instant::now(), error: None, settings: None, library: None, thumbs, submenu: true, fullscreen: false, collapsed: false }))
+            Ok(Box::new(App { engine, screen: Screen::Home, theme, fonts, clips, loaded: Instant::now(), error: None, settings: None, library: None, thumbs, submenu: true, fullscreen: false, collapsed: false, prints: std::env::var_os("CLUTCH_PRINTS").map(|d| Prints::new(d.into())) }))
         }),
     )
 }

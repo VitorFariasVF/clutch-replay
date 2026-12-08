@@ -168,7 +168,9 @@ pub fn apply(ctx: &egui::Context, theme: &str, fonts: &mut String) {
     CARD_RADIUS.store(card, Relaxed);
     CONTROL_RADIUS.store(control, Relaxed);
     STROKE_TENTHS.store(stroke, Relaxed);
-    let dark = u32::from(p.bg.r()) + u32::from(p.bg.g()) + u32::from(p.bg.b()) < 384;
+    // Pela luminância, não pela soma dos canais: o fundo verde do LCD é claro, e tratá-lo como escuro
+    // deixava a marca das caixas de seleção quase invisível.
+    let dark = luminance(p.bg) < 0.18;
     let mut v = if dark { egui::Visuals::dark() } else { egui::Visuals::light() };
     v.panel_fill = p.bg;
     v.window_fill = p.surface;
@@ -188,6 +190,10 @@ pub fn apply(ctx: &egui::Context, theme: &str, fonts: &mut String) {
         w.weak_bg_fill = p.surface2;
         w.corner_radius = CornerRadius::same(control);
         w.bg_stroke = Stroke::new(stroke_width(), p.line);
+    }
+    // Marcas, setas e ícones dos controles na cor do texto do tema, em qualquer estado.
+    for w in [&mut v.widgets.noninteractive, &mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
+        w.fg_stroke = Stroke::new(1.5, p.text);
     }
     v.widgets.hovered.bg_stroke = Stroke::new(stroke_width(), p.accent);
     v.widgets.active.bg_stroke = Stroke::new(stroke_width() + 0.5, p.accent);

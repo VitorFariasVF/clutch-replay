@@ -530,7 +530,7 @@ impl ClipsView {
     fn clips(&mut self, ui: &mut egui::Ui, engine: &Engine, group: usize, p: Palette, thumbs: &mut Thumbs) {
         let g = self.groups[group].clone();
         let query = self.query.trim().to_lowercase();
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(look::strong(format!("{} · {}", g.title, g.detail)));
             if g.is_match {
                 if ui.button("Renomear").clicked() {
@@ -576,13 +576,13 @@ impl ClipsView {
                 self.open(path.clone());
             }
         }
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(format!("{} · {:.0} s", shown.name, shown.secs));
             if ui.add(look::primary(p, "Assistir no player do Windows")).clicked() {
                 self.stop();
                 self.open(path.clone());
             }
-            if self.player.is_none() && ui.button("Player do app (cortar, quadro a quadro, treinar)").clicked() {
+            if self.player.is_none() && ui.button("Player do app (cortar e treinar)").clicked() {
                 self.play(ui.ctx(), engine, &shown.file);
             }
             if let Some(dir) = path.parent() {

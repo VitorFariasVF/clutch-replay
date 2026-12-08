@@ -241,7 +241,8 @@ impl Settings {
         let top = ui.cursor().top();
         let mut on_screen = None;
         let area = egui::ScrollArea::vertical().id_salt("config").auto_shrink([false, false]).show(ui, |ui| {
-            ui.set_max_width(984.0);
+            // Folga para a barra de rolagem, que flutua sobre o conteúdo e cortava a borda dos cartões.
+            ui.set_max_width((ui.available_width() - 14.0).min(984.0));
             let mut shown = 0;
             for (i, title) in SECTIONS.iter().enumerate() {
                 if !query.is_empty() && !plain(&format!("{title} {}", WORDS[i])).contains(&query) {
@@ -685,7 +686,7 @@ impl Settings {
         look::row(ui, p, "Tempo na tela (s)", "", |ui| look::stepper(ui, &mut o.secs, 2, 30));
         look::row(ui, p, "Margem da borda (px)", "", |ui| look::stepper(ui, &mut o.margin, 0, 400));
         look::row(ui, p, "Opacidade (%)", "", |ui| look::stepper(ui, &mut o.opacity, 30, 100));
-        look::row(ui, p, "Som", "", |ui| {
+        look::row(ui, p, "Som dos avisos na tela", "Quando o aviso aparece na tela, ou só quando não puder aparecer.", |ui| {
             choice(ui, "som", &mut o.sound, &[("tela-cheia".into(), "Só se o aviso não puder aparecer".into()), ("sempre".into(), "Sempre".into()), ("nunca".into(), "Nunca".into())]);
             if ui.button("Testar aviso").clicked() {
                 engine.overlay_test();
