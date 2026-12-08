@@ -166,14 +166,10 @@ impl App {
                     ui.vertical(|ui| {
                         ui.set_width(180.0);
                         let size = egui::vec2(180.0, 101.0);
-                        match &thumb {
-                            Some(t) => {
-                                ui.add(egui::Image::new((t.id(), size)).corner_radius(look::control_radius()));
-                            }
-                            None => {
-                                let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
-                                ui.painter().rect_filled(rect, 8, p.surface2);
-                            }
+                        let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+                        ui.painter().rect_filled(rect, look::control_radius(), p.surface2);
+                        if let Some(t) = &thumb {
+                            look::thumb(ui.painter(), rect, t);
                         }
                         ui.label(look::strong(&clip.name));
                         ui.label(RichText::new(&clip.detail).small().color(p.muted));

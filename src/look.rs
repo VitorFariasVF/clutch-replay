@@ -276,6 +276,20 @@ pub fn icon(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color32) {
     }
 }
 
+/// Miniatura inteira dentro de `rect`, sem esticar: o vídeo que não é 16:9 (jogo em janela 4:3, por
+/// exemplo) fica centralizado com faixas pretas dos lados.
+pub fn thumb(painter: &egui::Painter, rect: Rect, texture: &egui::TextureHandle) {
+    let radius = CornerRadius::same(control_radius());
+    painter.rect_filled(rect, radius, Color32::BLACK);
+    let [w, h] = texture.resolution();
+    let scale = (rect.width() / w.max(1) as f32).min(rect.height() / h.max(1) as f32);
+    let shown = Rect::from_center_size(rect.center(), vec2(w as f32, h as f32) * scale);
+    let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+    // Os cantos redondos só valem quando a imagem ocupa o quadro todo.
+    let radius = if (shown.width() - rect.width()).abs() < 1.0 && (shown.height() - rect.height()).abs() < 1.0 { radius } else { CornerRadius::ZERO };
+    painter.add(egui::epaint::RectShape::filled(shown, radius, Color32::WHITE).with_texture(texture.id(), uv));
+}
+
 /// Estrela de cinco pontas, cheia ou só o contorno (desenhada: as fontes dos temas variam).
 pub fn star(painter: &egui::Painter, center: egui::Pos2, radius: f32, color: Color32, filled: bool) {
     let points: Vec<egui::Pos2> = (0..10)

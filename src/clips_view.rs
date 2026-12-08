@@ -568,7 +568,7 @@ impl ClipsView {
             let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
             ui.painter().rect_filled(rect, 8, p.surface2);
             if let Some(t) = thumbs.get(ui.ctx(), &path) {
-                egui::Image::new((t.id(), size)).corner_radius(look::control_radius()).paint_at(ui, rect);
+                look::thumb(ui.painter(), rect, t);
             }
             ui.painter().circle_filled(rect.center(), 30.0, egui::Color32::from_black_alpha(160));
             ui.painter().add(egui::Shape::convex_polygon(vec![rect.center() + egui::vec2(-9.0, -13.0), rect.center() + egui::vec2(15.0, 0.0), rect.center() + egui::vec2(-9.0, 13.0)], egui::Color32::WHITE, egui::Stroke::NONE));
