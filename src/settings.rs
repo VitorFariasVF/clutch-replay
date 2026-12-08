@@ -148,7 +148,7 @@ const WORDS: [&str; 11] = [
     "jogos pasta cs2 integração pubg calibração adicionados",
     "armazenamento disco espaço limite pasta base",
     "placa de vídeo gpu encoder",
-    "avisos tela canto tamanho opacidade som",
+    "avisos tela canto tamanho opacidade som clip salvo voz retrô pixel estilo",
     "diagnóstico fontes registro log dados crus",
     "sistema atualização iniciar com o windows encerrar",
 ];
@@ -669,7 +669,15 @@ impl Settings {
 
     fn overlay(&mut self, ui: &mut egui::Ui, p: Palette, engine: &Engine) {
         let o = &mut self.draft.overlay;
+        // O som não abre janela nenhuma: não pesa no jogo e funciona com os avisos desligados.
+        look::row(ui, p, "Som ao salvar um clip", "Toca quando o clip termina de ser salvo, mesmo com os avisos na tela desligados.", |ui| {
+            choice(ui, "som-clip", &mut o.clip_sound, &[("nenhum".into(), "Nenhum".into()), ("bipe".into(), "Bipe do Windows".into()), ("retro".into(), "Retrô (8 bits)".into()), ("voz".into(), "Voz: \"Clipe salvo\"".into())]);
+            if ui.button("Testar som").clicked() {
+                clutch_core::overlay::play_saved(&o.clip_sound);
+            }
+        });
         look::row(ui, p, "Avisos na tela", "Podem causar lag no jogo quando a janela aparece ou some.", |ui| look::switch(ui, p, &mut o.enabled, "Avisos na tela"));
+        look::row(ui, p, "Estilo do aviso", "Pixelado: moldura em blocos e letras de jogo antigo.", |ui| choice(ui, "estilo-aviso", &mut o.style, &[("padrao".into(), "Padrão".into()), ("pixel".into(), "Pixelado".into())]));
         look::row(ui, p, "Canto e tamanho", "", |ui| {
             choice(ui, "canto", &mut o.corner, &[("topo-direita".into(), "Topo, direita".into()), ("topo-esquerda".into(), "Topo, esquerda".into()), ("baixo-direita".into(), "Baixo, direita".into()), ("baixo-esquerda".into(), "Baixo, esquerda".into())]);
             choice(ui, "tamanho", &mut o.size, &[("pequeno".into(), "Pequeno".into()), ("medio".into(), "Médio".into()), ("grande".into(), "Grande".into())]);

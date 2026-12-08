@@ -30,7 +30,7 @@ const GUIDE: [(&str, &[&str]); 10] = [
     ("Qualidade e desempenho", &[
         "Num PC bom: 1080p, 60 FPS, até 20 Mb/s. Mais que isso pesa no jogo, no disco e na RAM.",
         "Mudar o vídeo esvazia o que estava no buffer.",
-        "Os avisos na tela podem causar lag, por isso vêm desligados.",
+        "Os avisos na tela podem causar lag, por isso vêm desligados. O som de clip salvo (bipe, retrô de 8 bits ou voz) não pesa e funciona sem eles; escolha em Avisos na tela.",
         "Em Armazenamento, defina um limite de espaço para ser avisado. O app não apaga clips sozinho.",
     ]),
     ("Jogos fora da lista", &[

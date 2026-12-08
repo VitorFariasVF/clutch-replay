@@ -98,6 +98,9 @@ impl Engine {
         let obs = {
             let (cfg, toast_tx) = (cfg.clone(), Mutex::new(toast_tx.clone()));
             Observer(Some(Arc::new(move |n: &Notice| {
+                if matches!(n, Notice::ClipSaved { .. }) {
+                    crate::overlay::play_saved(&cfg.read().unwrap().overlay.clip_sound);
+                }
                 if let Some(t) = crate::overlay::toast_for(n, &cfg.read().unwrap()) {
                     let _ = toast_tx.lock().unwrap().send(t);
                 }
@@ -164,6 +167,11 @@ impl Engine {
     /// Marca o início ou o fim da partida num jogo sem reconhecimento.
     pub fn toggle_match(&self) {
         hotkey::toggle_match(&self.game, &self.tx, &self.match_open);
+    }
+
+    /// Toca o som de "clip salvo" escolhido na configuração (botão de teste).
+    pub fn test_clip_sound(&self) {
+        crate::overlay::play_saved(&self.config().overlay.clip_sound);
     }
 
     /// Mostra um aviso de teste com a configuração atual (posição, tamanho, tempo).

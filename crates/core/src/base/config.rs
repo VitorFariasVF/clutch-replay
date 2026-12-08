@@ -180,7 +180,17 @@ pub struct OverlayCfg {
     /// Som curto junto do aviso: `tela-cheia` (só quando o jogo está em tela cheia exclusiva e a
     /// janela não aparece), `sempre` ou `nunca`.
     pub sound: String,
+    /// Som ao salvar um clip, mesmo com os avisos na tela desligados: `nenhum`, `bipe` (do Windows),
+    /// `retro` (melodia de 8 bits) ou `voz` (diz "clipe salvo").
+    pub clip_sound: String,
+    /// Visual do aviso na tela: `padrao` ou `pixel` (blocos, como um jogo antigo).
+    pub style: String,
 }
+
+/// Sons aceitos em [`OverlayCfg::clip_sound`].
+pub const CLIP_SOUNDS: [&str; 4] = ["nenhum", "bipe", "retro", "voz"];
+/// Estilos aceitos em [`OverlayCfg::style`].
+pub const OVERLAY_STYLES: [&str; 2] = ["padrao", "pixel"];
 
 /// Cantos aceitos em [`OverlayCfg::corner`].
 pub const OVERLAY_CORNERS: [&str; 4] = ["topo-direita", "topo-esquerda", "baixo-direita", "baixo-esquerda"];
@@ -189,7 +199,7 @@ pub const OVERLAY_SIZES: [&str; 3] = ["pequeno", "medio", "grande"];
 
 impl Default for OverlayCfg {
     fn default() -> Self {
-        Self { enabled: false, corner: "topo-direita".into(), size: "medio".into(), secs: 6, margin: 24, opacity: 92, sound: "tela-cheia".into() }
+        Self { enabled: false, corner: "topo-direita".into(), size: "medio".into(), secs: 6, margin: 24, opacity: 92, sound: "tela-cheia".into(), clip_sound: "retro".into(), style: "padrao".into() }
     }
 }
 
@@ -472,6 +482,12 @@ impl Config {
             e.push("O clip longo deve voltar entre 5 e 3600 segundos.".into());
         }
         let o = &self.overlay;
+        if !CLIP_SOUNDS.contains(&o.clip_sound.as_str()) {
+            e.push("Som ao salvar clip inválido.".into());
+        }
+        if !OVERLAY_STYLES.contains(&o.style.as_str()) {
+            e.push("Estilo do aviso inválido.".into());
+        }
         if !OVERLAY_CORNERS.contains(&o.corner.as_str()) {
             e.push("Canto do aviso inválido.".into());
         }
