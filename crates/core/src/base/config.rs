@@ -371,7 +371,22 @@ pub struct Preset {
 }
 
 /// Temas da tela de configuração, na ordem do seletor.
-pub const THEMES: [&str; 17] = ["instrumentacao", "carta-registro", "avionica", "rack-audio", "cartao-perfurado", "suico", "brutalista", "carta-nautica", "lcd", "prancha", "instrumentacao-escuro", "carta-registro-escuro", "cartao-perfurado-escuro", "suico-escuro", "brutalista-escuro", "carta-nautica-escuro", "lcd-escuro"];
+pub const THEMES: [&str; 8] = ["rack-audio", "rack-claro", "grafite-azul", "neve-azul", "floresta", "ambar", "alto-contraste-escuro", "alto-contraste-claro"];
+
+/// O tema novo que substitui um dos 17 antigos (quem já usava um deles passa para o parecido).
+/// Nome desconhecido volta ao padrão, o Rack de áudio.
+pub fn migrate_theme(old: &str) -> &'static str {
+    match old {
+        "suico" | "instrumentacao" | "lcd" => "rack-claro",
+        "avionica" | "carta-nautica-escuro" | "carta-registro-escuro" | "cartao-perfurado-escuro" | "prancha" => "grafite-azul",
+        "carta-nautica" | "carta-registro" | "cartao-perfurado" => "neve-azul",
+        "lcd-escuro" => "floresta",
+        "instrumentacao-escuro" => "ambar",
+        "brutalista-escuro" => "alto-contraste-escuro",
+        "brutalista" => "alto-contraste-claro",
+        new => THEMES.iter().find(|t| **t == new).copied().unwrap_or("rack-audio"),
+    }
+}
 
 /// Alturas de saída aceitas (0 = a do jogo).
 pub const RESOLUTIONS: [u32; 6] = [0, 480, 720, 900, 1080, 1440];
@@ -511,7 +526,11 @@ impl Config {
 
     pub fn load(path: &Path) -> anyhow::Result<Self> {
         match std::fs::read_to_string(path) {
-            Ok(s) => Ok(toml::from_str(&s)?),
+            Ok(s) => {
+                let mut c: Self = toml::from_str(&s)?;
+                c.theme = migrate_theme(&c.theme).into();
+                Ok(c)
+            }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
             Err(e) => Err(e.into()),
         }
@@ -641,6 +660,23 @@ mod tests {
         assert!(c.validate().iter().any(|m| m.contains("Mixer sem nenhuma fonte")));
         c.audio.mode = "none".into(); c.audio.bitrate_kbps = 100;
         assert!(c.validate().iter().any(|m| m.contains("Bitrate de áudio")));
+    }
+
+    #[test]
+    fn temas_antigos_migram_para_um_dos_novos() {
+        for old in ["instrumentacao", "carta-registro", "avionica", "cartao-perfurado", "suico", "brutalista", "carta-nautica", "lcd", "prancha", "instrumentacao-escuro", "carta-registro-escuro", "cartao-perfurado-escuro", "suico-escuro", "brutalista-escuro", "carta-nautica-escuro", "lcd-escuro"] {
+            assert!(THEMES.contains(&migrate_theme(old)), "{old} não migra");
+        }
+        assert_eq!(migrate_theme("rack-audio"), "rack-audio");
+        assert_eq!(migrate_theme("floresta"), "floresta", "tema novo fica como está");
+        assert_eq!(migrate_theme("nome-que-nao-existe"), "rack-audio");
+        let dir = std::env::temp_dir().join(format!("cr-theme-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("config.toml");
+        std::fs::write(&file, "theme = \"lcd-escuro\"
+").unwrap();
+        assert_eq!(Config::load(&file).unwrap().theme, "floresta");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

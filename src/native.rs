@@ -97,7 +97,9 @@ impl Prints {
         }
         // O Início em cada tema, só no desenho (a configuração salva não muda).
         for t in THEMES {
-            steps.push(Shot { name: format!("tema-{t}"), screen: Screen::Home, section: None, theme: Some(t), size: [1280.0, 800.0] });
+            steps.push(Shot { name: format!("tema-{t}-1-inicio"), screen: Screen::Home, section: None, theme: Some(t), size: [1280.0, 800.0] });
+            steps.push(Shot { name: format!("tema-{t}-2-biblioteca"), screen: Screen::Library, section: None, theme: Some(t), size: [1280.0, 800.0] });
+            steps.push(Shot { name: format!("tema-{t}-3-config"), screen: Screen::Settings, section: Some(10), theme: Some(t), size: [1280.0, 800.0] });
         }
         Self { dir, steps, at: 0, frames: 0, asked: false, done: Arc::default() }
     }
@@ -408,7 +410,6 @@ impl eframe::App for App {
         egui::Panel::left("nav").exact_size(if icons { 64.0 } else { 230.0 }).frame(egui::Frame::new().fill(p.surface).inner_margin(if icons { 8 } else { 12 })).show(ui, |ui| self.sidebar(ui, p));
         }
         egui::CentralPanel::default().frame(egui::Frame::new().fill(p.bg)).show(ui, |ui| {
-            look::background(ui.painter(), ui.max_rect(), &self.theme);
             egui::Frame::new().inner_margin(egui::Margin::symmetric(if look::narrow(ui) { 12 } else { 28 }, 12)).show(ui, |ui| {
                 if let Some(e) = &self.error {
                     ui.colored_label(p.accent, e);
@@ -421,7 +422,9 @@ impl eframe::App for App {
                     // Criadas só quando abertas: listar microfones e ler a biblioteca custa um pouco.
                     Screen::Settings => {
                         self.settings.get_or_insert_with(|| Settings::new(&engine)).show(ui, &engine, p);
-                        self.theme = engine.config().theme;
+                        if self.prints.is_none() {
+                            self.theme = engine.config().theme;
+                        }
                     }
                     Screen::Library => self.library.get_or_insert_with(|| ClipsView::new(&engine)).show(ui, &engine, p, &mut self.thumbs),
                     Screen::Guide => {

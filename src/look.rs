@@ -40,11 +40,11 @@ pub fn stroke_width() -> f32 {
 }
 
 /// (canto do cartão, canto do controle, borda em décimos de ponto). O Rack de áudio é a referência:
-/// cantos redondos e borda fina. Os temas técnicos ficam mais retos e o brutalista, seco e grosso.
+/// cantos redondos e borda fina. Os de alto contraste usam borda grossa.
 fn shape(theme: &str) -> (u8, u8, u8) {
-    match base(theme) {
-        "brutalista" => (4, 3, 20),
-        "lcd" | "prancha" | "instrumentacao" | "cartao-perfurado" => (6, 4, 15),
+    match theme {
+        // Borda grossa: o ponto desses temas é enxergar bem.
+        "alto-contraste-escuro" | "alto-contraste-claro" => (6, 4, 20),
         _ => (10, 8, 10),
     }
 }
@@ -90,32 +90,28 @@ fn find(theme: &str) -> Option<Palette> {
     let block = CSS.lines().find(|l| l.starts_with(&prefix))?;
     let c = |n| color(block, n);
     let (surface, text) = (c("surface")?, c("text")?);
-    Some(Palette { bg: c("bg")?, surface, surface2: c("surface2")?, text, muted: c("muted")?, line: visible_line(c("line")?, surface, text), accent: c("accent")?, on_accent: c("on-accent")? })
+    // O Rack de áudio fica exatamente como foi desenhado; nos outros, a borda fraca ganha contraste.
+    let line = if theme == "rack-audio" { c("line")? } else { visible_line(c("line")?, surface, text) };
+    Some(Palette { bg: c("bg")?, surface, surface2: c("surface2")?, text, muted: c("muted")?, line, accent: c("accent")?, on_accent: c("on-accent")? })
 }
 
 pub fn palette(theme: &str) -> Palette {
-    find(theme).or_else(|| find("carta-registro")).expect("o tema padrão existe no arquivo")
-}
-
-fn base(theme: &str) -> &str {
-    theme.trim_end_matches("-escuro")
+    find(theme).or_else(|| find("rack-audio")).expect("o tema padrão existe no arquivo")
 }
 
 pub fn theme_name(theme: &str) -> String {
-    let name = match base(theme) {
-        "instrumentacao" => "Instrumentação",
-        "carta-registro" => "Carta de registro",
-        "avionica" => "Aviônica",
+    match theme {
         "rack-audio" => "Rack de áudio",
-        "cartao-perfurado" => "Cartão perfurado",
-        "suico" => "Suíço",
-        "brutalista" => "Brutalista",
-        "carta-nautica" => "Carta náutica",
-        "lcd" => "LCD portátil",
-        "prancha" => "Prancha de engenharia",
+        "rack-claro" => "Rack claro",
+        "grafite-azul" => "Grafite azul",
+        "neve-azul" => "Neve azul",
+        "floresta" => "Floresta",
+        "ambar" => "Âmbar",
+        "alto-contraste-escuro" => "Alto contraste escuro",
+        "alto-contraste-claro" => "Alto contraste claro",
         other => other,
-    };
-    if theme.ends_with("-escuro") { format!("{name} (escuro)") } else { name.to_string() }
+    }
+    .to_string()
 }
 
 pub fn bold(size: f32) -> FontId {
@@ -126,16 +122,9 @@ pub fn strong(text: impl Into<String>) -> RichText {
     RichText::new(text).font(bold(14.0))
 }
 
-/// Fontes do Windows equivalentes às de cada tema (normal, negrito).
-fn font_files(theme: &str) -> (&'static str, &'static str) {
-    match base(theme) {
-        "carta-nautica" => ("pala.ttf", "palab.ttf"),
-        "carta-registro" | "cartao-perfurado" | "lcd" => ("cour.ttf", "courbd.ttf"),
-        "avionica" => ("bahnschrift.ttf", "bahnschrift.ttf"),
-        "instrumentacao" => ("ARIALN.TTF", "ARIALNB.TTF"),
-        "prancha" => ("consola.ttf", "consolab.ttf"),
-        _ => ("arial.ttf", "arialbd.ttf"),
-    }
+/// Fonte dos temas (normal, negrito): a mesma do Rack de áudio em todos, para o app ter uma cara só.
+fn font_files(_theme: &str) -> (&'static str, &'static str) {
+    ("arial.ttf", "arialbd.ttf")
 }
 
 fn install_fonts(ctx: &egui::Context, theme: &str) {
@@ -209,36 +198,6 @@ pub fn apply(ctx: &egui::Context, theme: &str, fonts: &mut String) {
             }
         }
     });
-}
-
-/// Textura de fundo dos temas de carta: arcos (náutica) ou grade (registro e prancha).
-pub fn background(painter: &egui::Painter, rect: Rect, theme: &str) {
-    let p = palette(theme);
-    let faint = Stroke::new(1.0, p.line.gamma_multiply(0.28));
-    match base(theme) {
-        "carta-nautica" => {
-            let center = pos2(rect.right(), rect.top());
-            let reach = rect.size().length();
-            let mut r = 31.0;
-            while r < reach {
-                painter.circle_stroke(center, r, faint);
-                r += 31.0;
-            }
-        }
-        "carta-registro" | "prancha" => {
-            let mut x = rect.left();
-            while x < rect.right() {
-                painter.line_segment([pos2(x, rect.top()), pos2(x, rect.bottom())], faint);
-                x += 22.0;
-            }
-            let mut y = rect.top();
-            while y < rect.bottom() {
-                painter.line_segment([pos2(rect.left(), y), pos2(rect.right(), y)], faint);
-                y += 22.0;
-            }
-        }
-        _ => {}
-    }
 }
 
 #[derive(Clone, Copy)]
@@ -517,16 +476,33 @@ mod tests {
     use super::*;
     use clutch_core::base::config::THEMES;
 
+    /// Monta o GIF dos temas com os prints do modo CLUTCH_PRINTS: CLUTCH_PRINTS=pasta cargo test gif_dos_temas -- --ignored
+    #[test]
+    #[ignore]
+    fn gif_dos_temas() {
+        use image::{codecs::gif::{GifEncoder, Repeat}, imageops::FilterType, Delay, Frame};
+        let dir = std::path::PathBuf::from(std::env::var_os("CLUTCH_PRINTS").expect("defina CLUTCH_PRINTS"));
+        let mut encoder = GifEncoder::new_with_speed(std::fs::File::create(dir.join("temas.gif")).unwrap(), 20);
+        encoder.set_repeat(Repeat::Infinite).unwrap();
+        for t in THEMES {
+            for tela in ["1-inicio", "2-biblioteca", "3-config"] {
+                let png = image::open(dir.join(format!("tema-{t}-{tela}.png"))).unwrap().resize_exact(960, 600, FilterType::Triangle).to_rgba8();
+                encoder.encode_frame(Frame::from_parts(png, 0, 0, Delay::from_numer_denom_ms(1400, 1))).unwrap();
+            }
+        }
+    }
+
     #[test]
     fn every_theme_has_colors_and_a_readable_name() {
         for t in THEMES {
             assert!(find(t).is_some(), "tema sem cores: {t}");
             assert_ne!(theme_name(t), t, "tema sem nome: {t}");
             let p = palette(t);
-            assert!(contrast(p.line, p.surface) >= 2.2, "borda quase invisível em {t}");
+            // O Rack de áudio mantém a borda original, mais discreta.
+            assert!(contrast(p.line, p.surface) >= if t == "rack-audio" { 1.5 } else { 2.2 }, "borda quase invisível em {t}");
             assert!(contrast(p.text, p.bg) >= 6.0 && contrast(p.on_accent, p.accent) >= 4.5, "texto ilegível em {t}");
         }
-        assert_eq!(theme_name("carta-nautica-escuro"), "Carta náutica (escuro)");
+        assert_eq!(theme_name("rack-audio"), "Rack de áudio");
         assert_eq!(color("--bg:#fff;", "bg"), Some(Color32::WHITE));
     }
 }
