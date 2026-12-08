@@ -168,7 +168,18 @@ mod tests {
         let mut frames = Frames::open(&path).unwrap();
         println!("duração {:.1} s, {}x{}, de baixo para cima: {}", frames.duration, frames.w, frames.h, frames.bottom_up);
         let t = (frames.duration / 2.0).min(10.0);
-        let frame = frames.frame_at(t).expect("um quadro").scaled(320);
+        let full = frames.frame_at(t).expect("um quadro");
+        let (mut x0, mut y0, mut x1, mut y1) = (full.w, full.h, 0, 0);
+        for y in 0..full.h {
+            for x in 0..full.w {
+                let o = (y * full.w + x) * 4;
+                if u32::from(full.px[o]) + u32::from(full.px[o + 1]) + u32::from(full.px[o + 2]) > 24 {
+                    (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
+                }
+            }
+        }
+        println!("área com imagem no quadro {}x{}: x {x0}..{x1}, y {y0}..{y1}", full.w, full.h);
+        let frame = full.scaled(320);
         image::RgbaImage::from_raw(frame.w as u32, frame.h as u32, frame.px).unwrap().save(std::env::temp_dir().join("clutch-thumb.png")).unwrap();
         // leitura em sequência: conta quadros dos primeiros segundos
         let mut frames = Frames::open(&path).unwrap();

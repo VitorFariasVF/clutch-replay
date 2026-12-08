@@ -77,9 +77,9 @@ pub fn run(s: Settings, ring: SharedRing, stop: &std::sync::atomic::AtomicBool, 
             prev = cur;
             std::thread::sleep(std::time::Duration::from_millis(500));
         };
-        let (hmon, mut crop) = match found {
-            Some((m, c)) => (HMONITOR(m as *mut _), c),
-            None => (MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY), None),
+        let (hmon, mut crop, start_monitor) = match found {
+            Some((m, c, ms)) => (HMONITOR(m as *mut _), c, ms),
+            None => (MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY), None, (0, 0)),
         };
         let item: GraphicsCaptureItem = factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()?.CreateForMonitor(hmon)?;
         let size = item.Size()?;
@@ -211,6 +211,11 @@ pub fn run(s: Settings, ring: SharedRing, stop: &std::sync::atomic::AtomicBool, 
         // parada os quadros-chave ficavam a dezenas de segundos um do outro. Pedimos um a cada 2 s.
         let (mut last_key, mut forced) = (std::time::Instant::now(), std::time::Instant::now());
         let mut last_check = std::time::Instant::now();
+        // Mudança de monitor, de resolução ou de tamanho da janela vista há pouco, e desde quando.
+        // O Windows avisa pelo ContentSize que a imagem do monitor mudou de tamanho (o jogo trocou a
+        // resolução da tela): o buffer antigo fica com a imagem num canto e o resto preto.
+        let mut content_changed: Option<std::time::Instant> = None;
+        let mut geometry_change: Option<((usize, Option<(i32, i32)>, (i32, i32)), std::time::Instant)> = None;
         while !stop.load(Relaxed) {
             let ev = events.GetEvent(MF_EVENT_FLAG_NONE)?;
             match MF_EVENT_TYPE(ev.GetType()? as i32) {
@@ -233,6 +238,18 @@ pub fn run(s: Settings, ring: SharedRing, stop: &std::sync::atomic::AtomicBool, 
                     };
                     stat_wait += wait_start.elapsed();
                     stat_n += 1;
+                    let content = frame.ContentSize()?;
+                    if (content.Width, content.Height) != (size.Width, size.Height) {
+                        let since = *content_changed.get_or_insert_with(std::time::Instant::now);
+                        if since.elapsed() >= std::time::Duration::from_secs(1) {
+                            crate::clog!("[rec] a imagem do monitor agora tem {}x{} (a captura abriu com {}x{}); reabrindo", content.Width, content.Height, size.Width, size.Height);
+                            ring.lock().unwrap().clear_video();
+                            let _ = session.Close();
+                            return Ok(());
+                        }
+                    } else {
+                        content_changed = None;
+                    }
                     if stat_t.elapsed() >= std::time::Duration::from_secs(30) {
                         let secs = stat_t.elapsed().as_secs_f64();
                         crate::clog!("[rec] {:.1} quadros/s; espera média por quadro da captura {:.1} ms", stat_n as f64 / secs, stat_wait.as_secs_f64() * 1000.0 / stat_n.max(1) as f64);
@@ -241,11 +258,32 @@ pub fn run(s: Settings, ring: SharedRing, stop: &std::sync::atomic::AtomicBool, 
                     // Acompanha a janela (movida ou redimensionada) uma vez por segundo.
                     if last_area.elapsed() >= std::time::Duration::from_secs(1) {
                         last_area = std::time::Instant::now();
-                        if let Some((m, c)) = game_area(s.pid) {
-                            if m == hmon.0 as usize && c != crop {
-                                crop = c;
-                                set_crop(&vctx, &vproc, crop);
-                                set_crop(&vctx, &vproc_s, crop);
+                        if let Some((m, c, monitor)) = game_area(s.pid) {
+                            let size_of = |c: Option<[i32; 4]>| c.map(|[l, t, r, b]| (r - l, b - t));
+                            if m == hmon.0 as usize && monitor == start_monitor && size_of(c) == size_of(crop) {
+                                // Só a posição da janela mudou: acompanha sem reabrir.
+                                geometry_change = None;
+                                if c != crop {
+                                    crop = c;
+                                    set_crop(&vctx, &vproc, crop);
+                                    set_crop(&vctx, &vproc_s, crop);
+                                }
+                            } else {
+                                // O jogo trocou de resolução, de monitor ou de tamanho de janela depois que a gravação
+                                // abriu: o vídeo precisa nascer de novo no tamanho certo, senão a imagem sai pequena
+                                // num quadro preto. Espera 2 s estáveis para não reabrir ao arrastar a janela.
+                                let now = (m, size_of(c), monitor);
+                                match geometry_change {
+                                    Some((seen, since)) if seen == now => {
+                                        if since.elapsed() >= std::time::Duration::from_secs(2) {
+                                            crate::clog!("[rec] o jogo mudou de tela ou de tamanho ({:?} → {:?}, monitor {:?} → {:?}); reabrindo a captura", size_of(crop), size_of(c), start_monitor, monitor);
+                                            ring.lock().unwrap().clear_video();
+                                            let _ = session.Close();
+                                            return Ok(());
+                                        }
+                                    }
+                                    _ => geometry_change = Some((now, std::time::Instant::now())),
+                                }
                             }
                         }
                     }
@@ -333,7 +371,7 @@ unsafe fn game_window(pid: u32) -> Option<HWND> {
 
 /// Monitor da janela do jogo e o recorte (em pixels do monitor) da área útil dela.
 /// Recorte `None` = monitor inteiro (jogo em tela cheia ou janela pequena demais para ser o jogo).
-unsafe fn game_area(pid: u32) -> Option<(usize, Option<[i32; 4]>)> {
+unsafe fn game_area(pid: u32) -> Option<(usize, Option<[i32; 4]>, (i32, i32))> {
     let h = game_window(pid)?;
     let mut r = RECT::default();
     GetClientRect(h, &mut r).ok()?;
@@ -350,9 +388,9 @@ unsafe fn game_area(pid: u32) -> Option<(usize, Option<[i32; 4]>)> {
     let bt = (tl.y + (r.bottom - r.top)).min(m.bottom) - m.top;
     let (cw, ch) = ((rt - l) & !1, (bt - t) & !1);
     if cw < 320 || ch < 180 || (cw as i64 * ch as i64) * 100 >= (mw as i64 * mh as i64) * 97 {
-        return Some((hmon.0 as usize, None));
+        return Some((hmon.0 as usize, None, (mw, mh)));
     }
-    Some((hmon.0 as usize, Some([l, t, l + cw, t + ch])))
+    Some((hmon.0 as usize, Some([l, t, l + cw, t + ch]), (mw, mh)))
 }
 
 /// Converte `src` para o alvo do processador de vídeo. Libera a view de entrada ao final
