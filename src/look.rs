@@ -15,6 +15,9 @@ pub struct Palette {
     pub line: Color32,
     pub accent: Color32,
     pub on_accent: Color32,
+    /// Ações que apagam: vermelho próprio de cada tema escuro ou claro, e a cor do texto sobre ele.
+    pub danger: Color32,
+    pub on_danger: Color32,
 }
 
 use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
@@ -23,6 +26,9 @@ use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
 static CARD_RADIUS: AtomicU8 = AtomicU8::new(10);
 static CONTROL_RADIUS: AtomicU8 = AtomicU8::new(8);
 static STROKE_TENTHS: AtomicU8 = AtomicU8::new(10);
+
+/// Altura única de botões, campos e listas suspensas.
+pub const CONTROL_HEIGHT: f32 = 32.0;
 
 /// Canto dos cartões.
 pub fn card_radius() -> u8 {
@@ -41,11 +47,11 @@ pub fn stroke_width() -> f32 {
 
 /// (canto do cartão, canto do controle, borda em décimos de ponto). O Rack de áudio é a referência:
 /// cantos redondos e borda fina. Os de alto contraste usam borda grossa.
-fn shape(theme: &str) -> (u8, u8, u8) {
+fn shape(theme: &str) -> (u8, u8, u8, bool) {
     match theme {
-        // Borda grossa: o ponto desses temas é enxergar bem.
-        "alto-contraste-escuro" | "alto-contraste-claro" => (6, 4, 20),
-        _ => (10, 8, 10),
+        // Contorno grosso nos botões: o ponto desses temas é enxergar bem.
+        "alto-contraste-escuro" | "alto-contraste-claro" => (6, 4, 20, true),
+        _ => (10, 8, 10, false),
     }
 }
 
@@ -92,7 +98,9 @@ fn find(theme: &str) -> Option<Palette> {
     let (surface, text) = (c("surface")?, c("text")?);
     // O Rack de áudio fica exatamente como foi desenhado; nos outros, a borda fraca ganha contraste.
     let line = if theme == "rack-audio" { c("line")? } else { visible_line(c("line")?, surface, text) };
-    Some(Palette { bg: c("bg")?, surface, surface2: c("surface2")?, text, muted: c("muted")?, line, accent: c("accent")?, on_accent: c("on-accent")? })
+    let bg = c("bg")?;
+    let (danger, on_danger) = if luminance(bg) < 0.18 { (Color32::from_rgb(0xff, 0x6b, 0x6b), Color32::from_rgb(0x2a, 0x05, 0x05)) } else { (Color32::from_rgb(0xc6, 0x28, 0x28), Color32::WHITE) };
+    Some(Palette { bg, surface, surface2: c("surface2")?, text, muted: c("muted")?, line, accent: c("accent")?, on_accent: c("on-accent")?, danger, on_danger })
 }
 
 pub fn palette(theme: &str) -> Palette {
@@ -153,7 +161,7 @@ pub fn apply(ctx: &egui::Context, theme: &str, fonts: &mut String) {
         *fonts = theme.to_string();
     }
     let p = palette(theme);
-    let (card, control, stroke) = shape(theme);
+    let (card, control, stroke, outline) = shape(theme);
     CARD_RADIUS.store(card, Relaxed);
     CONTROL_RADIUS.store(control, Relaxed);
     STROKE_TENTHS.store(stroke, Relaxed);
@@ -174,23 +182,28 @@ pub fn apply(ctx: &egui::Context, theme: &str, fonts: &mut String) {
     v.hyperlink_color = p.accent;
     v.slider_trailing_fill = true;
     v.widgets.noninteractive.bg_stroke = Stroke::new(stroke_width(), p.line);
-    for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
-        w.bg_fill = p.surface2;
-        w.weak_bg_fill = p.surface2;
+    // Botões e campos sem contorno: um bloco de cor que clareia ao passar o mouse e ao apertar.
+    // (Os temas de alto contraste mantêm o contorno.) Os cartões continuam com a borda.
+    let edge = if outline { Stroke::new(stroke_width(), p.line) } else { Stroke::NONE };
+    for (w, shade) in [(&mut v.widgets.inactive, 0.0), (&mut v.widgets.hovered, 0.12), (&mut v.widgets.active, 0.22), (&mut v.widgets.open, 0.12)] {
+        let fill = p.surface2.lerp_to_gamma(p.text, shade);
+        (w.bg_fill, w.weak_bg_fill) = (fill, fill);
         w.corner_radius = CornerRadius::same(control);
-        w.bg_stroke = Stroke::new(stroke_width(), p.line);
+        w.bg_stroke = edge;
     }
     // Marcas, setas e ícones dos controles na cor do texto do tema, em qualquer estado.
     for w in [&mut v.widgets.noninteractive, &mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
         w.fg_stroke = Stroke::new(1.5, p.text);
     }
-    v.widgets.hovered.bg_stroke = Stroke::new(stroke_width(), p.accent);
-    v.widgets.active.bg_stroke = Stroke::new(stroke_width() + 0.5, p.accent);
+    if outline {
+        v.widgets.hovered.bg_stroke = Stroke::new(stroke_width(), p.accent);
+        v.widgets.active.bg_stroke = Stroke::new(stroke_width(), p.accent);
+    }
     ctx.set_visuals(v);
     ctx.all_styles_mut(|s| {
-        s.spacing.button_padding = vec2(12.0, 7.0);
+        s.spacing.button_padding = vec2(14.0, 7.0);
         s.spacing.item_spacing = vec2(8.0, 6.0);
-        s.spacing.interact_size.y = 30.0;
+        s.spacing.interact_size.y = CONTROL_HEIGHT;
         s.spacing.slider_width = 260.0;
         for (style, size) in [(egui::TextStyle::Body, 14.0), (egui::TextStyle::Button, 14.0), (egui::TextStyle::Small, 12.0), (egui::TextStyle::Heading, 18.0)] {
             if let Some(font) = s.text_styles.get_mut(&style) {
@@ -318,6 +331,51 @@ pub fn nav_icon(ui: &mut egui::Ui, p: Palette, glyph: Option<Icon>, label: &str,
     response.on_hover_text(label).clicked()
 }
 
+/// Botão com um ícone de paleta que abre a lista de temas, cada um com uma prévia das cores.
+/// Devolve o tema escolhido, se houve escolha.
+pub fn theme_button(ui: &mut egui::Ui, p: Palette, current: &str) -> Option<&'static str> {
+    use clutch_core::base::config::THEMES;
+    let (rect, response) = ui.allocate_exact_size(vec2(CONTROL_HEIGHT, CONTROL_HEIGHT), Sense::click());
+    let shade = if response.hovered() || response.has_focus() { 0.12 } else { 0.0 };
+    ui.painter().rect_filled(rect, CornerRadius::same(control_radius()), p.surface2.lerp_to_gamma(p.text, shade));
+    for (i, color) in [p.accent, p.text, p.muted, p.bg].into_iter().enumerate() {
+        let angle = i as f32 * std::f32::consts::FRAC_PI_2 + 0.78;
+        ui.painter().circle_filled(rect.center() + vec2(angle.cos(), angle.sin()) * 6.5, 3.2, color);
+    }
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Tema"));
+    let response = response.on_hover_text(format!("Tema: {}", theme_name(current)));
+    let mut chosen = None;
+    egui::Popup::menu(&response).show(|ui| {
+        ui.set_min_width(220.0);
+        // O Rack de áudio, o tema de referência, vem primeiro.
+        let mut themes = THEMES;
+        themes.sort_by_key(|t| *t != "rack-audio");
+        for t in themes {
+            let q = palette(t);
+            let (row, r) = ui.allocate_exact_size(vec2(ui.available_width().max(220.0), CONTROL_HEIGHT), Sense::click());
+            if r.hovered() || r.has_focus() {
+                ui.painter().rect_filled(row, CornerRadius::same(control_radius()), p.surface2.lerp_to_gamma(p.text, 0.12));
+            }
+            for (i, c) in [q.bg, q.surface, q.accent].into_iter().enumerate() {
+                let center = row.left_center() + vec2(16.0 + i as f32 * 13.0, 0.0);
+                ui.painter().circle_filled(center, 7.0, c);
+                ui.painter().circle_stroke(center, 7.0, Stroke::new(1.0, p.line));
+            }
+            ui.painter().text(row.left_center() + vec2(64.0, 0.0), Align2::LEFT_CENTER, theme_name(t), FontId::proportional(14.0), p.text);
+            if t == current {
+                let c = row.right_center() - vec2(16.0, 0.0);
+                ui.painter().add(egui::Shape::line(vec![c + vec2(-5.0, 0.0), c + vec2(-1.5, 4.0), c + vec2(5.0, -4.0)], Stroke::new(2.0, p.accent)));
+            }
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, theme_name(t)));
+            if r.clicked() {
+                chosen = Some(t);
+                ui.close();
+            }
+        }
+    });
+    chosen
+}
+
 /// Botão quadrado com uma seta (para a esquerda ou a direita), desenhada para não depender da fonte.
 pub fn chevron_button(ui: &mut egui::Ui, p: Palette, left: bool, tip: &str) -> bool {
     let (rect, response) = ui.allocate_exact_size(vec2(30.0, 30.0), Sense::click());
@@ -402,7 +460,8 @@ pub fn row(ui: &mut egui::Ui, p: Palette, label: &str, note: &str, control: impl
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.x = gap;
             ui.set_width(width * 0.5 - 32.0);
-            ui.add_space(12.0);
+            // Sem nota, o nome fica centralizado na altura do controle; com nota, alinhado ao topo dele.
+            ui.add_space(if note.is_empty() { 12.0 + (CONTROL_HEIGHT - 18.0) / 2.0 } else { 12.0 });
             ui.label(label);
             if !note.is_empty() {
                 ui.label(RichText::new(note).small().color(p.muted));
@@ -447,11 +506,11 @@ pub fn switch(ui: &mut egui::Ui, p: Palette, on: &mut bool, label: &str) {
 /// Número com botões − e +, como os campos da 0.3.8.
 pub fn stepper<N: egui::emath::Numeric>(ui: &mut egui::Ui, value: &mut N, min: N, max: N) {
     let step = |v: N, by: f64| N::from_f64((v.to_f64() + by).clamp(min.to_f64(), max.to_f64()));
-    if ui.add(egui::Button::new("−").min_size(vec2(34.0, 34.0))).on_hover_text("Diminuir").clicked() {
+    if ui.add(egui::Button::new("−").min_size(vec2(CONTROL_HEIGHT, CONTROL_HEIGHT))).on_hover_text("Diminuir").clicked() {
         *value = step(*value, -1.0);
     }
-    ui.add_sized([96.0, 34.0], egui::DragValue::new(value).range(min..=max));
-    if ui.add(egui::Button::new("+").min_size(vec2(34.0, 34.0))).on_hover_text("Aumentar").clicked() {
+    ui.add_sized([96.0, CONTROL_HEIGHT], egui::DragValue::new(value).range(min..=max));
+    if ui.add(egui::Button::new("+").min_size(vec2(CONTROL_HEIGHT, CONTROL_HEIGHT))).on_hover_text("Aumentar").clicked() {
         *value = step(*value, 1.0);
     }
 }
@@ -467,6 +526,11 @@ pub fn slider<N: egui::emath::Numeric>(ui: &mut egui::Ui, value: &mut N, min: N,
     ui.add(egui::Slider::new(value, min..=max).show_value(false));
 }
 
+/// Botão de ação que apaga: vermelho do tema, para não parecer um botão comum.
+pub fn danger(p: Palette, text: &str) -> egui::Button<'static> {
+    egui::Button::new(RichText::new(text).font(bold(14.0)).color(p.on_danger)).fill(p.danger)
+}
+
 pub fn primary(p: Palette, text: &str) -> egui::Button<'static> {
     egui::Button::new(RichText::new(text).font(bold(14.0)).color(p.on_accent)).fill(p.accent)
 }
@@ -475,6 +539,20 @@ pub fn primary(p: Palette, text: &str) -> egui::Button<'static> {
 mod tests {
     use super::*;
     use clutch_core::base::config::THEMES;
+
+    /// Prévias do instalador (BMP 288x180 do Início de cada tema): CLUTCH_PRINTS=pasta cargo test bmps_do_instalador -- --ignored
+    #[test]
+    #[ignore]
+    fn bmps_do_instalador() {
+        use image::imageops::FilterType;
+        let dir = std::path::PathBuf::from(std::env::var_os("CLUTCH_PRINTS").expect("defina CLUTCH_PRINTS"));
+        let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets").join("temas");
+        std::fs::create_dir_all(&out).unwrap();
+        for t in THEMES {
+            let png = image::open(dir.join(format!("tema-{t}-1-inicio.png"))).unwrap().resize_exact(288, 180, FilterType::Lanczos3).to_rgb8();
+            png.save(out.join(format!("tema-{t}.bmp"))).unwrap();
+        }
+    }
 
     /// Monta o GIF dos temas com os prints do modo CLUTCH_PRINTS: CLUTCH_PRINTS=pasta cargo test gif_dos_temas -- --ignored
     #[test]

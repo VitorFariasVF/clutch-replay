@@ -245,6 +245,9 @@ impl App {
             }
         }
         ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
+            if let Some(t) = look::theme_button(ui, p, &self.theme) {
+                self.set_theme(t);
+            }
             let game = self.engine.current_game();
             let (rect, response) = ui.allocate_exact_size(egui::vec2(24.0, 24.0), egui::Sense::hover());
             ui.painter().circle_filled(rect.center(), 6.0, if game.is_some() { p.accent } else { p.muted });
@@ -261,7 +264,7 @@ impl App {
             ui.label(RichText::new("Clutch Replay").font(look::bold(17.0)));
         });
         ui.horizontal(|ui| {
-            egui::Frame::new().stroke(egui::Stroke::new(look::stroke_width(), p.line)).corner_radius(look::control_radius()).inner_margin(egui::Margin::symmetric(8, 1)).show(ui, |ui| {
+            egui::Frame::new().fill(p.surface2).corner_radius(look::control_radius()).inner_margin(egui::Margin::symmetric(8, 2)).show(ui, |ui| {
                 ui.label(RichText::new(concat!("v", env!("CARGO_PKG_VERSION"))).small().color(p.muted));
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -312,31 +315,27 @@ impl App {
             }
         });
         ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-            let before = self.theme.clone();
-            egui::ComboBox::from_id_salt("tema").width(ui.available_width() - 10.0).selected_text(look::theme_name(&self.theme)).show_ui(ui, |ui| {
-                // O Rack de áudio, o tema de referência, vem primeiro.
-                let mut themes = THEMES;
-                themes.sort_by_key(|t| *t != "rack-audio");
-                for t in themes {
-                    ui.horizontal(|ui| {
-                        look::logo(ui, look::palette(t), 22.0);
-                        ui.selectable_value(&mut self.theme, t.to_string(), look::theme_name(t));
-                    });
-                }
-            });
-            ui.label("Tema");
-            ui.add_space(6.0);
             let status = self.engine.current_game().map_or("Aguardando um jogo".to_string(), |g| format!("{} detectado", clutch_core::overlay::game_label(g)));
-            egui::Frame::new().stroke(egui::Stroke::new(look::stroke_width(), p.line)).corner_radius(look::control_radius()).inner_margin(10).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.label(look::strong(format!("●  {status}")));
+            let mut chosen = None;
+            ui.horizontal(|ui| {
+                chosen = look::theme_button(ui, p, &self.theme);
+                egui::Frame::new().fill(p.surface2).corner_radius(look::control_radius()).inner_margin(egui::Margin::symmetric(10, 7)).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.label(look::strong(format!("●  {status}")));
+                });
             });
-            if before != self.theme {
-                let mut c = self.engine.config();
-                c.theme = self.theme.clone();
-                self.error = self.engine.set_config(c).err().map(|e| e.join(" "));
+            if let Some(t) = chosen {
+                self.set_theme(t);
             }
         });
+    }
+
+    /// Troca o tema na hora e guarda na configuração.
+    fn set_theme(&mut self, theme: &str) {
+        self.theme = theme.to_string();
+        let mut c = self.engine.config();
+        c.theme = theme.to_string();
+        self.error = self.engine.set_config(c).err().map(|e| e.join(" "));
     }
 }
 

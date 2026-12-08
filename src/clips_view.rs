@@ -617,7 +617,7 @@ impl ClipsView {
                 if ui.button("Mover").clicked() {
                     self.bulk = Some(Bulk::Move(String::new()));
                 }
-                if ui.add(egui::Button::new("Apagar marcados").fill(egui::Color32::from_rgb(150, 40, 40))).clicked() {
+                if ui.add(look::danger(p, "Apagar marcados")).clicked() {
                     self.bulk = Some(Bulk::Delete);
                 }
             }
@@ -642,7 +642,8 @@ impl ClipsView {
                 let (row, response) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 44.0), egui::Sense::click());
                 let on = c.file == shown.file;
                 if on || response.hovered() {
-                    ui.painter().rect_filled(row, 0, p.surface2);
+                    // Mais leve que o fundo dos botões, senão "Assistir" e "Mais" somem na linha escolhida.
+                    ui.painter().rect_filled(row, 0, p.surface.lerp_to_gamma(p.surface2, 0.5));
                 }
                 if on {
                     ui.painter().rect_filled(egui::Rect::from_min_size(row.min, egui::vec2(3.0, row.height())), 0, p.accent);
@@ -745,7 +746,7 @@ impl ClipsView {
                 if ui.button("Excluir e manter os clips").clicked() {
                     answer = Some(Some(false));
                 }
-                if ui.add(egui::Button::new("Excluir com os clips").fill(egui::Color32::from_rgb(150, 40, 40))).clicked() {
+                if ui.add(look::danger(look::palette(&engine.config().theme), "Excluir com os clips")).clicked() {
                     answer = Some(Some(true));
                 }
             });

@@ -216,7 +216,7 @@ impl Player {
 
         let clock = |s: f64| format!("{}:{:02}", s as u64 / 60, s as u64 % 60);
         ui.horizontal_wrapped(|ui| {
-            if ui.add_sized([90.0, 30.0], egui::Button::new(if paused { "Tocar" } else { "Pausar" })).clicked() {
+            if ui.add_sized([90.0, crate::look::CONTROL_HEIGHT], egui::Button::new(if paused { "Tocar" } else { "Pausar" })).clicked() {
                 self.toggle();
             }
             if ui.button("−5 s").clicked() {
