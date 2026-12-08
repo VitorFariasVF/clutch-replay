@@ -273,6 +273,12 @@ pub struct Config {
     pub auto_enabled: bool,
     /// Visual da tela de configuração (um dos de `THEMES`).
     pub theme: String,
+    /// Animações da interface (desligar deixa o app mais leve).
+    pub animations: bool,
+    /// Nome de exibição dos jogos treinados, pela pasta de clips deles.
+    pub game_names: std::collections::BTreeMap<String, String>,
+    /// Jogos treinados com o reconhecimento por tela ligado (pela pasta de clips).
+    pub screen_games_on: Vec<String>,
     /// Grava os dados crus do LoL e do CS2 em %APPDATA%\clutch-replay\raw (depuração).
     pub record_raw: bool,
     /// Avisos na tela no início e no fim da partida.
@@ -325,6 +331,9 @@ impl Default for Config {
             manual_enabled: true,
             auto_enabled: true,
             theme: "rack-audio".into(),
+            animations: true,
+            game_names: Default::default(),
+            screen_games_on: Vec::new(),
             record_raw: false,
             overlay: OverlayCfg::default(),
             separate_matches: true,
@@ -429,6 +438,11 @@ impl Config {
     }
 
     /// Lista de problemas; vazia = configuração válida.
+    /// O reconhecimento por tela está ligado para este jogo (a chave geral e a dele)?
+    pub fn screen_on(&self, game: &str) -> bool {
+        self.screen_enabled && self.screen_games_on.iter().any(|g| g.eq_ignore_ascii_case(game))
+    }
+
     pub fn validate(&self) -> Vec<String> {
         let mut e = vec![];
         if self.output_dir.as_os_str().is_empty() {
@@ -709,6 +723,16 @@ mod tests {
         assert!(!t.lol.allows(Kind::Kill), "interruptor geral do jogo desliga tudo");
         assert!(t.for_game(Game::Manual).is_none());
         assert!(available_triggers(Game::Pubg).contains(&"objective") && available_triggers(Game::Cs2).contains(&"assist") && !available_triggers(Game::Cs2).contains(&"objective"));
+    }
+
+    #[test]
+    fn screen_recognition_needs_the_master_switch_and_the_game_switch() {
+        let mut c = Config::default();
+        c.screen_games_on.push("Valorant".into());
+        assert!(!c.screen_on("valorant"), "chave geral desligada");
+        c.screen_enabled = true;
+        assert!(c.screen_on("valorant") && !c.screen_on("outro"));
+        assert!(c.animations && !Config::default().screen_on("x"));
     }
 
     #[test]

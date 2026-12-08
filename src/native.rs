@@ -5,6 +5,7 @@ use crate::{
     look::{self, Icon, Palette},
     settings::Settings,
     thumbs::Thumbs,
+    train_tab::TrainTab,
 };
 use clutch_core::{base::config::THEMES, Engine};
 use eframe::egui::{self, RichText};
@@ -29,6 +30,7 @@ static CTX: Mutex<Option<egui::Context>> = Mutex::new(None);
 enum Screen {
     Home,
     Library,
+    Train,
     Settings,
     Guide,
 }
@@ -93,6 +95,7 @@ impl Prints {
             for (i, name) in crate::settings::SECTIONS.iter().enumerate() {
                 steps.push(Shot { name: format!("{label}-{:02}-config-{}", 3 + i, name.to_lowercase().replace(' ', "-")), screen: Screen::Settings, section: Some(i), theme: None, size });
             }
+            steps.push(Shot { name: format!("{label}-13-treino"), screen: Screen::Train, section: None, theme: None, size });
             steps.push(Shot { name: format!("{label}-14-guia"), screen: Screen::Guide, section: None, theme: None, size });
         }
         // O Início em cada tema, só no desenho (a configuração salva não muda).
@@ -123,6 +126,11 @@ struct App {
     /// Barra lateral recolhida pelo usuário (só ícones), mesmo com a janela larga.
     collapsed: bool,
     prints: Option<Prints>,
+    train: Option<TrainTab>,
+    guide: crate::guide::GuideState,
+    /// Tela mostrada no quadro anterior e quando mudou (para o fade da troca).
+    shown: Screen,
+    switched: Instant,
 }
 
 impl App {
@@ -239,7 +247,7 @@ impl App {
             self.collapsed = false;
         }
         ui.add_space(10.0);
-        for (screen, glyph, name) in [(Screen::Home, Some(Icon::Home), "Início"), (Screen::Library, Some(Icon::Library), "Biblioteca"), (Screen::Settings, Some(Icon::Settings), "Configurações"), (Screen::Guide, None, "Guia de uso")] {
+        for (screen, glyph, name) in [(Screen::Home, Some(Icon::Home), "Início"), (Screen::Library, Some(Icon::Library), "Biblioteca"), (Screen::Train, Some(Icon::Target), "Treino"), (Screen::Settings, Some(Icon::Settings), "Configurações"), (Screen::Guide, None, "Guia de uso")] {
             if look::nav_icon(ui, p, glyph, name, self.screen == screen) {
                 self.screen = screen;
             }
@@ -247,6 +255,9 @@ impl App {
         ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
             if let Some(t) = look::theme_button(ui, p, &self.theme) {
                 self.set_theme(t);
+            }
+            if look::animation_button(ui, p, self.engine.config().animations) {
+                self.toggle_animations();
             }
             let game = self.engine.current_game();
             let (rect, response) = ui.allocate_exact_size(egui::vec2(24.0, 24.0), egui::Sense::hover());
@@ -279,6 +290,9 @@ impl App {
         }
         if look::nav_item(ui, p, Some(Icon::Library), "Biblioteca", self.screen == Screen::Library) {
             self.screen = Screen::Library;
+        }
+        if look::nav_item(ui, p, Some(Icon::Target), "Treino", self.screen == Screen::Train) {
+            self.screen = Screen::Train;
         }
         ui.horizontal(|ui| {
             ui.allocate_ui(egui::vec2(ui.available_width() - 36.0, 38.0), |ui| {
@@ -319,6 +333,9 @@ impl App {
             let mut chosen = None;
             ui.horizontal(|ui| {
                 chosen = look::theme_button(ui, p, &self.theme);
+                if look::animation_button(ui, p, self.engine.config().animations) {
+                    self.toggle_animations();
+                }
                 egui::Frame::new().fill(p.surface2).corner_radius(look::control_radius()).inner_margin(egui::Margin::symmetric(10, 7)).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.label(look::strong(format!("●  {status}")));
@@ -328,6 +345,12 @@ impl App {
                 self.set_theme(t);
             }
         });
+    }
+
+    fn toggle_animations(&mut self) {
+        let mut c = self.engine.config();
+        c.animations = !c.animations;
+        self.error = self.engine.set_config(c).err().map(|e| e.join(" "));
     }
 
     /// Troca o tema na hora e guarda na configuração.
@@ -388,7 +411,16 @@ impl eframe::App for App {
             self.clips = latest_clips(&self.engine);
             self.loaded = Instant::now();
         }
-        look::apply(ui.ctx(), &self.theme, &mut self.fonts);
+        let animations = self.engine.config().animations && self.prints.is_none();
+        look::apply(ui.ctx(), &self.theme, &mut self.fonts, animations);
+        if self.screen != self.shown {
+            (self.shown, self.switched) = (self.screen, Instant::now());
+        }
+        // Entrada da tela nova: surge e sobe uns pontos em 0,18 s. Desligado, aparece direto.
+        let fade = if animations { (self.switched.elapsed().as_secs_f32() / 0.18).min(1.0) } else { 1.0 };
+        if fade < 1.0 {
+            ui.ctx().request_repaint();
+        }
         self.drive_prints(ui.ctx());
         let p = look::palette(&self.theme);
         // As fontes novas só valem no quadro seguinte.
@@ -410,6 +442,8 @@ impl eframe::App for App {
         }
         egui::CentralPanel::default().frame(egui::Frame::new().fill(p.bg)).show(ui, |ui| {
             egui::Frame::new().inner_margin(egui::Margin::symmetric(if look::narrow(ui) { 12 } else { 28 }, 12)).show(ui, |ui| {
+                ui.set_opacity(fade * fade * (3.0 - 2.0 * fade));
+                ui.add_space((1.0 - fade) * 10.0);
                 if let Some(e) = &self.error {
                     ui.colored_label(p.accent, e);
                 }
@@ -426,8 +460,22 @@ impl eframe::App for App {
                         }
                     }
                     Screen::Library => self.library.get_or_insert_with(|| ClipsView::new(&engine)).show(ui, &engine, p, &mut self.thumbs),
+                    Screen::Train => self.train.get_or_insert_with(TrainTab::default).show(ui, &engine, p),
                     Screen::Guide => {
-                        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| crate::guide::show(ui, p));
+                        let mut goto = None;
+                        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| goto = crate::guide::show(ui, p, &mut self.guide));
+                        if let Some(target) = goto {
+                            use crate::guide::Goto;
+                            match target {
+                                Goto::Home => self.screen = Screen::Home,
+                                Goto::Library => self.screen = Screen::Library,
+                                Goto::Train => self.screen = Screen::Train,
+                                Goto::Settings(i) => {
+                                    self.screen = Screen::Settings;
+                                    self.settings.get_or_insert_with(|| Settings::new(&engine)).go_to(i);
+                                }
+                            }
+                        }
                     }
                 }
             });
@@ -470,10 +518,10 @@ fn run_window(engine: Arc<Engine>) -> eframe::Result {
             let theme = engine.config().theme;
             let mut fonts = String::new();
             // Antes do primeiro quadro, para a fonte "negrito" já existir.
-            look::apply(&cc.egui_ctx, &theme, &mut fonts);
+            look::apply(&cc.egui_ctx, &theme, &mut fonts, true);
             let clips = latest_clips(&engine);
             let thumbs = Thumbs::new(&cc.egui_ctx);
-            Ok(Box::new(App { engine, screen: Screen::Home, theme, fonts, clips, loaded: Instant::now(), error: None, settings: None, library: None, thumbs, submenu: true, fullscreen: false, collapsed: false, prints: std::env::var_os("CLUTCH_PRINTS").map(|d| Prints::new(d.into())) }))
+            Ok(Box::new(App { engine, screen: Screen::Home, theme, fonts, clips, loaded: Instant::now(), error: None, settings: None, library: None, thumbs, submenu: true, fullscreen: false, collapsed: false, prints: std::env::var_os("CLUTCH_PRINTS").map(|d| Prints::new(d.into())), train: None, guide: Default::default(), shown: Screen::Home, switched: Instant::now() }))
         }),
     )
 }

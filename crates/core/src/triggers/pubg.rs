@@ -57,6 +57,16 @@ pub struct Template {
     /// 0–1: quão parecido precisa ser. Maior = mais exigente.
     pub threshold: f32,
     pub px: Vec<u8>,
+    /// Nome dado pelo usuário ao gatilho (ex.: "Ace"). Vazio nos modelos antigos.
+    #[serde(default)]
+    pub name: String,
+    /// Gatilho ligado. Os modelos antigos (sem o campo) valem como ligados.
+    #[serde(default = "yes")]
+    pub enabled: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// Canal por onde a captura entrega quadros pequenos ao analisador, e interruptor que a
@@ -175,6 +185,13 @@ pub fn load_templates(dir: &Path) -> Vec<Template> {
     v
 }
 
+/// Só os gatilhos ligados: é o que a leitura de tela usa.
+pub fn active_templates(dir: &Path) -> Vec<Template> {
+    let mut v = load_templates(dir);
+    v.retain(|t| t.enabled);
+    v
+}
+
 pub fn save_template(dir: &Path, t: &Template) -> anyhow::Result<()> {
     anyhow::ensure!(id_is_safe(&t.id), "id inválido");
     std::fs::create_dir_all(refs_dir(dir))?;
@@ -208,7 +225,7 @@ pub fn make_template(shot: &Gray, x: usize, y: usize, w: usize, h: usize, kind: 
         return Err("Região sem contraste: marque o texto/ícone do aviso, não uma área lisa.".into());
     }
     let id = format!("t{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0));
-    Ok(Template { id, kind: kind.into(), x, y, w, h, threshold, px: crop.px })
+    Ok(Template { id, kind: kind.into(), x, y, w, h, threshold, px: crop.px, name: String::new(), enabled: true })
 }
 
 // ---------- BMP 8 bits (para o navegador mostrar os quadros) ----------
@@ -412,7 +429,7 @@ pub fn run(
 ) {
     let mut dir = pubg_dir();
     let mut current: Option<Game> = None;
-    let mut matcher = Matcher::new(load_templates(&dir));
+    let mut matcher = Matcher::new(active_templates(&dir));
     let mut thumbs = Thumbs::new();
     let mut gate = MatchGate::default();
     let (mut last_reload, mut last_thumb) = (Instant::now(), Instant::now() - THUMB_EVERY);
@@ -431,7 +448,7 @@ pub fn run(
         let now_game = *game.lock().unwrap();
         let wanted = match now_game {
             Some(Game::Pubg) if cfg.read().unwrap().pubg.enabled => now_game,
-            Some(Game::Other(_)) if cfg.read().unwrap().screen_enabled => now_game,
+            Some(Game::Other(n)) if cfg.read().unwrap().screen_on(n) => now_game,
             _ => None,
         };
         // Jogo novo: outra pasta de modelos e outro começo de partida.
@@ -445,7 +462,7 @@ pub fn run(
         }
         let Some(game_now) = wanted else { continue };
         if last_reload.elapsed() > Duration::from_secs(3) {
-            matcher = Matcher::new(load_templates(&dir)); // pega modelos novos/apagados da tela
+            matcher = Matcher::new(active_templates(&dir)); // pega modelos novos/apagados da tela
             last_reload = Instant::now();
         }
         if last_thumb.elapsed() >= THUMB_EVERY {

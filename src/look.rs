@@ -155,7 +155,7 @@ fn install_fonts(ctx: &egui::Context, theme: &str) {
 }
 
 /// Aplica cores, cantos e (quando o tema muda) as fontes.
-pub fn apply(ctx: &egui::Context, theme: &str, fonts: &mut String) {
+pub fn apply(ctx: &egui::Context, theme: &str, fonts: &mut String, animations: bool) {
     if fonts != theme {
         install_fonts(ctx, theme);
         *fonts = theme.to_string();
@@ -205,6 +205,8 @@ pub fn apply(ctx: &egui::Context, theme: &str, fonts: &mut String) {
         s.spacing.item_spacing = vec2(8.0, 6.0);
         s.spacing.interact_size.y = CONTROL_HEIGHT;
         s.spacing.slider_width = 260.0;
+        // 0 desliga todas as animações do egui (interruptores, abas, menus) e poupa redesenhos.
+        s.animation_time = if animations { 0.12 } else { 0.0 };
         for (style, size) in [(egui::TextStyle::Body, 14.0), (egui::TextStyle::Button, 14.0), (egui::TextStyle::Small, 12.0), (egui::TextStyle::Heading, 18.0)] {
             if let Some(font) = s.text_styles.get_mut(&style) {
                 font.size = size;
@@ -298,8 +300,12 @@ pub fn nav_item(ui: &mut egui::Ui, p: Palette, glyph: Option<Icon>, label: &str,
     let color = if on { p.on_accent } else { p.text };
     if on {
         ui.painter().rect_filled(rect, CornerRadius::same(control_radius()), p.accent);
-    } else if response.hovered() || response.has_focus() {
-        ui.painter().rect_filled(rect, CornerRadius::same(control_radius()), p.surface2);
+    } else {
+        // O realce do hover aparece e some aos poucos (instantâneo com as animações desligadas).
+        let k = ui.ctx().animate_bool(response.id, response.hovered() || response.has_focus());
+        if k > 0.0 {
+            ui.painter().rect_filled(rect, CornerRadius::same(control_radius()), p.surface2.gamma_multiply(k));
+        }
     }
     let mut x = rect.left() + 12.0;
     if let Some(glyph) = glyph {
@@ -318,8 +324,12 @@ pub fn nav_icon(ui: &mut egui::Ui, p: Palette, glyph: Option<Icon>, label: &str,
     let color = if on { p.on_accent } else { p.text };
     if on {
         ui.painter().rect_filled(rect, CornerRadius::same(control_radius()), p.accent);
-    } else if response.hovered() || response.has_focus() {
-        ui.painter().rect_filled(rect, CornerRadius::same(control_radius()), p.surface2);
+    } else {
+        // O realce do hover aparece e some aos poucos (instantâneo com as animações desligadas).
+        let k = ui.ctx().animate_bool(response.id, response.hovered() || response.has_focus());
+        if k > 0.0 {
+            ui.painter().rect_filled(rect, CornerRadius::same(control_radius()), p.surface2.gamma_multiply(k));
+        }
     }
     match glyph {
         Some(glyph) => icon(ui.painter(), Rect::from_center_size(rect.center(), vec2(20.0, 20.0)), glyph, color),
@@ -376,6 +386,25 @@ pub fn theme_button(ui: &mut egui::Ui, p: Palette, current: &str) -> Option<&'st
     chosen
 }
 
+/// Botão que liga e desliga as animações: um brilho, riscado quando desligado. Devolve `true` ao clicar.
+pub fn animation_button(ui: &mut egui::Ui, p: Palette, on: bool) -> bool {
+    let (rect, response) = ui.allocate_exact_size(vec2(CONTROL_HEIGHT, CONTROL_HEIGHT), Sense::click());
+    let shade = if response.hovered() || response.has_focus() { 0.12 } else { 0.0 };
+    ui.painter().rect_filled(rect, CornerRadius::same(control_radius()), p.surface2.lerp_to_gamma(p.text, shade));
+    let (c, color) = (rect.center(), if on { p.accent } else { p.muted });
+    let line = Stroke::new(2.0, color);
+    ui.painter().line_segment([c + vec2(0.0, -8.0), c + vec2(0.0, 8.0)], line);
+    ui.painter().line_segment([c + vec2(-8.0, 0.0), c + vec2(8.0, 0.0)], line);
+    ui.painter().line_segment([c + vec2(-4.0, -4.0), c + vec2(4.0, 4.0)], Stroke::new(1.2, color));
+    ui.painter().line_segment([c + vec2(-4.0, 4.0), c + vec2(4.0, -4.0)], Stroke::new(1.2, color));
+    if !on {
+        ui.painter().line_segment([c + vec2(-9.0, 9.0), c + vec2(9.0, -9.0)], Stroke::new(2.0, p.text));
+    }
+    let tip = if on { "Desligar as animações (deixa o app mais leve)" } else { "Ligar as animações" };
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
+    response.on_hover_text(tip).clicked()
+}
+
 /// Botão quadrado com uma seta (para a esquerda ou a direita), desenhada para não depender da fonte.
 pub fn chevron_button(ui: &mut egui::Ui, p: Palette, left: bool, tip: &str) -> bool {
     let (rect, response) = ui.allocate_exact_size(vec2(30.0, 30.0), Sense::click());
@@ -396,8 +425,12 @@ pub fn sub_item(ui: &mut egui::Ui, p: Palette, label: &str, on: bool) -> bool {
     if on {
         ui.painter().rect_filled(rect, CornerRadius::same(control_radius()), p.surface2);
         ui.painter().rect_filled(Rect::from_min_size(rect.min, vec2(3.0, rect.height())), CornerRadius::same(2), p.accent);
-    } else if response.hovered() || response.has_focus() {
-        ui.painter().rect_filled(rect, CornerRadius::same(control_radius()), p.surface2);
+    } else {
+        // O realce do hover aparece e some aos poucos (instantâneo com as animações desligadas).
+        let k = ui.ctx().animate_bool(response.id, response.hovered() || response.has_focus());
+        if k > 0.0 {
+            ui.painter().rect_filled(rect, CornerRadius::same(control_radius()), p.surface2.gamma_multiply(k));
+        }
     }
     let font = if on { bold(13.0) } else { FontId::proportional(13.0) };
     ui.painter().text(pos2(rect.left() + 10.0, rect.center().y), Align2::LEFT_CENTER, label, font, p.text);

@@ -246,7 +246,7 @@ fn supervise(cfg: SharedCfg, game: SharedGame, tx: mpsc::Sender<TriggerEvent>, r
         // A leitura de tela do PUBG só fica ativa com o PUBG aberto e o recurso ligado.
         let pubg_on = cfg.read().unwrap().pubg.enabled;
         // Só lê a tela com o recurso ligado e algo para reconhecer: nos jogos adicionados, só com modelos treinados.
-        let has_models = cfg.read().unwrap().screen_enabled && matches!(game_now, Some(g @ Game::Other(_)) if pubg::game_dir(g).is_some_and(|d| !pubg::load_templates(&d).is_empty()));
+        let has_models = matches!(game_now, Some(g @ Game::Other(n)) if cfg.read().unwrap().screen_on(n) && pubg::game_dir(g).is_some_and(|d| !pubg::active_templates(&d).is_empty()));
         pubg_active.store((game_now == Some(Game::Pubg) && pubg_on) || has_models, Relaxed);
         health::status("pubg", if !pubg_on { "Desligado (ative na tela de configuração)" } else if game_now == Some(Game::Pubg) { "Lendo a tela" } else { "Aguardando o PUBG abrir" });
         // Liga a gravação quando um jogo abre e desliga quando fecha (ou troca de processo).
@@ -357,6 +357,47 @@ mod tests {
         assert!(std::net::TcpListener::bind(("127.0.0.1", port)).is_err(), "o motor deveria estar ouvindo");
         engine.shutdown();
         assert!(std::net::TcpListener::bind(("127.0.0.1", port)).is_ok(), "a porta deveria ter sido liberada");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn jogo_treinado_entra_liga_renomeia_e_sai() {
+        use crate::setup::PubgTemplateReq;
+        let dir = std::env::temp_dir().join(format!("clutch-engine-test3-{}", std::process::id()));
+        let mut cfg = Config::default();
+        cfg.output_dir = dir.clone();
+        cfg.cs2_port = free_port();
+        let engine = Engine::start(cfg, dir.join("config.toml"), None);
+        assert!(engine.add_trained_game("jogo.txt", "X").is_err(), "sem .exe");
+        assert!(engine.add_trained_game("cs2.exe", "X").is_err(), "CS2 já tem eventos");
+        assert_eq!(engine.add_trained_game("valorant-win64-shipping.exe", "Valo").unwrap(), "VALORANT", "jogo conhecido usa a pasta dele");
+        let folder = engine.add_trained_game("MeuJogo.exe", "Meu Jogo").unwrap();
+        assert_eq!(folder, "MeuJogo");
+        let game = |e: &Engine| e.trained_games().into_iter().find(|g| g.0 == "MeuJogo").unwrap();
+        assert_eq!(game(&engine), ("MeuJogo".into(), "Meu Jogo".into(), "MeuJogo.exe".into(), false), "começa desligado");
+        // Modelo com nome: quadro com um bloco listrado.
+        let mut px = vec![0u8; pubg::W * pubg::H];
+        for y in 100..130 {
+            for x in 100..180 {
+                px[y * pubg::W + x] = if (x / 4) % 2 == 0 { 250 } else { 20 };
+            }
+        }
+        let req = PubgTemplateReq { shot: 0, x: 100, y: 100, w: 80, h: 30, kind: "kill".into(), threshold: 0.8, gray: Some(px), name: "Ace".into() };
+        engine.screen_add_template(&folder, req).unwrap();
+        assert_eq!(engine.screen_templates(&folder)[0].name, "Ace");
+        let id = engine.screen_templates(&folder)[0].id.clone();
+        engine.screen_set_template_enabled(&folder, &id, false).unwrap();
+        let dir = pubg::game_dir(Game::Other("MeuJogo")).unwrap();
+        assert!(pubg::active_templates(&dir).is_empty() && !engine.screen_templates(&folder)[0].enabled, "desligado sai da leitura, mas o modelo fica");
+        engine.screen_set_template_enabled(&folder, &id, true).unwrap();
+        assert_eq!(pubg::active_templates(&dir).len(), 1);
+        engine.set_game_screen(&folder, true).unwrap();
+        engine.rename_game(&folder, "Renomeado").unwrap();
+        assert_eq!(game(&engine).1, "Renomeado");
+        assert!(game(&engine).3 && game(&engine).2 == "MeuJogo.exe", "renomear não muda o processo nem o interruptor");
+        engine.remove_trained_game(&folder).unwrap();
+        assert!(engine.trained_games().iter().all(|g| g.0 != "MeuJogo") && engine.screen_templates(&folder).is_empty());
+        engine.shutdown();
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

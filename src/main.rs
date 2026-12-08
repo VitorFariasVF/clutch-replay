@@ -7,6 +7,7 @@ mod guide;
 mod look;
 mod thumbs;
 mod train;
+mod train_tab;
 mod pick;
 mod player;
 mod share;

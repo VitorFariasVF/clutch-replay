@@ -3,7 +3,7 @@
 Clipador automático de jogos, leve, **em Rust** (Windows). Grava um buffer circular
 e salva os últimos segundos quando algo acontece, como o Outplayed, sem o Overwolf.
 
-> Versão 0.5.5. Testada em um PC com Windows, CS2, LoL e TFT; o PUBG e a página de tema do instalador ainda não têm teste de ponta a ponta.
+> Versão 0.6.0. Testada em um PC com Windows, CS2, LoL e TFT; o PUBG, a aba Treino com um jogo novo e a página de tema do instalador ainda não têm teste de ponta a ponta.
 
 ## Instalar
 
@@ -24,6 +24,8 @@ Detalhes:
 - **Gatilhos:** clips automáticos (kill, multikill, assistência, morte, objetivo e outros, por jogo), tecla de clip manual (F8), clip longo e marcador de momento (opcionais) e gatilho por voz.
 - **Jogos:** CS2, LoL e PUBG, mais qualquer jogo que você adicionar. Nos jogos sem eventos, F9 marca o início e o fim da partida, e dá para treinar o reconhecimento por tela.
 - **Biblioteca:** partidas e clips organizados por dia e jogo, com busca, favoritos, renomear, mover, resumo e linha do tempo da partida, juntar os clips de uma partida e apagar partida (com ou sem os clips).
+- **Treino de jogos novos:** a aba Treino ensina o app a reconhecer o aviso de um jogo (kill, vitória...) numa gravação sua: você escolhe o processo e o nome do jogo, um vídeo e um quadro, marca a área, dá nome ao gatilho e valida no vídeo. Os jogos treinados aparecem numa lista com interruptor por jogo e por gatilho.
+- **Animações:** transições suaves entre telas e no realce da navegação, com botão para desligar (deixa o app mais leve).
 - **Player:** assistir no player do Windows, ou no player do app, com velocidade, quadro a quadro, tela cheia, corte sem recodificar e treino de gatilhos.
 - **Áudio:** jogo, sistema e microfone com volume e medidor por fonte.
 - **Avisos de clip salvo:** som (bipe, retrô de 8 bits ou voz) e aviso na tela, em estilo padrão ou pixelado.
@@ -171,9 +173,9 @@ cargo test
 
 A crate `clutch-core` (`crates/core`) tem tudo menos a interface: captura, buffer, áudio, gatilhos, partidas, clips e biblioteca. O passo a passo está em [docs/EMBUTIR.md](docs/EMBUTIR.md). Só o modelo de eventos e as partidas, sem captura, ficam em `clutch-cep`.
 
-## Avisos na tela
+## Avisos visuais e sonoros
 
-**Vêm desligados: a janela do aviso pode causar lag no jogo quando aparece ou some.** Para ligar, use Configurações → Avisos na tela. O **som de clip salvo** (bipe do Windows, melodia retrô de 8 bits ou voz dizendo "Clipe salvo") não abre janela, não pesa no jogo e funciona mesmo com os avisos desligados. O aviso na tela pode ter o estilo padrão ou o pixelado.
+**Vêm desligados: a janela do aviso pode causar lag no jogo quando aparece ou some.** Para ligar, use Configurações → Avisos visuais e sonoros. O **som de clip salvo** (bipe do Windows, melodia retrô de 8 bits ou voz dizendo "Clipe salvo") não abre janela, não pesa no jogo e funciona mesmo com os avisos desligados. O aviso na tela pode ter o estilo padrão ou o pixelado.
 
 Ao iniciar uma partida aparece um aviso pequeno no canto da tela: "Partida iniciada", o jogo, a tecla do replay manual e que os gatilhos automáticos salvam os replays. No F8 (ou voz) aparece "Salvando replay…". A cada replay gravado (manual ou automático): "Replay salvo", com o nome do arquivo. Ao encerrar: "Partida encerrada" com quantos replays foram salvos e o nome dos arquivos. Você escolhe o canto, o tamanho (pequeno, médio, grande), o tempo na tela, a margem e a opacidade na janela do app, com um botão "Testar".
 
