@@ -131,7 +131,7 @@ impl PubgView {
                 self.message = match self.area {
                     None => "Arraste um retângulo em volta do aviso.".into(),
                     Some((x, y, w, h)) => engine
-                        .screen_add_template(&self.game, PubgTemplateReq { shot: *shot, x, y, w, h, kind: KINDS[self.kind].0.into(), threshold: self.threshold, gray: sent.as_ref().map(|g| g.px.clone()) })
+                        .screen_add_template(&self.game, PubgTemplateReq { shot: *shot, x, y, w, h, kind: KINDS[self.kind].0.into(), threshold: self.threshold, gray: sent.as_ref().map(|g| g.px.clone()), name: String::new() })
                         .map_or_else(|e| e, |()| "Modelo salvo.".into()),
                 };
             }

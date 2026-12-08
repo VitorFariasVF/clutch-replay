@@ -34,6 +34,9 @@ pub struct PubgTemplateReq {
     /// Um print enviado por você, já em cinza (640x360, um byte por ponto). Com ele, `shot` é ignorado.
     #[serde(default)]
     pub gray: Option<Vec<u8>>,
+    /// Nome que você deu ao gatilho.
+    #[serde(default)]
+    pub name: String,
 }
 
 impl Engine {
@@ -211,6 +214,72 @@ impl Engine {
         std::iter::once(c.folders.pubg.clone()).chain(c.custom_games.iter().map(|e| crate::capture::detect::exe_stem(e).to_string())).collect()
     }
 
+    /// Adiciona um jogo treinado pelo executável. Devolve a pasta dos clips dele (a chave dos modelos).
+    /// O reconhecimento por tela começa desligado para ele.
+    pub fn add_trained_game(&self, exe: &str, display: &str) -> Result<String, String> {
+        let exe = exe.trim();
+        if !exe.to_ascii_lowercase().ends_with(".exe") {
+            return Err("Informe o nome do processo, como jogo.exe.".into());
+        }
+        let folder = match crate::capture::detect::match_game(exe) {
+            Some(crate::base::events::Game::Other(name)) => name.to_string(),
+            Some(_) => return Err("Esse jogo já manda os próprios eventos; não precisa de treino.".into()),
+            None => crate::capture::detect::exe_stem(exe).to_string(),
+        };
+        let mut c = self.config();
+        if !c.custom_games.iter().any(|x| x.eq_ignore_ascii_case(exe)) && crate::capture::detect::match_game(exe).is_none() {
+            if !crate::capture::detect::worth_asking(exe, &[], &[]) {
+                return Err("Esse programa não pode ser adicionado.".into());
+            }
+            c.custom_games.push(exe.to_string());
+            c.ignored_programs.retain(|x| !x.eq_ignore_ascii_case(exe));
+        }
+        c.game_names.insert(folder.clone(), display.trim().chars().take(40).collect());
+        self.set_config(c).map_err(|e| e.join(" "))?;
+        Ok(folder)
+    }
+
+    /// Jogos que têm modelos treinados ou foram adicionados: (pasta, nome exibido, processo, ligado).
+    pub fn trained_games(&self) -> Vec<(String, String, String, bool)> {
+        let c = self.config();
+        let mut games: Vec<(String, String)> = c.custom_games.iter().map(|e| (crate::capture::detect::exe_stem(e).to_string(), e.clone())).collect();
+        for (exe, name) in crate::capture::detect::OTHER_GAMES {
+            if c.game_names.contains_key(*name) && !games.iter().any(|g| g.0 == *name) {
+                games.push((name.to_string(), format!("{exe}.exe")));
+            }
+        }
+        games.into_iter().map(|(folder, exe)| (folder.clone(), c.game_names.get(&folder).cloned().filter(|n| !n.is_empty()).unwrap_or_else(|| folder.clone()), exe, c.screen_games_on.iter().any(|g| g.eq_ignore_ascii_case(&folder)))).collect()
+    }
+
+    /// Tira o jogo da lista e apaga os modelos dele. Os clips já gravados ficam.
+    pub fn remove_trained_game(&self, folder: &str) -> Result<(), String> {
+        for t in self.screen_templates(folder) {
+            self.screen_delete_template(folder, &t.id);
+        }
+        let mut c = self.config();
+        c.custom_games.retain(|e| !crate::capture::detect::exe_stem(e).eq_ignore_ascii_case(folder));
+        c.game_names.remove(folder);
+        c.screen_games_on.retain(|g| !g.eq_ignore_ascii_case(folder));
+        self.set_config(c).map_err(|e| e.join(" "))
+    }
+
+    /// Liga ou desliga o reconhecimento por tela de um jogo treinado.
+    pub fn set_game_screen(&self, folder: &str, on: bool) -> Result<(), String> {
+        let mut c = self.config();
+        c.screen_games_on.retain(|g| !g.eq_ignore_ascii_case(folder));
+        if on {
+            c.screen_games_on.push(folder.to_string());
+        }
+        self.set_config(c).map_err(|e| e.join(" "))
+    }
+
+    /// Muda só o nome exibido; a pasta de clips e o processo continuam os mesmos.
+    pub fn rename_game(&self, folder: &str, display: &str) -> Result<(), String> {
+        let mut c = self.config();
+        c.game_names.insert(folder.to_string(), display.trim().chars().take(40).collect());
+        self.set_config(c).map_err(|e| e.join(" "))
+    }
+
     /// Modelos de tela treinados de um jogo.
     pub fn screen_templates(&self, game: &str) -> Vec<pubg::Template> {
         self.screen_dir(game).map(|d| pubg::load_templates(&d)).unwrap_or_default()
@@ -227,7 +296,16 @@ impl Engine {
             Some(_) => return Err("O quadro enviado tem tamanho inválido.".into()),
             None => std::fs::read(pubg::shot_path(&dir, r.shot)).ok().and_then(|b| pubg::read_bmp(&b)).ok_or("Quadro não encontrado.")?,
         };
-        let t = pubg::make_template(&shot, r.x, r.y, r.w, r.h, &r.kind, r.threshold)?;
+        let mut t = pubg::make_template(&shot, r.x, r.y, r.w, r.h, &r.kind, r.threshold)?;
+        t.name = r.name.trim().chars().take(40).collect();
+        pubg::save_template(&dir, &t).map_err(|e| e.to_string())
+    }
+
+    /// Liga ou desliga um gatilho treinado, sem apagar o modelo.
+    pub fn screen_set_template_enabled(&self, game: &str, id: &str, on: bool) -> Result<(), String> {
+        let dir = self.screen_dir(game)?;
+        let mut t = pubg::load_templates(&dir).into_iter().find(|t| t.id == id).ok_or("Gatilho não encontrado.")?;
+        t.enabled = on;
         pubg::save_template(&dir, &t).map_err(|e| e.to_string())
     }
 

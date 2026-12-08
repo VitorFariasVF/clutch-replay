@@ -114,6 +114,54 @@ fn identify(exe: &str, added: &[String]) -> Option<Game> {
     match_game(exe).or_else(|| listed(added, exe).then(|| Game::Other(intern(exe_stem(exe)))))
 }
 
+/// Programas abertos agora que poderiam ser jogos (sem os que já têm tratamento próprio ou são comuns).
+/// O nome é o do executável. Só lê a lista de nomes, como o resto da detecção.
+pub fn open_programs() -> Vec<String> {
+    let mut names = running_names();
+    names.retain(|n| n.to_ascii_lowercase().ends_with(".exe") && (match_game(n).is_some() || worth_asking(n, &[], &[])));
+    names.sort_by_key(|n| n.to_ascii_lowercase());
+    names.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+    names
+}
+
+#[cfg(windows)]
+fn running_names() -> Vec<String> {
+    use windows::{core::BOOL, Win32::{Foundation::{CloseHandle, HWND, LPARAM}, System::Diagnostics::ToolHelp::*, UI::WindowsAndMessaging::*}};
+    // Só processos com janela visível: a lista crua tem centenas de serviços e drivers.
+    unsafe extern "system" fn visible(window: HWND, lparam: LPARAM) -> BOOL {
+        if IsWindowVisible(window).as_bool() && GetWindowTextLengthW(window) > 0 {
+            let mut pid = 0;
+            GetWindowThreadProcessId(window, Some(&mut pid));
+            (*(lparam.0 as *mut Vec<u32>)).push(pid);
+        }
+        true.into()
+    }
+    let mut names = Vec::new();
+    let mut pids: Vec<u32> = Vec::new();
+    unsafe {
+        let _ = EnumWindows(Some(visible), LPARAM(&mut pids as *mut Vec<u32> as isize));
+        let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return names };
+        let mut e = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut more = Process32FirstW(snap, &mut e).is_ok();
+        while more {
+            let len = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len());
+            if pids.contains(&e.th32ProcessID) {
+                names.push(String::from_utf16_lossy(&e.szExeFile[..len]));
+            }
+            more = Process32NextW(snap, &mut e).is_ok();
+        }
+        let _ = CloseHandle(snap);
+    }
+    names
+}
+
+#[cfg(not(windows))]
+fn running_names() -> Vec<String> {
+    let mut sys = sysinfo::System::new();
+    sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+    sys.processes().values().map(|p| p.name().to_string_lossy().into_owned()).collect()
+}
+
 pub struct Detector {
     #[cfg(not(windows))]
     sys: sysinfo::System,
@@ -229,5 +277,12 @@ mod tests {
         assert_eq!(match_game("TFTClient-Win64-Shipping.exe"), Some(Game::Other("Teamfight Tactics")));
         assert_eq!(match_game("TFTClient.exe"), None, "o cliente/lançador não é o jogo");
         assert!(OTHER_GAMES.iter().all(|(e, n)| *e == e.to_ascii_lowercase() && crate::base::config::valid_folder_name(n)));
+    }
+
+    #[test]
+    fn programas_abertos_so_trazem_executaveis_candidatos() {
+        let list = open_programs();
+        println!("{} programas: {:?}", list.len(), &list[..list.len().min(8)]);
+        assert!(list.iter().all(|n| n.to_ascii_lowercase().ends_with(".exe") && !n.eq_ignore_ascii_case("explorer.exe")));
     }
 }

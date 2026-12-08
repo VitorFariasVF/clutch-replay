@@ -225,12 +225,18 @@ pub struct ClipsView {
     game: String,
     kind: String,
     query: String,
+    /// Dia escolhido no filtro (AAAA-MM-DD); vazio = todos.
+    day: String,
+    /// Dias (o texto do cabeçalho) recolhidos na lista de partidas.
+    folded: std::collections::HashSet<String>,
     favs: bool,
     column: Column,
     ascending: bool,
     deleting: Option<Clip>,
     /// Partida (chave) esperando a escolha de como excluir.
-    removing: Option<String>,
+    removing: Option<Vec<String>>,
+    /// Partidas (chaves) marcadas na lista para excluir em lote.
+    picked_matches: std::collections::HashSet<String>,
     renaming: Option<(Rename, String)>,
     /// Clip que está sendo movido e o destino escolhido ("" = pasta do dia).
     moving: Option<(Clip, String)>,
@@ -260,11 +266,14 @@ impl ClipsView {
             game: String::new(),
             kind: String::new(),
             query: String::new(),
+            day: String::new(),
+            folded: Default::default(),
             favs: false,
             column: Column::Name,
             ascending: true,
             deleting: None,
             removing: None,
+            picked_matches: Default::default(),
             renaming: None,
             moving: None,
             marks: HashMap::new(),
@@ -363,13 +372,16 @@ impl ClipsView {
         let mut kinds: Vec<String> = self.groups.iter().flat_map(|g| g.clips.iter().map(|c| c.kind.clone())).collect();
         kinds.sort();
         kinds.dedup();
-        let (game, kind, favs) = (self.game.clone(), self.kind.clone(), self.favs);
+        let mut days: Vec<String> = self.groups.iter().filter_map(|g| g.detail.split(" · ").next().map(String::from)).collect();
+        days.sort_by(|a, b| b.cmp(a));
+        days.dedup();
+        let (game, kind, favs, day_filter) = (self.game.clone(), self.kind.clone(), self.favs, self.day.clone());
         let query = self.query.trim().to_lowercase();
         let visible: Vec<usize> = (0..self.groups.len())
             .filter(|&i| {
                 let g = &self.groups[i];
                 let empty_match = g.clips.is_empty() && g.is_match && kind.is_empty() && !favs && (query.is_empty() || g.search.contains(&query));
-                (game.is_empty() || g.game == game) && (empty_match || !visible_clips(g, &kind, favs, &query).is_empty())
+                (game.is_empty() || g.game == game) && (day_filter.is_empty() || g.detail.starts_with(&day_filter)) && (empty_match || !visible_clips(g, &kind, favs, &query).is_empty())
             })
             .collect();
         let current = visible.iter().copied().find(|&i| self.groups[i].key == self.selected).or_else(|| visible.first().copied());
@@ -391,6 +403,12 @@ impl ClipsView {
                             }
                         });
                     }
+                    egui::ComboBox::from_id_salt("dia").width(200.0).selected_text(if self.day.is_empty() { "Todos os dias" } else { &self.day }).show_ui(ui, |ui| {
+                        ui.selectable_value(&mut self.day, String::new(), "Todos os dias");
+                        for d in &days {
+                            ui.selectable_value(&mut self.day, d.clone(), d);
+                        }
+                    });
                     ui.checkbox(&mut self.favs, "Só favoritos");
                     let matches = visible.iter().filter(|&&i| self.groups[i].is_match).count();
                     let total: usize = visible.iter().map(|&i| visible_clips(&self.groups[i], &kind, favs, &query).len()).sum();
@@ -398,20 +416,48 @@ impl ClipsView {
                     if ui.button("Atualizar lista").clicked() {
                         self.reload(engine);
                     }
+                    ui.horizontal_wrapped(|ui| {
+                        if ui.button("Marcar partidas").on_hover_text("Marca todas as partidas da lista (dos filtros e dias abertos)").clicked() {
+                            self.picked_matches.extend(visible.iter().map(|&i| &self.groups[i]).filter(|g| g.is_match && !self.folded.contains(&g.detail)).map(|g| g.key.clone()));
+                        }
+                        if !self.picked_matches.is_empty() {
+                            if ui.button("Limpar").clicked() {
+                                self.picked_matches.clear();
+                            }
+                            if ui.add(look::danger(p, &format!("Excluir {}", self.picked_matches.len()))).on_hover_text("Exclui as partidas marcadas").clicked() {
+                                self.removing = Some(self.groups.iter().filter(|g| self.picked_matches.contains(&g.key)).map(|g| g.key.clone()).collect());
+                            }
+                        }
+                    });
                     egui::ScrollArea::vertical().id_salt("partidas").max_height(if narrow { 170.0 } else { f32::INFINITY }).auto_shrink([false, true]).show(ui, |ui| {
                         let mut day = "";
                         for &i in &visible {
                             let Some(g) = self.groups.get(i) else { break };
                             if g.detail != day {
                                 day = &g.detail;
-                                ui.label(format!("▼ {day}"));
+                                let open = !self.folded.contains(&g.detail);
+                                let header = ui.add(egui::Label::new(look::strong(format!("{} {day}", if open { "▼" } else { "►" }))).sense(egui::Sense::click())).on_hover_text("Recolher ou mostrar as partidas deste dia").on_hover_cursor(egui::CursorIcon::PointingHand);
+                                if header.clicked() && !self.folded.remove(&g.detail) {
+                                    self.folded.insert(g.detail.clone());
+                                }
+                            }
+                            if self.folded.contains(&g.detail) {
+                                continue;
                             }
                             let on = current == Some(i);
                             let text = format!("{}\n{} clips", g.title, g.clips.len());
                             let button = egui::Button::new(text).fill(p.surface2).stroke(egui::Stroke::new(if on { 2.0 } else { 1.0 }, if on { p.accent } else { p.line }));
-                            if ui.add_sized([ui.available_width(), 50.0], button).clicked() {
-                                self.selected = g.key.clone();
-                            }
+                            ui.horizontal(|ui| {
+                                if g.is_match {
+                                    let mut marked = self.picked_matches.contains(&g.key);
+                                    if ui.checkbox(&mut marked, "").on_hover_text("Marcar para excluir em lote").changed() && !self.picked_matches.remove(&g.key) {
+                                        self.picked_matches.insert(g.key.clone());
+                                    }
+                                }
+                                if ui.add_sized([ui.available_width(), 50.0], button).clicked() {
+                                    self.selected = g.key.clone();
+                                }
+                            });
                         }
                     });
                 });
@@ -542,7 +588,7 @@ impl ClipsView {
                     self.done(engine, result);
                 }
                 if ui.add_enabled(g.ended, egui::Button::new("Excluir partida")).on_disabled_hover_text("A partida ainda está aberta: encerre antes.").clicked() {
-                    self.removing = Some(g.key.clone());
+                    self.removing = Some(vec![g.key.clone()]);
                 }
             }
         });
@@ -630,7 +676,7 @@ impl ClipsView {
             let cell = egui::Rect::from_min_size(egui::pos2(hx, header.top()), egui::vec2(w, 26.0));
             let click = ui.interact(cell, ui.scope_id().with(("ordem", name)), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
             let arrow = if self.column != column { "" } else if self.ascending { " ▲" } else { " ▼" };
-            ui.painter().text(cell.left_center(), egui::Align2::LEFT_CENTER, format!("{name}{arrow}"), look::bold(13.0), p.muted);
+            ui.painter().text(cell.left_center(), egui::Align2::LEFT_CENTER, format!("{name}{arrow}"), look::bold(14.0), p.muted);
             if click.clicked() {
                 self.ascending = self.column != column || !self.ascending;
                 self.column = column;
@@ -731,14 +777,15 @@ impl ClipsView {
     }
 
     fn confirm_match(&mut self, ctx: &egui::Context, engine: &Engine) {
-        let Some(key) = self.removing.clone() else { return };
-        let count = self.groups.iter().find(|g| g.key == key).map_or(0, |g| g.clips.len());
+        let Some(keys) = self.removing.clone() else { return };
+        let count: usize = self.groups.iter().filter(|g| keys.contains(&g.key)).map(|g| g.clips.len()).sum();
+        let many = keys.len() > 1;
         let mut answer = None;
         let modal = egui::Modal::new(egui::Id::unique("excluir-partida")).show(ctx, |ui| {
             ui.set_width(420.0);
-            ui.heading("Excluir esta partida?");
+            ui.heading(if many { format!("Excluir {} partidas?", keys.len()) } else { "Excluir esta partida?".into() });
             ui.label("Manter os clips: eles vão para a pasta do dia, como clips fora de partida.");
-            ui.label(format!("Excluir tudo: apaga também os {count} clip(s) da partida. Não dá para desfazer."));
+            ui.label(format!("Excluir tudo: apaga também os {count} clip(s) {}. Não dá para desfazer.", if many { "dessas partidas" } else { "da partida" }));
             ui.horizontal(|ui| {
                 if ui.button("Cancelar").clicked() {
                     answer = Some(None);
@@ -759,12 +806,20 @@ impl ClipsView {
         let Some(everything) = choice else { return };
         // O player segura o arquivo aberto, e mover ou apagar falharia.
         self.stop();
-        let result = if everything {
-            engine.delete_match_all(&key).map(|n| format!("Partida excluída; {n} clip(s) apagados."))
-        } else {
-            engine.delete_match(&key).map(|n| format!("Partida excluída; {n} clip(s) movidos para a pasta do dia."))
-        };
-        self.done(engine, result);
+        let mut moved = 0;
+        let mut result = Ok(());
+        for key in &keys {
+            match if everything { engine.delete_match_all(key) } else { engine.delete_match(key) } {
+                Ok(n) => moved += n,
+                Err(e) => {
+                    result = Err(e);
+                    break;
+                }
+            }
+        }
+        self.picked_matches.clear();
+        let verb = if everything { "apagados" } else { "movidos para a pasta do dia" };
+        self.done(engine, result.map(|()| format!("{} partida(s) excluída(s); {moved} clip(s) {verb}.", keys.len())));
     }
 
     fn rename_dialog(&mut self, ctx: &egui::Context, engine: &Engine) {

@@ -23,7 +23,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub const SECTIONS: [&str; 11] = ["Vídeo", "Memória e tempos", "Áudio", "Gatilhos e atalho", "Gatilho por voz", "Jogos", "Armazenamento", "Placa de vídeo", "Avisos na tela", "Diagnóstico", "Sistema"];
+pub const SECTIONS: [&str; 11] = ["Vídeo", "Memória e tempos", "Áudio", "Gatilhos e atalho", "Gatilho por voz", "Jogos", "Armazenamento", "Placa de vídeo", "Avisos visuais e sonoros", "Diagnóstico", "Sistema"];
 const KINDS: [(&str, &str); 12] = [("kill", "Kill"), ("multikill", "Multikill"), ("assist", "Assistência"), ("death", "Morte"), ("objective", "Objetivo"), ("knockout", "Derrubou"), ("headshot", "Headshot"), ("knocked", "Foi derrubado"), ("first_blood", "First blood"), ("ace", "Ace"), ("victory", "Vitória"), ("defeat", "Derrota")];
 
 #[derive(Clone, Copy)]
@@ -739,6 +739,7 @@ impl Settings {
         let mut themes: Vec<(String, String)> = config::THEMES.iter().map(|t| (t.to_string(), look::theme_name(t))).collect();
         themes.sort_by_key(|t| t.0 != "rack-audio");
         look::row(ui, p, "Tema", "O visual do app. Também fica no canto da barra lateral.", |ui| choice(ui, "tema-config", &mut self.draft.theme, &themes));
+        look::row(ui, p, "Animações", "Transições suaves entre telas. Desligadas, o app fica mais leve e redesenha só quando algo muda.", |ui| look::switch(ui, p, &mut self.draft.animations, "Animações"));
         look::row(ui, p, "Iniciar com o Windows", "Abre em segundo plano, sem janela.", |ui| {
             let before = self.autostart;
             look::switch(ui, p, &mut self.autostart, "Iniciar com o Windows");
