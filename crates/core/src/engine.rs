@@ -99,7 +99,10 @@ impl Engine {
             let (cfg, toast_tx) = (cfg.clone(), Mutex::new(toast_tx.clone()));
             Observer(Some(Arc::new(move |n: &Notice| {
                 if matches!(n, Notice::ClipSaved { .. }) {
-                    crate::overlay::play_saved(&cfg.read().unwrap().overlay.clip_sound);
+                    {
+                        let o = cfg.read().unwrap().overlay.clone();
+                        crate::overlay::play_saved(&o.clip_sound, o.volume);
+                    }
                 }
                 if let Some(t) = crate::overlay::toast_for(n, &cfg.read().unwrap()) {
                     let _ = toast_tx.lock().unwrap().send(t);
@@ -171,7 +174,8 @@ impl Engine {
 
     /// Toca o som de "clip salvo" escolhido na configuração (botão de teste).
     pub fn test_clip_sound(&self) {
-        crate::overlay::play_saved(&self.config().overlay.clip_sound);
+        let o = self.config().overlay;
+        crate::overlay::play_saved(&o.clip_sound, o.volume);
     }
 
     /// Mostra um aviso de teste com a configuração atual (posição, tamanho, tempo).

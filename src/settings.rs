@@ -674,8 +674,12 @@ impl Settings {
         look::row(ui, p, "Som ao salvar um clip", "Toca quando o clip termina de ser salvo, mesmo com os avisos na tela desligados.", |ui| {
             choice(ui, "som-clip", &mut o.clip_sound, &[("nenhum".into(), "Nenhum".into()), ("bipe".into(), "Bipe do Windows".into()), ("retro".into(), "Retrô (8 bits)".into()), ("voz".into(), "Voz: \"Clipe salvo\"".into())]);
             if ui.button("Testar som").clicked() {
-                clutch_core::overlay::play_saved(&o.clip_sound);
+                clutch_core::overlay::play_saved(&o.clip_sound, o.volume);
             }
+        });
+        look::row(ui, p, "Volume dos sons", "Do som de clip salvo e dos bipes dos avisos. Use Testar som para ouvir.", |ui| {
+            let shown = format!("{}%", o.volume);
+            look::slider(ui, &mut o.volume, 0, 100, &shown);
         });
         look::row(ui, p, "Avisos na tela", "Podem causar lag no jogo quando a janela aparece ou some.", |ui| look::switch(ui, p, &mut o.enabled, "Avisos na tela"));
         look::row(ui, p, "Estilo do aviso", "Pixelado: moldura em blocos e letras de jogo antigo.", |ui| choice(ui, "estilo-aviso", &mut o.style, &[("padrao".into(), "Padrão".into()), ("pixel".into(), "Pixelado".into())]));

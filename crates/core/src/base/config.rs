@@ -185,6 +185,8 @@ pub struct OverlayCfg {
     pub clip_sound: String,
     /// Visual do aviso na tela: `padrao` ou `pixel` (blocos, como um jogo antigo).
     pub style: String,
+    /// Volume dos sons de clip salvo e dos avisos, de 0 a 100 (%).
+    pub volume: u32,
 }
 
 /// Sons aceitos em [`OverlayCfg::clip_sound`].
@@ -199,7 +201,7 @@ pub const OVERLAY_SIZES: [&str; 3] = ["pequeno", "medio", "grande"];
 
 impl Default for OverlayCfg {
     fn default() -> Self {
-        Self { enabled: false, corner: "topo-direita".into(), size: "medio".into(), secs: 6, margin: 24, opacity: 92, sound: "tela-cheia".into(), clip_sound: "retro".into(), style: "padrao".into() }
+        Self { enabled: false, corner: "topo-direita".into(), size: "medio".into(), secs: 6, margin: 24, opacity: 92, sound: "tela-cheia".into(), clip_sound: "retro".into(), style: "padrao".into(), volume: 100 }
     }
 }
 
@@ -513,6 +515,9 @@ impl Config {
         let o = &self.overlay;
         if !CLIP_SOUNDS.contains(&o.clip_sound.as_str()) {
             e.push("Som ao salvar clip inválido.".into());
+        }
+        if o.volume > 100 {
+            e.push("O volume dos sons vai de 0 a 100.".into());
         }
         if !OVERLAY_STYLES.contains(&o.style.as_str()) {
             e.push("Estilo do aviso inválido.".into());
