@@ -234,8 +234,10 @@ impl App {
           });
         }
         if let Some(path) = play {
-            // O player padrão do Windows tem todas as funções de assistir.
-            self.error = std::process::Command::new("explorer").arg(path).spawn().err().map(|e| format!("Não consegui abrir o vídeo: {e}"));
+            // Assiste dentro do app; na Biblioteca há o botão para o player do Windows.
+            self.screen = Screen::Library;
+            let engine = self.engine.clone();
+            self.library.get_or_insert_with(|| ClipsView::new(&engine)).watch(ui.ctx(), &engine, &path);
         }
     }
 
