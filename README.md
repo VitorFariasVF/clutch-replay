@@ -3,7 +3,7 @@
 Clipador automático de jogos, leve, **em Rust** (Windows). Grava um buffer circular
 e salva os últimos segundos quando algo acontece, como o Outplayed, sem o Overwolf.
 
-> Versão 0.6.0. Testada em um PC com Windows, CS2, LoL e TFT; o PUBG, a aba Treino com um jogo novo e a página de tema do instalador ainda não têm teste de ponta a ponta.
+> Versão 0.6.1. Testada em um PC com Windows, CS2, LoL e TFT; o PUBG, a aba Treino com um jogo novo e a página de tema do instalador ainda não têm teste de ponta a ponta.
 
 ## Instalar
 
@@ -28,7 +28,7 @@ Detalhes:
 - **Animações:** transições suaves entre telas e no realce da navegação, com botão para desligar (deixa o app mais leve).
 - **Player:** assistir no player do Windows, ou no player do app, com velocidade, quadro a quadro, tela cheia, corte sem recodificar e treino de gatilhos.
 - **Áudio:** jogo, sistema e microfone com volume e medidor por fonte.
-- **Avisos de clip salvo:** som (bipe, retrô de 8 bits ou voz) e aviso na tela, em estilo padrão ou pixelado.
+- **Avisos de clip salvo:** som (bipe, retrô de 8 bits ou voz) com volume ajustável e aviso na tela, em estilo padrão ou pixelado.
 - **Aparência:** 8 temas, o Rack de áudio como padrão, e layout que se adapta ao tamanho da janela.
 - **Cuidados:** limpeza assistida de espaço (o app nunca apaga clips sozinho), aviso quando o limite de espaço é passado e nenhum código injetado no jogo.
 

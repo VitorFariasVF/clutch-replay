@@ -107,7 +107,8 @@ pub fn plan(exclusive: bool, sound: &str) -> (bool, bool) {
 }
 
 /// Melodia curta de ondas quadradas (dó, mi, sol, dó agudo), em WAV de 8 bits: o som "retrô" do clip salvo.
-pub fn chiptune_wav() -> Vec<u8> {
+/// `volume` de 0 a 100 (%) encolhe a onda em volta do silêncio.
+pub fn chiptune_wav(volume: u32) -> Vec<u8> {
     const RATE: u32 = 22_050;
     let mut samples: Vec<u8> = Vec::new();
     for (i, hz) in [523.25f32, 659.25, 783.99, 1046.5].into_iter().enumerate() {
@@ -115,7 +116,7 @@ pub fn chiptune_wav() -> Vec<u8> {
         let len = if i == 3 { RATE * 160 / 1000 } else { RATE * 70 / 1000 } as usize;
         for n in 0..len {
             let phase = (n as f32 * hz / RATE as f32).fract();
-            let level = 0.45 * (1.0 - n as f32 / len as f32 * 0.6);
+            let level = 0.45 * (1.0 - n as f32 / len as f32 * 0.6) * volume.min(100) as f32 / 100.0;
             samples.push((128.0 + if phase < 0.5 { level } else { -level } * 127.0) as u8);
         }
     }
@@ -136,33 +137,52 @@ pub fn chiptune_wav() -> Vec<u8> {
     wav
 }
 
-/// Toca o som escolhido para "clip salvo". Não espera terminar e nunca trava quem chamou.
+/// Bipe do Windows no volume escolhido. O volume vale para os sons do próprio app (o Windows o
+/// mostra no misturador); não foi conferido se o bipe do sistema obedece em todas as versões.
 #[cfg(windows)]
-pub fn play_saved(kind: &str) {
-    use std::sync::OnceLock;
+pub fn beep(volume: u32) {
+    use windows::Win32::{Media::Audio::waveOutSetVolume, System::Diagnostics::Debug::MessageBeep, UI::WindowsAndMessaging::MB_ICONASTERISK};
+    let v = volume.min(100) * 0xFFFF / 100;
+    unsafe {
+        let _ = waveOutSetVolume(None, v | v << 16);
+        let _ = MessageBeep(MB_ICONASTERISK);
+    }
+}
+
+/// Toca o som escolhido para "clip salvo" no volume dado (0 a 100). Não espera terminar e nunca trava quem chamou.
+#[cfg(windows)]
+pub fn play_saved(kind: &str, volume: u32) {
+    use std::sync::Mutex;
     use windows::{
         core::{BSTR, PCWSTR},
         Win32::{
             Media::{Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT}, Speech::{ISpeechVoice, SpVoice, SpeechVoiceSpeakFlags}},
-            System::{Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED}, Diagnostics::Debug::MessageBeep},
-            UI::WindowsAndMessaging::MB_ICONASTERISK,
+            System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED},
         },
     };
-    static WAV: OnceLock<Vec<u8>> = OnceLock::new();
+    // Um WAV por volume já usado (no máximo 101). shortcut: ficam na memória até o app fechar, uns 30 KB cada.
+    static WAVS: Mutex<Vec<(u32, &'static [u8])>> = Mutex::new(Vec::new());
     match kind {
-        "bipe" => unsafe {
-            let _ = MessageBeep(MB_ICONASTERISK);
-        },
+        "bipe" => beep(volume),
         "retro" => unsafe {
-            // A memória do WAV precisa continuar válida enquanto toca: por isso é estática.
-            let wav = WAV.get_or_init(chiptune_wav);
+            // A memória do WAV precisa continuar válida enquanto toca: por isso nunca é liberada.
+            let mut wavs = WAVS.lock().unwrap();
+            let wav = match wavs.iter().find(|w| w.0 == volume) {
+                Some(w) => w.1,
+                None => {
+                    let leaked: &'static [u8] = Box::leak(chiptune_wav(volume).into_boxed_slice());
+                    wavs.push((volume, leaked));
+                    leaked
+                }
+            };
             let _ = PlaySoundW(PCWSTR(wav.as_ptr().cast()), None, SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
         },
         "voz" => {
             // A voz do Windows fala numa thread própria: criar e falar demora uns instantes.
-            std::thread::spawn(|| unsafe {
+            std::thread::spawn(move || unsafe {
                 let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
                 if let Ok(voice) = CoCreateInstance::<_, ISpeechVoice>(&SpVoice, None, CLSCTX_ALL) {
+                    let _ = voice.SetVolume(volume.min(100) as i32);
                     let _ = voice.Speak(&BSTR::from("Clipe salvo"), SpeechVoiceSpeakFlags(0));
                 }
             });
@@ -172,7 +192,10 @@ pub fn play_saved(kind: &str) {
 }
 
 #[cfg(not(windows))]
-pub fn play_saved(_: &str) {}
+pub fn play_saved(_: &str, _: u32) {}
+
+#[cfg(not(windows))]
+pub fn beep(_: u32) {}
 
 /// Aviso de teste (botão "Testar" da configuração).
 pub fn sample() -> Toast {
@@ -354,10 +377,13 @@ mod win {
                     crate::clog!("[overlay] aviso recebido: {} ({})", t.title, t.lines.join(" | "));
                     // O som sai na hora em que o aviso chega (cada aviso o seu), mesmo se ele
                     // tiver de esperar a tela voltar para aparecer.
-                    let sound = cfg.read().unwrap().overlay.sound.clone();
-                    let (_, beep) = plan(any_fullscreen(), &sound);
-                    if beep {
-                        let _ = windows::Win32::System::Diagnostics::Debug::MessageBeep(MB_ICONASTERISK);
+                    let (sound, volume) = {
+                        let c = cfg.read().unwrap();
+                        (c.overlay.sound.clone(), c.overlay.volume)
+                    };
+                    let (_, beeps) = plan(any_fullscreen(), &sound);
+                    if beeps {
+                        beep(volume);
                     }
                     // "Replay salvo" substitui o "Salvando…" na hora, sem esperar o tempo dele.
                     if t.title == "Replay salvo" {
@@ -378,13 +404,13 @@ mod win {
                 if shown_until.is_none() && !queue.is_empty() {
                     let o = cfg.read().unwrap().overlay.clone();
                     let excl = exclusive_fullscreen();
-                    let (show, beep) = plan(excl, &o.sound);
+                    let (show, beeps) = plan(excl, &o.sound);
                     if excl {
                         crate::base::health::status("overlay", "Jogo em tela cheia exclusiva: aviso guardado até a tela voltar");
                     }
                     if let Some((_, played)) = queue.front_mut() {
-                        if beep && !*played {
-                            let _ = windows::Win32::System::Diagnostics::Debug::MessageBeep(MB_ICONASTERISK);
+                        if beeps && !*played {
+                            beep(o.volume);
                             *played = true;
                         }
                     }
@@ -416,7 +442,9 @@ mod win {
 mod tests {
     #[test]
     fn melodia_retro_e_um_wav_valido() {
-        let wav = super::chiptune_wav();
+        let wav = super::chiptune_wav(100);
+        let peak = |w: &[u8]| w[44..].iter().map(|&b| b.abs_diff(128)).max().unwrap();
+        assert!(peak(&super::chiptune_wav(50)) < peak(&wav) && peak(&super::chiptune_wav(0)) == 0, "volume encolhe a onda até o silêncio");
         assert_eq!(&wav[..4], b"RIFF");
         assert_eq!(&wav[8..16], b"WAVEfmt ");
         let data_len = u32::from_le_bytes(wav[40..44].try_into().unwrap()) as usize;
