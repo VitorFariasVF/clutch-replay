@@ -55,6 +55,28 @@ fn shape(theme: &str) -> (u8, u8, u8, bool) {
     }
 }
 
+/// Faz o que for desenhado depois surgir aos poucos quando `key` muda. Sem animações, não faz nada.
+pub fn fade_in(ui: &mut egui::Ui, id: &str, key: impl std::hash::Hash + std::fmt::Debug) {
+    let time = ui.style().animation_time * 1.5;
+    if time <= 0.0 {
+        return;
+    }
+    let (id, key, now) = (egui::Id::unique(("surgir", id)), egui::Id::unique(key), ui.input(|i| i.time));
+    // Na primeira vez o conteúdo já aparece pronto (início no passado).
+    let start = ui.data_mut(|d| {
+        let state = d.get_temp_mut_or(id, (key, f64::MIN));
+        if state.0 != key {
+            *state = (key, now);
+        }
+        state.1
+    });
+    let t = ((now - start) / f64::from(time)).clamp(0.0, 1.0) as f32;
+    if t < 1.0 {
+        ui.multiply_opacity(t * t * (3.0 - 2.0 * t));
+        ui.ctx().request_repaint();
+    }
+}
+
 /// Janela estreita: a barra lateral vira só ícones e as telas se empilham.
 pub fn narrow(ui: &egui::Ui) -> bool {
     ui.ctx().content_rect().width() < 820.0

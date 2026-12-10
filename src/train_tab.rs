@@ -176,6 +176,7 @@ impl TrainTab {
 
     /// Devolve `false` quando o passo a passo terminou ou foi cancelado.
     fn wizard_ui(&mut self, w: &mut Wizard, ui: &mut egui::Ui, engine: &Arc<Engine>, p: Palette) -> bool {
+        look::fade_in(ui, "treino", w.step);
         look::heading(ui, p, Icon::Target, "Treinar um jogo");
         ui.label(RichText::new(format!("Passo {} de 3 · {}", w.step + 1, ["Jogo", "Vídeo e quadro", "Marcar e validar o aviso"][w.step as usize])).color(p.muted));
         ui.add_space(6.0);

@@ -207,6 +207,8 @@ impl App {
         }
         let mut play = None;
         let per_row = ((ui.available_width() / 214.0) as usize).max(1);
+        // Os cartões dividem a largura toda da linha (a miniatura cresce junto, até um teto).
+        let cell = ((ui.available_width() + 8.0) / per_row as f32 - 8.0 - 24.0).clamp(160.0, 300.0);
         let shown: Vec<&Clip> = self.clips.iter().take(8).collect();
         for row in shown.chunks(per_row) {
           ui.horizontal_top(|ui| {
@@ -214,8 +216,8 @@ impl App {
                 let thumb = self.thumbs.get(ui.ctx(), &clip.path).cloned();
                 let response = look::card(ui, p, 10, |ui| {
                     ui.vertical(|ui| {
-                        ui.set_width(180.0);
-                        let size = egui::vec2(180.0, 101.0);
+                        ui.set_width(cell);
+                        let size = egui::vec2(cell, (cell * 9.0 / 16.0).round());
                         let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
                         ui.painter().rect_filled(rect, look::control_radius(), p.surface2);
                         if let Some(t) = &thumb {
@@ -227,6 +229,10 @@ impl App {
                     ui.min_rect()
                 });
                 let card = ui.interact(response.expand(10.0), ui.scope_id().with(&clip.path), egui::Sense::click());
+                let glow = ui.ctx().animate_bool(card.id, card.hovered());
+                if glow > 0.0 {
+                    ui.painter().rect_stroke(response.expand(10.0), look::card_radius(), egui::Stroke::new(2.0, p.accent.gamma_multiply(glow)), egui::StrokeKind::Inside);
+                }
                 if card.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                     play = Some(clip.path.clone());
                 }
@@ -268,8 +274,8 @@ impl App {
         });
     }
 
-    fn sidebar(&mut self, ui: &mut egui::Ui, p: Palette) {
-        if look::narrow(ui) || self.collapsed {
+    fn sidebar(&mut self, ui: &mut egui::Ui, p: Palette, icons: bool) {
+        if icons {
             return self.sidebar_icons(ui, p);
         }
         ui.horizontal(|ui| {
@@ -439,8 +445,12 @@ impl eframe::App for App {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Fullscreen(zoomed));
         }
         if !zoomed {
-        let icons = look::narrow(ui) || self.collapsed;
-        egui::Panel::left("nav").exact_size(if icons { 64.0 } else { 230.0 }).frame(egui::Frame::new().fill(p.surface).inner_margin(if icons { 8 } else { 12 })).show(ui, |ui| self.sidebar(ui, p));
+        // A barra desliza entre os dois tamanhos; no meio do caminho mostra só os ícones.
+        let target = if look::narrow(ui) || self.collapsed { 64.0 } else { 230.0 };
+        let time = ui.style().animation_time * 1.5;
+        let width = ui.ctx().animate_value_with_time(egui::Id::unique("barra"), target, time);
+        let icons = width < 150.0;
+        egui::Panel::left("nav").exact_size(width).frame(egui::Frame::new().fill(p.surface).inner_margin(if icons { 8 } else { 12 })).show(ui, |ui| self.sidebar(ui, p, icons));
         }
         egui::CentralPanel::default().frame(egui::Frame::new().fill(p.bg)).show(ui, |ui| {
             egui::Frame::new().inner_margin(egui::Margin::symmetric(if look::narrow(ui) { 12 } else { 28 }, 12)).show(ui, |ui| {
