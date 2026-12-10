@@ -331,6 +331,19 @@ impl ClipsView {
         }
     }
 
+    /// Abre um clip (pelo caminho no disco) no player do app, tirando os filtros que o esconderiam.
+    pub fn watch(&mut self, ctx: &egui::Context, engine: &Engine, path: &std::path::Path) {
+        self.reload(engine);
+        let found = self.groups.iter().find_map(|g| g.clips.iter().find(|c| Self::full_path(engine, &c.file) == path).map(|c| (g.key.clone(), c.file.clone())));
+        let Some((key, file)) = found else {
+            self.message = "Não achei esse clip na biblioteca.".into();
+            return;
+        };
+        (self.game, self.kind, self.query, self.day, self.favs) = Default::default();
+        self.selected = key;
+        self.play(ctx, engine, &file);
+    }
+
     fn reload(&mut self, engine: &Engine) {
         self.groups = groups(&engine.library());
         self.marks.clear();
@@ -618,18 +631,18 @@ impl ClipsView {
             }
             ui.painter().circle_filled(rect.center(), 30.0, egui::Color32::from_black_alpha(160));
             ui.painter().add(egui::Shape::convex_polygon(vec![rect.center() + egui::vec2(-9.0, -13.0), rect.center() + egui::vec2(15.0, 0.0), rect.center() + egui::vec2(-9.0, 13.0)], egui::Color32::WHITE, egui::Stroke::NONE));
-            if response.on_hover_text("Assistir no player do Windows").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                self.open(path.clone());
+            if response.on_hover_text("Assistir").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                self.play(ui.ctx(), engine, &shown.file);
             }
         }
         ui.horizontal_wrapped(|ui| {
             ui.label(format!("{} · {:.0} s", shown.name, shown.secs));
-            if ui.add(look::primary(p, "Assistir no player do Windows")).clicked() {
+            if self.player.is_none() && ui.add(look::primary(p, "Assistir")).clicked() {
+                self.play(ui.ctx(), engine, &shown.file);
+            }
+            if ui.button("Abrir no player do Windows").clicked() {
                 self.stop();
                 self.open(path.clone());
-            }
-            if self.player.is_none() && ui.button("Player do app (cortar e treinar)").clicked() {
-                self.play(ui.ctx(), engine, &shown.file);
             }
             if let Some(dir) = path.parent() {
                 if ui.button("Abrir a pasta").clicked() {
@@ -750,11 +763,7 @@ impl ClipsView {
                     self.current = c.file.clone();
                 }
                 if play || response.double_clicked() {
-                    // O player padrão do Windows tem todas as funções de assistir.
-                    self.stop();
-                    self.current = c.file.clone();
-                    let path = Self::full_path(engine, &c.file);
-                    self.open(path);
+                    self.play(ui.ctx(), engine, &c.file);
                 }
             }
         });

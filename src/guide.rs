@@ -40,7 +40,7 @@ const GUIDE: [(&str, &[&str]); 12] = [
         "Na Biblioteca, \"Excluir partida\" pode manter os clips (eles voltam para a pasta do dia) ou apagar tudo.",
     ]),
     ("Biblioteca e player", &[
-        "Assistir abre o clip no player padrão do Windows, que tem todos os controles. O botão \"Player do app\" abre o player interno, com a linha do tempo dos eventos, velocidade, quadro a quadro e tela cheia (duplo clique no vídeo; Esc sai).",
+        "Assistir abre o clip dentro do app, com a linha do tempo dos eventos, velocidade, quadro a quadro e tela cheia (duplo clique no vídeo; Esc sai). \"Abrir no player do Windows\" usa o programa padrão do seu PC.",
         "Marcar início e Marcar fim, depois Salvar corte: cria outro arquivo com o trecho; o original não muda. O corte começa no quadro-chave anterior (até 2 s antes).",
         "Marque vários clips (caixa à esquerda) para apagar, mover ou favoritar em lote. Em Mais: renomear, mover para outra partida, copiar para colar no Discord e apagar. A estrela marca favoritos; a busca acha por nome, jogo, mapa, campeão ou data.",
         "Na partida: Renomear, Juntar clips (um vídeo só, sem recodificar; só junta clips com a mesma resolução) e Excluir partida.",

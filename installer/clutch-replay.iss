@@ -2,7 +2,7 @@
 ; Gerar: cargo build --release  e depois  ISCC.exe installer\clutch-replay.iss
 ; Instala só para o usuário atual, sem pedir administrador. Não toca nos clips nem na configuração.
 #define App "Clutch Replay"
-#define Ver "0.6.1"
+#define Ver "0.6.2"
 
 [Setup]
 AppId={{7B0E4C1A-5D3F-4B7E-9C61-2A8F0D5E1C94}

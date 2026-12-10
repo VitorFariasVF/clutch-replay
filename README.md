@@ -3,7 +3,7 @@
 Clipador automático de jogos, leve, **em Rust** (Windows). Grava um buffer circular
 e salva os últimos segundos quando algo acontece, como o Outplayed, sem o Overwolf.
 
-> Versão 0.6.1. Testada em um PC com Windows, CS2, LoL e TFT; o PUBG, a aba Treino com um jogo novo e a página de tema do instalador ainda não têm teste de ponta a ponta.
+> Versão 0.6.2. Testada em um PC com Windows, CS2, LoL e TFT; o PUBG, a aba Treino com um jogo novo e a página de tema do instalador ainda não têm teste de ponta a ponta.
 
 ## Instalar
 
@@ -26,7 +26,7 @@ Detalhes:
 - **Biblioteca:** partidas e clips organizados por dia e jogo, com busca, favoritos, renomear, mover, resumo e linha do tempo da partida, juntar os clips de uma partida e apagar partida (com ou sem os clips).
 - **Treino de jogos novos:** a aba Treino ensina o app a reconhecer o aviso de um jogo (kill, vitória...) numa gravação sua: você escolhe o processo e o nome do jogo, um vídeo e um quadro, marca a área, dá nome ao gatilho e valida no vídeo. Os jogos treinados aparecem numa lista com interruptor por jogo e por gatilho.
 - **Animações:** transições suaves entre telas e no realce da navegação, com botão para desligar (deixa o app mais leve).
-- **Player:** assistir no player do Windows, ou no player do app, com velocidade, quadro a quadro, tela cheia, corte sem recodificar e treino de gatilhos.
+- **Player:** assistir dentro do app (ou no player do Windows), com velocidade, quadro a quadro, tela cheia, corte sem recodificar e treino de gatilhos.
 - **Áudio:** jogo, sistema e microfone com volume e medidor por fonte.
 - **Avisos de clip salvo:** som (bipe, retrô de 8 bits ou voz) com volume ajustável e aviso na tela, em estilo padrão ou pixelado.
 - **Aparência:** 8 temas, o Rack de áudio como padrão, e layout que se adapta ao tamanho da janela.
@@ -112,7 +112,7 @@ Como cada jogo decide "é outra partida":
 
 ### Biblioteca (navegar partidas e clips)
 
-Na janela do app, "Biblioteca" lista as partidas e os clips fora de partida, com filtros por jogo e evento e ordenação por tipo, hora, duração ou tamanho. "Assistir" abre o clip no player padrão do Windows; o botão "Player do app" abre o player interno, com a linha do tempo dos eventos, velocidade, quadro a quadro, corte e treino de gatilhos. Nos jogos sem reconhecimento, F9 (configurável) ou o botão no Início marca o início e o fim da partida. "Excluir partida" remove a separação e move os clips para a pasta do dia, sem apagá-los. "Apagar" pede confirmação e remove o `.mp4` e o `.json` dele; não dá para desfazer.
+Na janela do app, "Biblioteca" lista as partidas e os clips fora de partida, com filtros por jogo e evento e ordenação por tipo, hora, duração ou tamanho. "Assistir" abre o clip no player do próprio app, com a linha do tempo dos eventos, velocidade, quadro a quadro, corte e treino de gatilhos; "Abrir no player do Windows" usa o programa padrão. Nos jogos sem reconhecimento, F9 (configurável) ou o botão no Início marca o início e o fim da partida. "Excluir partida" remove a separação e move os clips para a pasta do dia, sem apagá-los. "Apagar" pede confirmação e remove o `.mp4` e o `.json` dele; não dá para desfazer.
 
 ### Temas
 
