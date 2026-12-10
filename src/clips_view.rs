@@ -218,6 +218,22 @@ fn timeline_bar(ui: &mut egui::Ui, p: Palette, width: f32, total: f64, marks: &[
     clicked
 }
 
+/// Abaixo desta altura de janela o vídeo não cabe junto com a lista de clips.
+const SHORT_WINDOW: f32 = 620.0;
+
+/// Altura que sobra para o vídeo e a lista de clips. Na janela estreita a lista de partidas
+/// fica em cima e come uns 260 pontos.
+fn video_room(ctx: &egui::Context) -> f32 {
+    let window = ctx.content_rect();
+    window.height() - if window.width() < 820.0 { 260.0 } else { 0.0 }
+}
+
+/// Largura do vídeo na Biblioteca: no máximo 35% da altura da janela, para a lista de clips aparecer.
+/// `None` = janela baixa demais, sem vídeo na página.
+fn video_width(available: f32, window_height: f32) -> Option<f32> {
+    (window_height >= SHORT_WINDOW).then(|| available.min(900.0).min(window_height * 0.35 * 16.0 / 9.0))
+}
+
 pub struct ClipsView {
     groups: Vec<Group>,
     loaded: Instant,
@@ -325,6 +341,8 @@ impl ClipsView {
         match Player::open(ctx, &Self::full_path(engine, file), self.volume) {
             Ok(player) => {
                 self.player = Some((file.into(), player));
+                // Sem espaço para o vídeo na página, ele toca ocupando a janela toda.
+                self.zoom = video_room(ctx) < SHORT_WINDOW;
                 self.message.clear();
             }
             Err(e) => self.message = e,
@@ -406,43 +424,51 @@ impl ClipsView {
                 ui.vertical(|ui| {
                     ui.set_width(if narrow { ui.available_width() } else { 228.0 });
                     ui.label(look::strong("Partidas e clips"));
-                    ui.add(egui::TextEdit::singleline(&mut self.query).hint_text("Buscar por nome, jogo, campeão, mapa ou data").desired_width(200.0).margin(8));
-                    for (id, value, options, label) in [("jogo", &mut self.game, &games, "Todos os jogos"), ("evento", &mut self.kind, &kinds, "Todos os eventos")] {
-                        let shown = |v: &str| if v.is_empty() { label.to_string() } else if id == "evento" { kind_name(v) } else { v.to_string() };
-                        egui::ComboBox::from_id_salt(id).width(200.0).selected_text(shown(value)).show_ui(ui, |ui| {
-                            ui.selectable_value(value, String::new(), label);
-                            for o in options {
-                                ui.selectable_value(value, o.clone(), shown(o));
+                    // Janela estreita: os filtros se acomodam em linhas, para sobrar altura para os clips.
+                    let mut filters = |ui: &mut egui::Ui| {
+                        ui.add(egui::TextEdit::singleline(&mut self.query).hint_text("Buscar por nome, jogo, campeão, mapa ou data").desired_width(200.0).margin(8));
+                        for (id, value, options, label) in [("jogo", &mut self.game, &games, "Todos os jogos"), ("evento", &mut self.kind, &kinds, "Todos os eventos")] {
+                            let shown = |v: &str| if v.is_empty() { label.to_string() } else if id == "evento" { kind_name(v) } else { v.to_string() };
+                            egui::ComboBox::from_id_salt(id).width(200.0).selected_text(shown(value)).show_ui(ui, |ui| {
+                                ui.selectable_value(value, String::new(), label);
+                                for o in options {
+                                    ui.selectable_value(value, o.clone(), shown(o));
+                                }
+                            });
+                        }
+                        egui::ComboBox::from_id_salt("dia").width(200.0).selected_text(if self.day.is_empty() { "Todos os dias" } else { &self.day }).show_ui(ui, |ui| {
+                            ui.selectable_value(&mut self.day, String::new(), "Todos os dias");
+                            for d in &days {
+                                ui.selectable_value(&mut self.day, d.clone(), d);
                             }
                         });
-                    }
-                    egui::ComboBox::from_id_salt("dia").width(200.0).selected_text(if self.day.is_empty() { "Todos os dias" } else { &self.day }).show_ui(ui, |ui| {
-                        ui.selectable_value(&mut self.day, String::new(), "Todos os dias");
-                        for d in &days {
-                            ui.selectable_value(&mut self.day, d.clone(), d);
+                        ui.checkbox(&mut self.favs, "Só favoritos");
+                        let matches = visible.iter().filter(|&&i| self.groups[i].is_match).count();
+                        let total: usize = visible.iter().map(|&i| visible_clips(&self.groups[i], &kind, favs, &query).len()).sum();
+                        ui.label(format!("{matches} partidas · {total} clips"));
+                        if ui.button("Atualizar lista").clicked() {
+                            self.reload(engine);
                         }
-                    });
-                    ui.checkbox(&mut self.favs, "Só favoritos");
-                    let matches = visible.iter().filter(|&&i| self.groups[i].is_match).count();
-                    let total: usize = visible.iter().map(|&i| visible_clips(&self.groups[i], &kind, favs, &query).len()).sum();
-                    ui.label(format!("{matches} partidas · {total} clips"));
-                    if ui.button("Atualizar lista").clicked() {
-                        self.reload(engine);
-                    }
-                    ui.horizontal_wrapped(|ui| {
-                        if ui.button("Marcar partidas").on_hover_text("Marca todas as partidas da lista (dos filtros e dias abertos)").clicked() {
-                            self.picked_matches.extend(visible.iter().map(|&i| &self.groups[i]).filter(|g| g.is_match && !self.folded.contains(&g.detail)).map(|g| g.key.clone()));
-                        }
-                        if !self.picked_matches.is_empty() {
-                            if ui.button("Limpar").clicked() {
-                                self.picked_matches.clear();
+                        ui.horizontal_wrapped(|ui| {
+                            if ui.button("Marcar partidas").on_hover_text("Marca todas as partidas da lista (dos filtros e dias abertos)").clicked() {
+                                self.picked_matches.extend(visible.iter().map(|&i| &self.groups[i]).filter(|g| g.is_match && !self.folded.contains(&g.detail)).map(|g| g.key.clone()));
                             }
-                            if ui.add(look::danger(p, &format!("Excluir {}", self.picked_matches.len()))).on_hover_text("Exclui as partidas marcadas").clicked() {
-                                self.removing = Some(self.groups.iter().filter(|g| self.picked_matches.contains(&g.key)).map(|g| g.key.clone()).collect());
+                            if !self.picked_matches.is_empty() {
+                                if ui.button("Limpar").clicked() {
+                                    self.picked_matches.clear();
+                                }
+                                if ui.add(look::danger(p, &format!("Excluir {}", self.picked_matches.len()))).on_hover_text("Exclui as partidas marcadas").clicked() {
+                                    self.removing = Some(self.groups.iter().filter(|g| self.picked_matches.contains(&g.key)).map(|g| g.key.clone()).collect());
+                                }
                             }
-                        }
-                    });
-                    egui::ScrollArea::vertical().id_salt("partidas").max_height(if narrow { 170.0 } else { f32::INFINITY }).auto_shrink([false, true]).show(ui, |ui| {
+                        });
+                    };
+                    if narrow {
+                        ui.horizontal_wrapped(filters);
+                    } else {
+                        filters(ui);
+                    }
+                    egui::ScrollArea::vertical().id_salt("partidas").max_height(if narrow { (ui.ctx().content_rect().height() * 0.18).clamp(60.0, 170.0) } else { f32::INFINITY }).auto_shrink([false, true]).show(ui, |ui| {
                         let mut day = "";
                         for &i in &visible {
                             let Some(g) = self.groups.get(i) else { break };
@@ -478,6 +504,8 @@ impl ClipsView {
             look::card(ui, p, 16, |ui| {
                 ui.vertical(|ui| {
                     ui.set_width(ui.available_width().min(1100.0));
+                    // Trocar de partida faz o painel surgir de novo.
+                    look::fade_in(ui, "partida", current.and_then(|i| self.groups.get(i)).map(|g| g.key.clone()));
                     match current.filter(|&i| i < self.groups.len()) {
                         Some(i) => self.clips(ui, engine, i, p, thumbs),
                         None => {
@@ -614,15 +642,16 @@ impl ClipsView {
             ui.label("Nenhum clip nesta partida.");
             return;
         };
-        let width = ui.available_width().min(900.0);
+        let video = video_width(ui.available_width(), video_room(ui.ctx()));
         let path = Self::full_path(engine, &shown.file);
-        if self.player.as_ref().is_some_and(|(file, _)| *file != shown.file) {
+        // A janela encolheu com o vídeo na página: para, em vez de tocar sem aparecer.
+        if self.player.as_ref().is_some_and(|(file, _)| *file != shown.file || (video.is_none() && !self.zoom)) {
             self.stop();
         }
-        if let Some((_, player)) = &mut self.player {
+        if let (Some((_, player)), Some(width)) = (&mut self.player, video) {
             let action = player.show(ui, p, width, &shown.events, false);
             self.act(engine, action, &shown.file);
-        } else {
+        } else if let Some(width) = video {
             let size = egui::vec2(width, width * 9.0 / 16.0);
             let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
             ui.painter().rect_filled(rect, 8, p.surface2);
@@ -700,9 +729,10 @@ impl ClipsView {
             for c in clips {
                 let (row, response) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 44.0), egui::Sense::click());
                 let on = c.file == shown.file;
-                if on || response.hovered() {
+                let glow = ui.ctx().animate_bool(response.id, on || response.hovered());
+                if glow > 0.0 {
                     // Mais leve que o fundo dos botões, senão "Assistir" e "Mais" somem na linha escolhida.
-                    ui.painter().rect_filled(row, 0, p.surface.lerp_to_gamma(p.surface2, 0.5));
+                    ui.painter().rect_filled(row, 0, p.surface.lerp_to_gamma(p.surface2, 0.5 * glow));
                 }
                 if on {
                     ui.painter().rect_filled(egui::Rect::from_min_size(row.min, egui::vec2(3.0, row.height())), 0, p.accent);
@@ -949,6 +979,14 @@ impl ClipsView {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn video_encolhe_com_a_janela_e_some_quando_baixa() {
+        assert_eq!(super::video_width(1200.0, 1600.0), Some(900.0), "teto de 900 em janela alta");
+        assert!(super::video_width(1200.0, 800.0).unwrap() * 9.0 / 16.0 <= 281.0);
+        assert_eq!(super::video_width(300.0, 800.0), Some(300.0), "nunca passa da largura");
+        assert_eq!(super::video_width(1200.0, 500.0), None);
+    }
+
     use super::*;
     use serde_json::json;
 
