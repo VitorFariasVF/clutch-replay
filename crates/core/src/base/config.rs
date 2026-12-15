@@ -439,12 +439,12 @@ impl Config {
         self.bitrate_kbps as u64 * self.buffer_secs / 8 / 1000
     }
 
-    /// Lista de problemas; vazia = configuração válida.
     /// O reconhecimento por tela está ligado para este jogo (a chave geral e a dele)?
     pub fn screen_on(&self, game: &str) -> bool {
         self.screen_enabled && self.screen_games_on.iter().any(|g| g.eq_ignore_ascii_case(game))
     }
 
+    /// Lista de problemas; vazia = configuração válida.
     pub fn validate(&self) -> Vec<String> {
         let mut e = vec![];
         if self.output_dir.as_os_str().is_empty() {

@@ -3,7 +3,9 @@
 Clipador automático de jogos, leve, **em Rust** (Windows). Grava um buffer circular
 e salva os últimos segundos quando algo acontece, como o Outplayed, sem o Overwolf.
 
-> Versão 0.6.3. Testada em um PC com Windows, CS2, LoL e TFT; o PUBG, a aba Treino com um jogo novo e a página de tema do instalador ainda não têm teste de ponta a ponta.
+> Versão 0.6.4. Testada em um PC com Windows, CS2, LoL e TFT; o PUBG, a aba Treino com um jogo novo, as animações e a página de tema do instalador ainda não têm teste de ponta a ponta (veja o fim de [COMO-USAR.md](docs/COMO-USAR.md)).
+
+**Primeira vez aqui?** Leia o **[manual completo, COMO-USAR.md](docs/COMO-USAR.md)** (cada tela e função, para que serve e como usar). Quer mexer no código? Leia **[DESENVOLVIMENTO.md](docs/DESENVOLVIMENTO.md)**.
 
 ## Instalar
 
@@ -22,12 +24,14 @@ Detalhes:
 
 - **Gravação leve e contínua:** guarda os últimos segundos do jogo em memória, com o encoder de vídeo da sua placa (NVIDIA, AMD ou Intel), e só grava no disco quando há um gatilho.
 - **Gatilhos:** clips automáticos (kill, multikill, assistência, morte, objetivo e outros, por jogo), tecla de clip manual (F8), clip longo e marcador de momento (opcionais) e gatilho por voz.
-- **Jogos:** CS2, LoL e PUBG, mais qualquer jogo que você adicionar. Nos jogos sem eventos, F9 marca o início e o fim da partida, e dá para treinar o reconhecimento por tela.
-- **Biblioteca:** partidas e clips organizados por dia e jogo, com busca, favoritos, renomear, mover, resumo e linha do tempo da partida, juntar os clips de uma partida e apagar partida (com ou sem os clips).
+- **Jogos:** CS2, LoL e PUBG, mais qualquer jogo que você adicionar (e dezenas reconhecidos pelo processo). Nos jogos sem eventos, F9 marca o início e o fim da partida, e dá para treinar o reconhecimento por tela.
+- **Início:** estado do jogo e do áudio, botão para salvar um clip na hora, interruptores dos clips automáticos e os últimos clips (abrem dentro do app).
+- **Biblioteca:** partidas e clips organizados por dia e jogo, com busca, filtros (jogo, evento, dia, favoritos), dias recolhíveis, seleção de várias partidas, favoritos, renomear, mover, resumo e linha do tempo da partida, juntar os clips de uma partida e apagar partida (com ou sem os clips).
 - **Treino de jogos novos:** a aba Treino ensina o app a reconhecer o aviso de um jogo (kill, vitória...) numa gravação sua: você escolhe o processo e o nome do jogo, um vídeo e um quadro, marca a área, dá nome ao gatilho e valida no vídeo. Os jogos treinados aparecem numa lista com interruptor por jogo e por gatilho.
 - **Animações:** transições suaves entre telas e no realce da navegação, com botão para desligar (deixa o app mais leve).
 - **Player:** assistir dentro do app (ou no player do Windows), com velocidade, quadro a quadro, tela cheia, corte sem recodificar e treino de gatilhos.
 - **Áudio:** jogo, sistema e microfone com volume e medidor por fonte.
+- **Guia de uso interativo** dentro do app (busca, seções e atalhos para as telas) e **configurações** em 11 seções, salvas na hora, com busca e botão Desfazer.
 - **Avisos de clip salvo:** som (bipe, retrô de 8 bits ou voz) com volume ajustável e aviso na tela, em estilo padrão ou pixelado.
 - **Aparência:** 8 temas, o Rack de áudio como padrão, e layout que se adapta ao tamanho da janela.
 - **Cuidados:** limpeza assistida de espaço (o app nunca apaga clips sozinho), aviso quando o limite de espaço é passado e nenhum código injetado no jogo.
@@ -38,6 +42,8 @@ O app consulta as releases deste repositório ao abrir e a cada 6 h (nunca com j
 
 ## Documentação
 
+- **[Como usar (manual completo)](docs/COMO-USAR.md):** instalação, cada tela e função, configurações, jogos, atalhos, solução de problemas e limites.
+- **[Desenvolvimento](docs/DESENVOLVIMENTO.md):** ambiente, compilar e testar, lançar uma versão, mapa do código, armadilhas, pendências e histórico.
 - [Arquitetura](docs/ARQUITETURA.md): fluxo, pastas, princípios.
 - [CEP](docs/CEP.md): o provedor de eventos, formatos dos arquivos, como escrever uma fonte nova.
 - [Crate `clutch-cep`](crates/cep/README.md): o CEP como biblioteca Rust para outros projetos.
@@ -161,7 +167,7 @@ Abra a janela pelo ícone perto do relógio. A configuração fica em
 cargo build --release
 ```
 
-Requer Windows 10 2004+ para o áudio por processo.
+Requer Windows 10 2004+ para o áudio por processo. O passo a passo completo (ambiente, testes, instalador, como lançar uma versão) está em [docs/DESENVOLVIMENTO.md](docs/DESENVOLVIMENTO.md).
 
 ## Testes
 
