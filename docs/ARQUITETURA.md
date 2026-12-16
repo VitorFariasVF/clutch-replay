@@ -35,8 +35,8 @@ thread que decide o que vira clip e onde o arquivo é gravado.
 | `crates/core/src/capture/` | `win` (captura + encoder), `gpu` (detecção AMD/NVIDIA/Intel), `detect` (qual jogo está aberto) |
 | `crates/core/src/audio/` | `win` (WASAPI), `mixer` (mistura com volume por fonte), `mod` (lista de dispositivos) |
 | `crates/core/src/library.rs` | ler, abrir e apagar partidas e clips (usado pela biblioteca, com validação de caminhos) |
-| `src/` (app) | a interface nativa: `main.rs` liga o `Engine`; `native.rs` (janela), `settings.rs`, `clips_view.rs`, `pubg_view.rs`, `guide.rs`, `themes.css` (cores), `window.rs` (bandeja) |
-| `docs/` | esta documentação |
+| `src/` (app) | a interface nativa: `main.rs` liga o `Engine`; `native.rs` (janela, Início), `look.rs` (componentes e temas), `settings.rs`, `clips_view.rs` (Biblioteca), `player.rs`, `train_tab.rs` e `train.rs` (aba Treino), `pubg_view.rs`, `guide.rs`, `update.rs`, `themes.css` (cores), `window.rs` (bandeja) |
+| `docs/` | esta documentação; o manual do usuário é `COMO-USAR.md` e o guia de quem desenvolve é `DESENVOLVIMENTO.md` |
 
 Código que só existe no Windows fica sob `#[cfg(windows)]` (`capture/win`, `audio/win`).
 Em Linux o projeto compila e roda os testes; capturar e codificar não.
@@ -48,7 +48,7 @@ Em Linux o projeto compila e roda os testes; capturar e codificar não.
 2. **Leve.** Vídeo já sai codificado pelo hardware e fica comprimido na RAM; o clip é
    cortado sem recodificar. Eventos custam bytes.
 3. **Uma thread por fonte.** Uma fonte que cai não derruba as outras.
-4. **Configuração só pelo arquivo/janela.** `%APPDATA%clutch-replayconfig.toml`.
+4. **Configuração só pelo arquivo/janela.** `%APPDATA%\clutch-replay\config.toml`.
 
 ## Testes
 

@@ -10,6 +10,12 @@
 - Botões no Início para ligar e desligar os clips automáticos.
 - Limpeza assistida; mover clips entre partidas.
 
+## Feitas na 0.6.x
+- Aba Treino para jogos novos (processo, nome, vídeo, gatilho com nome, validação certo/errado) e lista de gatilhos automáticos com interruptor por jogo e por gatilho.
+- Animações com botão para desligar; Guia de uso interativo.
+- Biblioteca: dias recolhíveis, filtro por dia, exclusão de várias partidas, vídeo que cabe na janela.
+- Volume dos sons; assistir dentro do app como primeira opção.
+
 ## Ainda não
 - Versão menor do clip para o limite de envio do Discord (precisa recodificar).
 - Cortar e juntar com recodificação: hoje o corte começa no quadro-chave anterior (até 2 s) e só junta clips com a mesma resolução.
